@@ -1,0 +1,59 @@
+<div class="bg-ft-panel border border-ft-neutral/40 p-6 md:p-8 rounded-none">
+  <div class="flex items-start justify-between gap-4 pb-5 border-b border-ft-neutral/30">
+    <div>
+      <span class="text-[11px] font-mono uppercase tracking-widest text-ft-muted block mb-1">
+        {{ order().documentLabel }}
+      </span>
+      <span class="font-mono text-xl font-bold text-ft-ink">{{ order().code }}</span>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 gap-6 py-5 border-b border-ft-neutral/30">
+    <div>
+      <span class="text-[11px] font-mono uppercase tracking-wider text-ft-muted block mb-1">
+        {{ order().projectLabel }}
+      </span>
+      <span class="text-sm font-semibold text-ft-ink">{{ order().projectName }}</span>
+    </div>
+    <div>
+      <span class="text-[11px] font-mono uppercase tracking-wider text-ft-muted block mb-1">
+        {{ order().crewLabel }}
+      </span>
+      <span class="text-sm font-semibold text-ft-ink">{{ order().crewName }}</span>
+    </div>
+  </div>
+
+  <div class="py-5 border-b border-ft-neutral/30 space-y-3">
+    <span class="text-[11px] font-mono uppercase tracking-wider text-ft-muted block mb-2">
+      {{ order().checklistLabel }}
+    </span>
+
+    @for (item of order().checklistItems; track item.id) {
+      <div
+        class="flex items-center justify-between py-1.5 border-b border-ft-neutral/20 last:border-b-0"
+      >
+        <div class="flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-ft-info text-base" aria-hidden="true">
+            {{ item.completed ? 'check_box' : 'check_box_outline_blank' }}
+          </span>
+          <span class="text-sm text-ft-ink">{{ item.label }}</span>
+        </div>
+        <span class="font-mono text-xs text-ft-info">
+          {{ item.photoCount }} {{ item.photoCount === 1 ? 'foto' : 'fotos' }}
+        </span>
+      </div>
+    }
+  </div>
+
+  <div class="pt-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div>
+      <span class="text-[11px] font-mono uppercase tracking-wider text-ft-muted block mb-1">
+        {{ order().signatureLabel }}
+      </span>
+      <span class="text-lg italic font-semibold text-ft-ink block">
+        {{ order().signature.clientName }}
+      </span>
+      <span class="text-xs text-ft-muted">{{ order().signature.signedNote }}</span>
+    </div>
+  </div>
+</div>
