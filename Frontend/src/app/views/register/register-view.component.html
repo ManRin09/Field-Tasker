@@ -1,0 +1,327 @@
+<div class="min-h-screen flex flex-col bg-ft-canvas text-ft-ink">
+  <app-auth-header />
+
+  <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-10 sm:py-14">
+    <section
+      class="w-full max-w-3xl bg-ft-panel border border-ft-accent/40 p-6 sm:p-8 shadow-none rounded-lg"
+    >
+      <div class="mb-8">
+        <h1 class="text-2xl sm:text-3xl font-bold text-ft-ink tracking-tight mb-2">
+          {{
+            isTechnician() ? 'Registra tu cuenta de técnico' : 'Registra tu empresa en FieldTasker'
+          }}
+        </h1>
+        <p class="text-sm text-ft-muted">
+          {{
+            isTechnician()
+              ? 'Ingresa tus datos básicos para sumarte a proyectos por código QR y registrar evidencias en campo.'
+              : 'Registra tu empresa para crear proyectos, invitar cuadrillas con código QR y generar actas firmadas.'
+          }}
+        </p>
+      </div>
+
+      <form
+        class="space-y-6"
+        id="register-form"
+        [formGroup]="registerForm"
+        (ngSubmit)="onSubmit()"
+        novalidate
+      >
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          @if (!isTechnician()) {
+            <!-- Nombre de la empresa -->
+            <div class="flex flex-col gap-1.5">
+              <label class="text-sm font-medium text-ft-ink" for="company_name">
+                Nombre de la empresa <span class="text-ft-accent">*</span>
+              </label>
+              <input
+                class="w-full bg-ft-canvas border px-3.5 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+                [class.border-red-400]="isControlInvalid('companyName')"
+                [class.border-ft-neutral/40]="!isControlInvalid('companyName')"
+                formControlName="companyName"
+                id="company_name"
+                name="company_name"
+                placeholder="Ej. Redes y Seguridad del Norte S.A."
+                required
+                type="text"
+              />
+              @if (isControlInvalid('companyName')) {
+                <p class="text-xs text-red-400">Ingresa el nombre de tu empresa.</p>
+              }
+            </div>
+          }
+
+          <!-- Nombre completo -->
+          <div class="flex flex-col gap-1.5">
+            <label class="text-sm font-medium text-ft-ink" for="admin_name">
+              {{ isTechnician() ? 'Nombre completo' : 'Nombre completo del administrador' }}
+              <span class="text-ft-accent">*</span>
+            </label>
+            <input
+              class="w-full bg-ft-canvas border px-3.5 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+              [class.border-red-400]="isControlInvalid('adminName')"
+              [class.border-ft-neutral/40]="!isControlInvalid('adminName')"
+              formControlName="adminName"
+              id="admin_name"
+              name="admin_name"
+              placeholder="Ej. Carlos Mendoza"
+              required
+              type="text"
+            />
+            @if (isControlInvalid('adminName')) {
+              <p class="text-xs text-red-400">
+                {{
+                  isTechnician()
+                    ? 'Ingresa tu nombre completo.'
+                    : 'Ingresa el nombre del administrador.'
+                }}
+              </p>
+            }
+          </div>
+
+          <!-- Correo -->
+          <div class="flex flex-col gap-1.5">
+            <label class="text-sm font-medium text-ft-ink" for="email">
+              {{ isTechnician() ? 'Correo electrónico' : 'Correo corporativo' }}
+              <span class="text-ft-accent">*</span>
+            </label>
+            <input
+              class="w-full bg-ft-canvas border px-3.5 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+              [class.border-red-400]="isControlInvalid('email')"
+              [class.border-ft-neutral/40]="!isControlInvalid('email')"
+              formControlName="email"
+              id="email"
+              name="email"
+              placeholder="carlos@tuempresa.com"
+              required
+              type="email"
+            />
+            @if (isControlInvalid('email')) {
+              <p class="text-xs text-red-400">Ingresa un correo electrónico válido.</p>
+            }
+          </div>
+
+          <!-- Número de teléfono / WhatsApp -->
+          <div class="flex flex-col gap-1.5">
+            <label class="text-sm font-medium text-ft-ink" for="phone">
+              Número de teléfono / WhatsApp <span class="text-ft-accent">*</span>
+            </label>
+            <input
+              class="w-full bg-ft-canvas border px-3.5 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+              [class.border-red-400]="isControlInvalid('phone')"
+              [class.border-ft-neutral/40]="!isControlInvalid('phone')"
+              formControlName="phone"
+              id="phone"
+              name="phone"
+              placeholder="+52 55 1234 5678"
+              required
+              type="tel"
+            />
+            @if (isControlInvalid('phone')) {
+              <p class="text-xs text-red-400">Ingresa un teléfono de contacto.</p>
+            }
+          </div>
+
+          @if (!isTechnician()) {
+            <!-- Ciudad / País (opcional) -->
+            <div class="flex flex-col gap-1.5 md:col-span-2">
+              <label class="text-sm font-medium text-ft-ink" for="location">
+                Ciudad / País
+                <span class="font-mono text-[11px] text-ft-neutral">(opcional)</span>
+              </label>
+              <input
+                class="w-full bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+                formControlName="location"
+                id="location"
+                name="location"
+                placeholder="Ej. Monterrey, México"
+                type="text"
+              />
+            </div>
+          }
+
+          <!-- Contraseña -->
+          <div class="flex flex-col gap-1.5">
+            <label class="text-sm font-medium text-ft-ink" for="password">
+              Contraseña <span class="text-ft-accent">*</span>
+            </label>
+            <div class="relative flex items-center">
+              <input
+                class="w-full bg-ft-canvas border pl-3.5 pr-11 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+                [class.border-red-400]="isControlInvalid('password')"
+                [class.border-ft-neutral/40]="!isControlInvalid('password')"
+                formControlName="password"
+                id="password"
+                minlength="8"
+                name="password"
+                placeholder="Mínimo 8 caracteres"
+                required
+                [type]="showPassword() ? 'text' : 'password'"
+              />
+              <button
+                aria-label="Mostrar u ocultar contraseña"
+                class="absolute right-0 h-full px-3 text-ft-muted hover:text-ft-ink focus:outline-none flex items-center justify-center cursor-pointer"
+                id="toggle-password"
+                type="button"
+                (click)="togglePasswordVisibility()"
+              >
+                <span class="material-symbols-outlined text-[20px]" id="icon-password">
+                  {{ showPassword() ? 'visibility_off' : 'visibility' }}
+                </span>
+              </button>
+            </div>
+            @if (isControlInvalid('password')) {
+              <p class="text-xs text-red-400">La contraseña debe tener al menos 8 caracteres.</p>
+            }
+
+            <!-- Indicador simple de fuerza -->
+            <div class="mt-1">
+              <div class="grid grid-cols-3 gap-1 h-1.5">
+                @for (bar of strengthBars; track bar) {
+                  <div [class]="barClass(bar)" [id]="'strength-bar-' + bar"></div>
+                }
+              </div>
+              <p
+                class="font-mono text-[11px] mt-1"
+                [class]="strengthLabelClass()"
+                id="strength-label"
+              >
+                {{ passwordStrength().label }}
+              </p>
+            </div>
+          </div>
+
+          @if (!isTechnician()) {
+            <!-- Confirmar contraseña -->
+            <div class="flex flex-col gap-1.5">
+              <label class="text-sm font-medium text-ft-ink" for="confirm_password">
+                Confirmar contraseña <span class="text-ft-accent">*</span>
+              </label>
+              <div class="relative flex items-center">
+                <input
+                  class="w-full bg-ft-canvas border pl-3.5 pr-11 py-2.5 text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+                  [class.border-red-400]="
+                    isControlInvalid('confirmPassword') || hasPasswordMismatch()
+                  "
+                  [class.border-ft-neutral/40]="
+                    !isControlInvalid('confirmPassword') && !hasPasswordMismatch()
+                  "
+                  formControlName="confirmPassword"
+                  id="confirm_password"
+                  minlength="8"
+                  name="confirm_password"
+                  placeholder="Repite tu contraseña"
+                  required
+                  [type]="showConfirmPassword() ? 'text' : 'password'"
+                />
+                <button
+                  aria-label="Mostrar u ocultar confirmación de contraseña"
+                  class="absolute right-0 h-full px-3 text-ft-muted hover:text-ft-ink focus:outline-none flex items-center justify-center cursor-pointer"
+                  id="toggle-confirm-password"
+                  type="button"
+                  (click)="toggleConfirmPasswordVisibility()"
+                >
+                  <span class="material-symbols-outlined text-[20px]" id="icon-confirm-password">
+                    {{ showConfirmPassword() ? 'visibility_off' : 'visibility' }}
+                  </span>
+                </button>
+              </div>
+              @if (hasPasswordMismatch()) {
+                <p class="text-xs text-red-400">Las contraseñas no coinciden.</p>
+              } @else if (isControlInvalid('confirmPassword')) {
+                <p class="text-xs text-red-400">Confirma tu contraseña.</p>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Casilla de rol técnico -->
+        <div class="pt-2">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input
+              class="mt-0.5 h-4 w-4 bg-ft-canvas border border-ft-neutral/40 text-ft-accent accent-ft-accent focus:ring-0 focus:ring-offset-0 rounded-sm"
+              formControlName="registerAsTechnician"
+              id="register_as_technician"
+              name="register_as_technician"
+              type="checkbox"
+            />
+            <span class="text-xs text-ft-muted">Registrarse como técnico</span>
+          </label>
+        </div>
+
+        <!-- Casilla de aceptación -->
+        <div class="pt-2">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input
+              class="mt-0.5 h-4 w-4 bg-ft-canvas border border-ft-neutral/40 text-ft-accent accent-ft-accent focus:ring-0 focus:ring-offset-0 rounded-sm"
+              formControlName="acceptTerms"
+              id="terms"
+              name="terms"
+              required
+              type="checkbox"
+            />
+            <span class="text-xs text-ft-muted">
+              Acepto los
+              <a
+                class="text-ft-ink underline underline-offset-4 hover:text-ft-accent"
+                routerLink="/terminos"
+              >
+                Términos y Condiciones
+              </a>
+              y la
+              <a
+                class="text-ft-ink underline underline-offset-4 hover:text-ft-accent"
+                routerLink="/privacidad"
+              >
+                Política de Privacidad
+              </a>
+            </span>
+          </label>
+          @if (isControlInvalid('acceptTerms')) {
+            <p class="text-xs text-red-400 mt-1.5">
+              Debes aceptar los Términos y Condiciones y la Política de Privacidad.
+            </p>
+          }
+        </div>
+
+        @if (apiErrorMessage(); as errorMessage) {
+          <div
+            class="border border-red-400/60 bg-red-950/40 px-4 py-3 text-xs text-red-200 rounded-md space-y-1"
+            role="alert"
+          >
+            <p class="font-medium">{{ errorMessage }}</p>
+            @if (apiErrorDetails().length > 0) {
+              <ul class="list-disc pl-4 space-y-0.5 text-red-300">
+                @for (detail of apiErrorDetails(); track detail) {
+                  <li>{{ detail }}</li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
+        @if (submittedPayload(); as payload) {
+          <div
+            class="border border-ft-info/40 bg-ft-canvas px-4 py-3 text-xs text-ft-ink rounded-md"
+            role="status"
+          >
+            Datos listos para crear la cuenta de técnico de {{ payload.fullName }}.
+          </div>
+        }
+
+        <!-- Botón primario ancho completo -->
+        <button
+          class="w-full bg-ft-accent border-2 border-ft-accent px-6 py-3.5 font-mono text-sm text-ft-canvas font-semibold hover:bg-ft-accent-hover hover:border-ft-accent-hover focus:outline-none focus:border-ft-ink rounded-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          [disabled]="isSubmitting()"
+          type="submit"
+        >
+          @if (isSubmitting()) {
+            Redirigiendo a Wompi...
+          } @else {
+            {{ isTechnician() ? 'Crear cuenta de técnico' : 'Crear cuenta de administrador' }}
+          }
+        </button>
+      </form>
+    </section>
+  </main>
+</div>

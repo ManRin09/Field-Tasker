@@ -1,0 +1,28 @@
+.hero-image-fade {
+  background: linear-gradient(
+    180deg,
+    var(--color-ft-canvas) 0%,
+    rgb(15 23 42 / 0.45) 35%,
+    rgb(15 23 42 / 0.12) 100%
+  );
+}
+
+@media (min-width: 1024px) {
+  .hero-image-fade {
+    background:
+      linear-gradient(
+        90deg,
+        var(--color-ft-canvas) 0%,
+        rgb(15 23 42 / 0.92) 18%,
+        rgb(15 23 42 / 0.45) 48%,
+        rgb(15 23 42 / 0.1) 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgb(15 23 42 / 0.45) 0%,
+        transparent 18%,
+        transparent 82%,
+        rgb(15 23 42 / 0.45) 100%
+      );
+  }
+}

@@ -3,46 +3,31 @@
 >
   <div class="flex justify-between items-center w-full max-w-7xl mx-auto px-6 py-4">
     <a class="flex items-center gap-3 rounded-none" routerLink="/" aria-label="FieldTasker">
-      @if (!logoLoadFailed()) {
-        <img
-          alt="FieldTasker"
-          class="h-11 w-11 object-contain"
-          [src]="logoUrl"
-          (error)="onLogoError()"
-        />
-      } @else {
-        <svg
-          class="h-11 w-11 shrink-0"
-          viewBox="0 0 44 44"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          role="img"
-          aria-label="FieldTasker"
-        >
-          <rect width="44" height="44" fill="#1E293B" />
-          <rect x="0.5" y="0.5" width="43" height="43" stroke="#64748B" stroke-opacity="0.4" />
-          <path d="M11 12H33V17H17V21H29V26H17V33H11V12Z" fill="#F97316" />
-          <rect x="26" y="27" width="7" height="6" fill="#0EA5E9" />
-        </svg>
-      }
+      <img alt="FieldTasker" class="h-11 w-11 object-contain" src="screen.png" />
     </a>
 
     <nav class="hidden md:flex items-center gap-8" aria-label="Navegación principal">
       <a
         class="text-sm font-medium text-ft-muted hover:text-ft-ink transition-colors"
-        href="#beneficios"
+        routerLink="/"
+        fragment="beneficios"
       >
         Beneficios
       </a>
       <a
-        class="text-sm font-medium text-ft-muted hover:text-ft-ink transition-colors"
+        class="text-sm font-medium transition-colors hover:text-ft-ink"
         routerLink="/planes"
+        routerLinkActive
+        #planesLink="routerLinkActive"
+        [class.text-ft-accent]="planesLink.isActive"
+        [class.text-ft-muted]="!planesLink.isActive"
       >
         Planes
       </a>
       <a
         class="text-sm font-medium text-ft-muted hover:text-ft-ink transition-colors"
-        href="#acceso"
+        routerLink="/"
+        fragment="acceso"
       >
         Acceso
       </a>
@@ -50,7 +35,7 @@
 
     <div class="flex items-center gap-3">
       <a
-        class="inline-flex items-center justify-center px-5 py-2 text-xs font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
+        class="inline-flex items-center justify-center px-5 py-2 text-xs font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-md transition-colors"
         routerLink="/planes"
       >
         Empezar ahora

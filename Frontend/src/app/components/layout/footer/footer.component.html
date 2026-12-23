@@ -10,10 +10,19 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-6 text-xs text-ft-muted">
-      <a class="hover:text-ft-ink transition-colors" href="#beneficios">Beneficios</a>
-      <a class="hover:text-ft-ink transition-colors" routerLink="/planes">Planes</a>
-      <a class="hover:text-ft-ink transition-colors" href="#acceso">Acceso</a>
-      <a class="hover:text-ft-ink transition-colors" href="#demo">Ver demo</a>
+      <a class="hover:text-ft-ink transition-colors" routerLink="/" fragment="beneficios"
+        >Beneficios</a
+      >
+      <a
+        class="hover:text-ft-ink transition-colors"
+        routerLink="/planes"
+        routerLinkActive
+        #footerPlanesLink="routerLinkActive"
+        [class.text-ft-accent]="footerPlanesLink.isActive"
+      >
+        Planes
+      </a>
+      <a class="hover:text-ft-ink transition-colors" routerLink="/" fragment="acceso">Acceso</a>
       <a class="hover:text-ft-ink transition-colors" href="#soporte">Soporte</a>
       <a class="hover:text-ft-ink transition-colors" href="#terminos">Términos</a>
       <a class="hover:text-ft-ink transition-colors" href="#privacidad">Privacidad</a>

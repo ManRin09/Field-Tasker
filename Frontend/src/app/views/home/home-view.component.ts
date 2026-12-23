@@ -2,60 +2,18 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FooterComponent } from '../../components/layout/footer/footer.component';
 import { NavbarComponent } from '../../components/layout/navbar/navbar.component';
-import { WorkOrderPreviewCardComponent } from '../../components/orders/work-order-preview-card/work-order-preview-card.component';
 import { StorageSavingsBannerComponent } from '../../components/storage/storage-savings-banner/storage-savings-banner.component';
 import { HomeBenefit } from '../../models/home-benefit.model';
-import { WorkOrderPreview } from '../../models/work-order-preview.model';
 
 @Component({
   selector: 'app-home-view',
-  imports: [
-    RouterLink,
-    NavbarComponent,
-    FooterComponent,
-    WorkOrderPreviewCardComponent,
-    StorageSavingsBannerComponent,
-  ],
+  imports: [RouterLink, NavbarComponent, FooterComponent, StorageSavingsBannerComponent],
   templateUrl: './home-view.component.html',
+  styleUrl: './home-view.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
 export class HomeViewComponent {
-  protected readonly featuredOrder: WorkOrderPreview = {
-    documentLabel: 'Acta de entrega en sitio',
-    code: 'OT-4092',
-    projectLabel: 'Proyecto',
-    projectName: 'Nodo Norte — Fibra & CCTV',
-    crewLabel: 'Cuadrilla',
-    crewName: 'Equipo 04 · 3 Técnicos',
-    checklistLabel: 'Checklist de cierre',
-    checklistItems: [
-      {
-        id: 'cctv-domes',
-        label: 'Instalación de 6 cámaras domo IP',
-        photoCount: 6,
-        completed: true,
-      },
-      {
-        id: 'fiber-cert',
-        label: 'Tendido y certificación fibra óptica',
-        photoCount: 4,
-        completed: true,
-      },
-      {
-        id: 'electrical-panel',
-        label: 'Tablero eléctrico y pruebas',
-        photoCount: 3,
-        completed: true,
-      },
-    ],
-    signatureLabel: 'Firma del cliente',
-    signature: {
-      clientName: 'Ing. Carlos Mendoza',
-      signedNote: 'Recibido conforme · 14:32 hrs',
-    },
-  };
-
   protected readonly benefits: readonly HomeBenefit[] = [
     {
       id: 'qr-join',

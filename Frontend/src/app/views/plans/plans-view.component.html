@@ -1,0 +1,27 @@
+<div class="min-h-screen flex flex-col bg-ft-canvas text-ft-ink">
+  <app-navbar />
+
+  <main class="flex-1 pt-32 pb-20 max-w-6xl w-full mx-auto px-6">
+    <!-- Encabezado centrado -->
+    <section class="text-center max-w-2xl mx-auto mb-12">
+      <h1 class="text-3xl md:text-4xl font-bold text-ft-ink tracking-tight leading-[1.15] mb-3">
+        Planes según el tamaño de tu operación
+      </h1>
+      <p class="text-base md:text-lg text-ft-muted leading-relaxed">
+        Cobro mensual predecible, sin comisiones ocultas por obra ni sorpresas a fin de mes.
+      </p>
+    </section>
+
+    <!-- Tarjetas de planes -->
+    <section
+      class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch"
+      aria-label="Planes disponibles"
+    >
+      @for (plan of plans; track plan.id) {
+        <app-plan-card [plan]="plan" />
+      }
+    </section>
+  </main>
+
+  <app-footer />
+</div>

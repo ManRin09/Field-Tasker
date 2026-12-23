@@ -1,0 +1,292 @@
+.ui-cursor {
+  animation: uiCursorFlow 5.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ui-upload-btn {
+  animation: uiButtonClick 5.6s ease-in-out infinite;
+}
+
+.ui-upload-form {
+  animation: uiFormModal 5.6s ease-in-out infinite;
+}
+
+.ui-form-dropzone {
+  animation: uiDropzoneHighlight 5.6s ease-in-out infinite;
+}
+
+.ui-drag-photo {
+  animation: uiPhotoDrag 5.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ui-photo-preview {
+  animation: uiPhotoAttached 5.6s ease-out infinite;
+}
+
+.upload-progress-fill {
+  transform-origin: left center;
+  animation: uiUploadProgress 5.6s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+}
+
+.ui-upload-done {
+  animation: uiUploadComplete 5.6s ease-in-out infinite;
+}
+
+@keyframes uiCursorFlow {
+  0% {
+    left: 44%;
+    top: 72%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 0;
+  }
+  8% {
+    left: 44%;
+    top: 72%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 1;
+  }
+  18% {
+    left: 80%;
+    top: 22%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 1;
+  }
+  22% {
+    left: 80%;
+    top: 22%;
+    transform: translate(-20%, -15%) scale(0.84);
+    opacity: 1;
+  }
+  26% {
+    left: 80%;
+    top: 22%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 1;
+  }
+  37% {
+    left: 19%;
+    top: 66%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 1;
+  }
+  42% {
+    left: 19%;
+    top: 66%;
+    transform: translate(-20%, -15%) scale(0.84);
+    opacity: 1;
+  }
+  62% {
+    left: 60%;
+    top: 46%;
+    transform: translate(-20%, -15%) scale(0.84);
+    opacity: 1;
+  }
+  68% {
+    left: 60%;
+    top: 46%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 1;
+  }
+  78%,
+  91% {
+    left: 58%;
+    top: 78%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 0.9;
+  }
+  97%,
+  100% {
+    left: 58%;
+    top: 78%;
+    transform: translate(-20%, -15%) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes uiButtonClick {
+  0%,
+  19% {
+    background-color: #0f172a;
+    color: #ffffff;
+    transform: scale(1);
+  }
+  22% {
+    background-color: #f97316;
+    color: #0f172a;
+    transform: scale(0.95);
+  }
+  28%,
+  100% {
+    background-color: #0f172a;
+    color: #ffffff;
+    transform: scale(1);
+  }
+}
+
+@keyframes uiFormModal {
+  0%,
+  24% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  30%,
+  69% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  74%,
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes uiDropzoneHighlight {
+  0%,
+  56% {
+    background-color: #f8fafc;
+    border-color: #0ea5e9;
+  }
+  62%,
+  69% {
+    background-color: #e0f2fe;
+    border-color: #0284c7;
+  }
+  74%,
+  100% {
+    background-color: #f8fafc;
+    border-color: #0ea5e9;
+  }
+}
+
+@keyframes uiPhotoDrag {
+  0%,
+  28% {
+    left: 11%;
+    top: 56%;
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  34%,
+  42% {
+    left: 11%;
+    top: 56%;
+    opacity: 1;
+    transform: scale(1);
+  }
+  62%,
+  66% {
+    left: 52%;
+    top: 38%;
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  71%,
+  100% {
+    left: 52%;
+    top: 38%;
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+
+@keyframes uiPhotoAttached {
+  0%,
+  71% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  76%,
+  93% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  98%,
+  100% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes uiUploadProgress {
+  0%,
+  72% {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  75% {
+    transform: scaleX(0.12);
+    opacity: 1;
+  }
+  89%,
+  94% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  98%,
+  100% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+}
+
+@keyframes uiUploadComplete {
+  0%,
+  87% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  90%,
+  94% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  98%,
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-cursor,
+  .ui-upload-btn,
+  .ui-upload-form,
+  .ui-form-dropzone,
+  .ui-drag-photo,
+  .ui-photo-preview,
+  .upload-progress-fill,
+  .ui-upload-done {
+    animation: none;
+  }
+
+  .ui-upload-form {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .ui-drag-photo {
+    left: 52%;
+    top: 38%;
+    opacity: 1;
+    transform: scale(0.95);
+  }
+
+  .ui-cursor {
+    left: 60%;
+    top: 46%;
+    opacity: 1;
+  }
+
+  .ui-photo-preview {
+    opacity: 1;
+  }
+
+  .upload-progress-fill {
+    transform: scaleX(0.75);
+    opacity: 1;
+  }
+
+  .ui-upload-done {
+    opacity: 0;
+  }
+}

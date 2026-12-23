@@ -1,0 +1,69 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { Public } from '../../../../core/decorators/public.decorator.js';
+import type {
+  CheckoutIntentResponseDto,
+  CheckoutStatusResponseDto,
+} from '../../application/dto/checkout-intent-response.dto.js';
+import { CreateCheckoutIntentUseCase } from '../../application/use-cases/create-checkout-intent.use-case.js';
+import { GetCheckoutStatusUseCase } from '../../application/use-cases/get-checkout-status.use-case.js';
+import {
+  EmailAlreadyRegisteredError,
+  PendingSignupNotFoundError,
+} from '../../domain/entities/pending-signup.entity.js';
+import { InvalidPlanError } from '../../domain/entities/plan.entity.js';
+import { CreateCheckoutRequestDto } from '../dto/create-checkout-request.dto.js';
+
+@Controller('billing')
+export class BillingController {
+  constructor(
+    private readonly createCheckoutIntentUseCase: CreateCheckoutIntentUseCase,
+    private readonly getCheckoutStatusUseCase: GetCheckoutStatusUseCase,
+  ) {}
+
+  @Public()
+  @Post('checkout-intents')
+  @HttpCode(HttpStatus.CREATED)
+  async createCheckoutIntent(
+    @Body() body: CreateCheckoutRequestDto,
+  ): Promise<CheckoutIntentResponseDto> {
+    try {
+      return await this.createCheckoutIntentUseCase.execute(
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      if (error instanceof EmailAlreadyRegisteredError) {
+        throw new ConflictException(error.message);
+      }
+      if (error instanceof InvalidPlanError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  @Public()
+  @Get('checkout-intents/:reference/status')
+  async getCheckoutStatus(
+    @Param('reference') reference: string,
+  ): Promise<CheckoutStatusResponseDto> {
+    try {
+      return await this.getCheckoutStatusUseCase.execute(reference);
+    } catch (error) {
+      if (error instanceof PendingSignupNotFoundError) {
+        throw new NotFoundException(error.message);
+      }
+      throw error;
+    }
+  }
+}

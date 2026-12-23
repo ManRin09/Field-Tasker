@@ -1,0 +1,79 @@
+<article
+  class="h-full rounded-lg overflow-hidden flex flex-col"
+  [class]="
+    plan().highlighted
+      ? 'bg-ft-panel border-2 border-ft-accent'
+      : 'bg-ft-panel/60 border border-ft-neutral/40'
+  "
+>
+  <div
+    class="px-6 py-4 flex items-center justify-between gap-2"
+    [class]="
+      plan().highlighted
+        ? 'bg-ft-accent/15 border-b border-ft-accent/40'
+        : 'bg-ft-panel border-b border-ft-neutral/30'
+    "
+  >
+    <h2 class="text-lg font-semibold text-ft-ink">{{ plan().name }}</h2>
+
+    @if (plan().badge) {
+      <span
+        class="px-3 py-1 rounded-md bg-ft-accent font-mono text-[11px] leading-none text-ft-canvas font-bold uppercase tracking-wider"
+      >
+        {{ plan().badge }}
+      </span>
+    }
+  </div>
+
+  <div class="p-6 flex-1 flex flex-col justify-between">
+    <div>
+      <p class="text-sm text-ft-muted mb-6 leading-relaxed">
+        {{ plan().description }}
+      </p>
+
+      <ul class="space-y-3 mb-8">
+        @for (feature of plan().features; track feature) {
+          <li class="flex items-start gap-3">
+            <span
+              class="material-symbols-outlined text-ft-accent text-base mt-0.5 shrink-0"
+              aria-hidden="true"
+            >
+              check
+            </span>
+            <span class="text-sm text-ft-ink">{{ feature }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <div>
+      <a
+        class="w-full inline-flex items-center justify-center px-5 py-3 rounded-md text-sm font-semibold uppercase tracking-wider transition-colors mb-6"
+        [class]="
+          plan().highlighted
+            ? 'bg-ft-accent hover:bg-ft-accent-hover text-ft-canvas'
+            : 'bg-ft-canvas border border-ft-neutral/50 text-ft-ink hover:border-ft-ink'
+        "
+        routerLink="/registro"
+        [queryParams]="{ plan: plan().slug }"
+      >
+        {{ plan().ctaLabel }}
+      </a>
+
+      <div class="text-center">
+        <div class="flex items-baseline justify-center gap-1.5">
+          <span
+            class="font-mono text-4xl font-bold tracking-tight"
+            [class]="plan().highlighted ? 'text-ft-accent' : 'text-ft-ink'"
+          >
+            ${{ plan().monthlyPrice }}
+          </span>
+          <span class="text-xs font-mono text-ft-muted">/mes</span>
+        </div>
+        <p class="text-xs text-ft-muted mt-1.5">
+          {{ plan().monthlyBillingNote }}
+        </p>
+      </div>
+    </div>
+  </div>
+</article>

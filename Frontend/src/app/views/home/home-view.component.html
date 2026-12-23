@@ -1,33 +1,36 @@
 <app-navbar />
 
 <main class="pt-20">
-  <!-- 2. Hero asimétrico (2 columnas) -->
-  <section class="bg-ft-canvas border-b border-ft-neutral/30">
-    <div
-      class="max-w-7xl mx-auto px-6 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center"
-    >
-      <div class="lg:col-span-7 space-y-6">
+  <!-- 2. Hero asimétrico con imagen y degradado -->
+  <section class="relative bg-ft-canvas border-b border-ft-neutral/30 overflow-hidden">
+    <div class="max-w-7xl mx-auto px-6 py-16 lg:py-24 relative z-10">
+      <div class="lg:w-[52%] space-y-6">
         <h1 class="text-4xl md:text-5xl font-bold text-ft-ink tracking-tight leading-[1.1]">
-          Cierre obras el mismo día y cobre sin perseguir fotos por WhatsApp.
+          Software de gestión en campo para empresas con cuadrillas técnicas.
         </h1>
-        <p class="text-base md:text-lg text-ft-muted max-w-2xl leading-relaxed">
-          Coordine cuadrillas en terreno, centralice evidencias por proyecto y genere actas firmadas
+        <p class="text-base md:text-lg text-ft-muted max-w-xl leading-relaxed">
+          Coordine equipos en sitio, centralice evidencias por proyecto y genere actas firmadas
           listas para radicar cobros. Sin carpetas sueltas ni reportes incompletos.
         </p>
         <div class="flex flex-wrap items-center gap-4 pt-2">
           <a
-            class="inline-flex items-center justify-center px-7 py-3.5 text-sm font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
+            class="inline-flex items-center justify-center px-7 py-3.5 text-sm font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-md transition-colors"
             routerLink="/planes"
           >
             Empezar ahora
           </a>
         </div>
       </div>
+    </div>
 
-      <!-- Derecha: ficha limpia de orden OT-4092 -->
-      <div class="lg:col-span-5">
-        <app-work-order-preview-card [order]="featuredOrder" />
-      </div>
+    <!-- Derecha: imagen hero con degradado hacia el fondo -->
+    <div class="relative h-72 sm:h-96 lg:h-auto lg:absolute lg:inset-y-0 lg:right-0 lg:w-[54%]">
+      <img
+        alt="Técnico en campo inspeccionando un tablero eléctrico"
+        class="w-full h-full object-cover object-[70%_25%]"
+        src="Hero%20img.webp"
+      />
+      <div aria-hidden="true" class="hero-image-fade pointer-events-none absolute inset-0"></div>
     </div>
   </section>
 
@@ -73,7 +76,7 @@
         </p>
       </div>
       <a
-        class="inline-flex items-center justify-center px-8 py-4 text-sm font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none shrink-0 transition-colors"
+        class="inline-flex items-center justify-center px-8 py-4 text-sm font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-md shrink-0 transition-colors"
         routerLink="/planes"
       >
         Ver planes

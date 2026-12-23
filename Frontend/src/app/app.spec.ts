@@ -1,8 +1,17 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
+import { apiResponseInterceptor } from './core/interceptors/api-response.interceptor';
+import { authInterceptor } from './core/interceptors/auth.interceptor';
+import { errorInterceptor } from './core/interceptors/error.interceptor';
+import { BillingService } from './services/billing.service';
 import { HomeViewComponent } from './views/home/home-view.component';
+import { PlansViewComponent } from './views/plans/plans-view.component';
+import { RegisterViewComponent } from './views/register/register-view.component';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -33,17 +42,24 @@ describe('HomeViewComponent', () => {
     }).compileComponents();
   });
 
-  it('should render all Home sections with exact OT-4092 card, 85% banner, and 5 benefits', () => {
+  it('should render all Home sections with hero image, 85% banner, and 5 benefits', () => {
     const fixture = TestBed.createComponent(HomeViewComponent);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('h1')?.textContent).toContain(
-      'Cierre obras el mismo día y cobre sin perseguir fotos por WhatsApp.',
+      'Software de gestión en campo para empresas con cuadrillas técnicas.',
     );
-    expect(compiled.textContent).toContain('OT-4092');
-    expect(compiled.textContent).toContain('Ing. Carlos Mendoza');
+    expect(compiled.querySelector('img[src="Hero%20img.webp"]')).not.toBeNull();
+    expect(compiled.textContent).not.toContain('OT-4092');
     expect(compiled.textContent).toContain('85%');
+    expect(compiled.textContent).toContain('Subiendo');
+    expect(compiled.textContent).toContain('Subir foto');
+    expect(compiled.textContent).toContain('Arrastre la foto aquí');
+    expect(compiled.textContent).not.toContain('Evidencias del proyecto');
+    expect(compiled.textContent).not.toContain('Orden de trabajo');
+    expect(compiled.textContent).not.toContain('Foto de obra');
+    expect(compiled.querySelector('[role="progressbar"]')).not.toBeNull();
 
     const benefitItems = compiled.querySelectorAll('#beneficios h3');
     expect(benefitItems.length).toBe(5);
@@ -53,7 +69,306 @@ describe('HomeViewComponent', () => {
 
     const planesLinks = compiled.querySelectorAll('a[href="/planes"]');
     expect(planesLinks.length).toBe(5);
-    expect(compiled.querySelector('a[href="#beneficios"]')).not.toBeNull();
-    expect(compiled.querySelector('a[href="#acceso"]')).not.toBeNull();
+    expect(compiled.querySelector('header img')?.getAttribute('src')).toBe('screen.png');
+    expect(compiled.querySelector('footer a[href="#demo"]')).toBeNull();
+    expect(compiled.querySelector('a[href="/#beneficios"]')).not.toBeNull();
+    expect(compiled.querySelector('a[href="/#acceso"]')).not.toBeNull();
+  });
+});
+
+describe('PlansViewComponent', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [PlansViewComponent],
+      providers: [provideRouter(routes)],
+    }).compileComponents();
+  });
+
+  it('should render the three rounded plan cards without billing toggle or bottom guarantees', () => {
+    const fixture = TestBed.createComponent(PlansViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('h1')?.textContent).toContain(
+      'Planes según el tamaño de tu operación',
+    );
+    const cards = compiled.querySelectorAll('article');
+    expect(cards.length).toBe(3);
+    cards.forEach((card) => {
+      expect(card.classList.contains('rounded-lg')).toBe(true);
+    });
+
+    expect(compiled.textContent).toContain('RECOMENDADO');
+    expect(compiled.textContent).toContain('$20');
+    expect(compiled.textContent).toContain('$60');
+    expect(compiled.textContent).toContain('$120');
+    expect(compiled.textContent).toContain('Facturación mensual de $60');
+    expect(compiled.querySelector('button[role="switch"]')).toBeNull();
+    expect(compiled.textContent).not.toContain('Facturación anual');
+
+    expect(compiled.querySelector('a[href="/registro?plan=basico"]')).not.toBeNull();
+    expect(compiled.querySelector('a[href="/registro?plan=pro"]')).not.toBeNull();
+    expect(compiled.querySelector('a[href="/registro?plan=pro-plus"]')).not.toBeNull();
+    expect(compiled.textContent).not.toContain('Configuración inmediata');
+    expect(compiled.textContent).not.toContain('Cancelación flexible');
+    expect(compiled.textContent).not.toContain('Soporte técnico incluido');
+  });
+
+  it('should navigate to /registro with selected plan when clicking a plan CTA', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+
+    const harness = await RouterTestingHarness.create('/planes');
+    const proLink = harness.routeNativeElement?.querySelector(
+      'a[href="/registro?plan=pro"]',
+    ) as HTMLAnchorElement;
+    expect(proLink).not.toBeNull();
+
+    proLink.click();
+    await harness.fixture.whenStable();
+
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/registro?plan=pro');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Registra tu empresa en FieldTasker',
+    );
+    expect(harness.routeNativeElement?.querySelector('#plan_code')).toBeNull();
+  });
+});
+
+describe('RegisterViewComponent', () => {
+  let httpMock: HttpTestingController;
+  let billingService: BillingService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [RegisterViewComponent],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withInterceptors([authInterceptor, apiResponseInterceptor, errorInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    billingService = TestBed.inject(BillingService);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('should render all form fields, toggle password visibility, and evaluate strength', () => {
+    const fixture = TestBed.createComponent(RegisterViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('header img')?.getAttribute('src')).toBe('screen.png');
+    expect(compiled.querySelector('a[href="/login"]')?.textContent).toContain(
+      'Ya tengo cuenta · Iniciar sesión',
+    );
+    expect(compiled.querySelector('h1')?.textContent).toContain(
+      'Registra tu empresa en FieldTasker',
+    );
+    expect(compiled.querySelector('#plan_code')).toBeNull();
+    expect(compiled.querySelector('#company_name')).not.toBeNull();
+    expect(compiled.querySelector('#admin_name')).not.toBeNull();
+    expect(compiled.querySelector('#email')).not.toBeNull();
+    expect(compiled.querySelector('#phone')).not.toBeNull();
+    expect(compiled.querySelector('#location')).not.toBeNull();
+    expect(compiled.querySelector('#register_as_technician')).not.toBeNull();
+    expect(compiled.querySelector('#terms')).not.toBeNull();
+
+    const passwordInput = compiled.querySelector('#password') as HTMLInputElement;
+    const togglePasswordBtn = compiled.querySelector('#toggle-password') as HTMLButtonElement;
+    const confirmInput = compiled.querySelector('#confirm_password') as HTMLInputElement;
+    const toggleConfirmBtn = compiled.querySelector(
+      '#toggle-confirm-password',
+    ) as HTMLButtonElement;
+    const strengthLabel = compiled.querySelector('#strength-label') as HTMLElement;
+
+    expect(passwordInput.type).toBe('password');
+    togglePasswordBtn.click();
+    fixture.detectChanges();
+    expect(passwordInput.type).toBe('text');
+
+    expect(confirmInput.type).toBe('password');
+    toggleConfirmBtn.click();
+    fixture.detectChanges();
+    expect(confirmInput.type).toBe('text');
+
+    expect(strengthLabel.textContent?.trim()).toBe('Seguridad: sin ingresar');
+
+    passwordInput.value = 'abcdefgh';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(strengthLabel.textContent?.trim()).toBe('Seguridad: básica');
+
+    passwordInput.value = 'Abcdef12';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(strengthLabel.textContent?.trim()).toBe('Seguridad: media');
+
+    passwordInput.value = 'Abcdef12!xyz';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(strengthLabel.textContent?.trim()).toBe('Seguridad: alta');
+  });
+
+  it('should call POST /billing/checkout-intents and redirect to Wompi checkout on valid admin submit', () => {
+    const fixture = TestBed.createComponent(RegisterViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const redirectSpy = vi
+      .spyOn(billingService, 'redirectToWompiCheckout')
+      .mockImplementation(() => undefined);
+
+    const setInputValue = (selector: string, value: string): void => {
+      const input = compiled.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('blur'));
+    };
+
+    setInputValue('#company_name', 'Redes y Seguridad del Norte S.A.');
+    setInputValue('#admin_name', 'Carlos Mendoza');
+    setInputValue('#email', 'carlos@tuempresa.com');
+    setInputValue('#phone', '+52 55 1234 5678');
+    setInputValue('#password', 'Abcdef12!xyz');
+    setInputValue('#confirm_password', 'OtraClave123');
+    fixture.detectChanges();
+
+    expect(compiled.textContent).toContain('Las contraseñas no coinciden.');
+
+    setInputValue('#confirm_password', 'Abcdef12!xyz');
+    const termsCheckbox = compiled.querySelector('#terms') as HTMLInputElement;
+    termsCheckbox.click();
+    fixture.detectChanges();
+
+    const form = compiled.querySelector('#register-form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const req = httpMock.expectOne('http://localhost:3000/billing/checkout-intents');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    expect(req.request.body).toEqual({
+      companyName: 'Redes y Seguridad del Norte S.A.',
+      adminName: 'Carlos Mendoza',
+      email: 'carlos@tuempresa.com',
+      phone: '+52 55 1234 5678',
+      password: 'Abcdef12!xyz',
+      planCode: 'BASIC',
+    });
+
+    const intentPayload = {
+      publicKey: 'pub_test_123456',
+      reference: 'FT-1700000-ABC123',
+      amountInCents: 8000000,
+      currency: 'COP',
+      signature: 'sha256-test-signature',
+      redirectUrl: 'http://localhost:4200/pago/exito',
+    };
+
+    req.flush({
+      success: true,
+      data: intentPayload,
+      timestamp: '2026-12-23T01:20:00.000Z',
+    });
+    fixture.detectChanges();
+
+    expect(redirectSpy).toHaveBeenCalledWith(intentPayload);
+    expect(billingService.buildWompiCheckoutUrl(intentPayload)).toBe(
+      'https://checkout.wompi.co/p/?public-key=pub_test_123456&currency=COP&amount-in-cents=8000000&reference=FT-1700000-ABC123&signature:integrity=sha256-test-signature&redirect-url=http%3A%2F%2Flocalhost%3A4200%2Fpago%2Fexito',
+    );
+  });
+
+  it('should display backend error message visibly when checkout intent fails', () => {
+    const fixture = TestBed.createComponent(RegisterViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const setInputValue = (selector: string, value: string): void => {
+      const input = compiled.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    setInputValue('#company_name', 'Redes del Norte');
+    setInputValue('#admin_name', 'Carlos Mendoza');
+    setInputValue('#email', 'carlos@tuempresa.com');
+    setInputValue('#phone', '+57 300 000 0000');
+    setInputValue('#password', 'Abcdef12!xyz');
+    setInputValue('#confirm_password', 'Abcdef12!xyz');
+    (compiled.querySelector('#terms') as HTMLInputElement).click();
+    fixture.detectChanges();
+
+    (compiled.querySelector('#register-form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    fixture.detectChanges();
+
+    httpMock.expectOne('http://localhost:3000/billing/checkout-intents').flush(
+      {
+        success: false,
+        statusCode: 409,
+        message: 'El correo "carlos@tuempresa.com" ya pertenece a una cuenta activa.',
+        path: '/billing/checkout-intents',
+        requestId: 'req-dup',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain(
+      'ya pertenece a una cuenta activa',
+    );
+  });
+
+  it('should show only name, email, phone, and password when registering as technician', () => {
+    const fixture = TestBed.createComponent(RegisterViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const techCheckbox = compiled.querySelector('#register_as_technician') as HTMLInputElement;
+    techCheckbox.click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('#company_name')).toBeNull();
+    expect(compiled.querySelector('#location')).toBeNull();
+    expect(compiled.querySelector('#confirm_password')).toBeNull();
+
+    expect(compiled.querySelector('#admin_name')).not.toBeNull();
+    expect(compiled.querySelector('#email')).not.toBeNull();
+    expect(compiled.querySelector('#phone')).not.toBeNull();
+    expect(compiled.querySelector('#password')).not.toBeNull();
+    expect(compiled.querySelector('button[type="submit"]')?.textContent).toContain(
+      'Crear cuenta de técnico',
+    );
+
+    const setInputValue = (selector: string, value: string): void => {
+      const input = compiled.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    setInputValue('#admin_name', 'Luis Ramírez');
+    setInputValue('#email', 'luis.tecnico@empresa.com');
+    setInputValue('#phone', '+57 300 123 4567');
+    setInputValue('#password', 'ClaveTecnico12!');
+
+    const termsCheckbox = compiled.querySelector('#terms') as HTMLInputElement;
+    termsCheckbox.click();
+    fixture.detectChanges();
+
+    const form = compiled.querySelector('#register-form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[role="status"]')?.textContent).toContain('Luis Ramírez');
   });
 });

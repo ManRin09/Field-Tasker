@@ -1,13 +1,137 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
+// Prisma 7 reads connection URLs from prisma7.config.ts (DIRECT_URL for migrations)
+// and runtime DATABASE_URL via @prisma/adapter-pg in PrismaService.
 datasource db {
   provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  SUPERVISOR
+  TECH
+}
+
+enum PlanCode {
+  BASIC
+  PRO
+  PRO_PLUS
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum PendingSignupStatus {
+  PENDING_PAYMENT
+  COMPLETED
+  EXPIRED
+  FAILED
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  VOIDED
+  ERROR
+}
+
+model Tenant {
+  id                  String               @id @default(cuid())
+  name                String
+  city                String?
+  country             String               @default("Colombia")
+  phone               String
+  storageUsedBytes    BigInt               @default(0)
+  storageLimitBytes   BigInt
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  users               User[]
+  subscription        Subscription?
+  paymentTransactions PaymentTransaction[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fullName     String
+  email        String   @unique
+  phone        String
+  passwordHash String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  tenantId           String             @unique
+  tenant             Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planCode           PlanCode
+  status             SubscriptionStatus
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  paymentSourceId    String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+model PendingSignup {
+  id                  String               @id @default(cuid())
+  reference           String               @unique
+  planCode            PlanCode
+  companyName         String
+  adminName           String
+  email               String
+  phone               String
+  city                String?
+  country             String?
+  passwordHash        String
+  amountCents         Int
+  currency            String               @default("COP")
+  status              PendingSignupStatus  @default(PENDING_PAYMENT)
+  expiresAt           DateTime
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  paymentTransactions PaymentTransaction[]
+
+  @@index([email])
+  @@index([status])
+}
+
+model PaymentTransaction {
+  id                 String         @id @default(cuid())
+  reference          String         @unique
+  wompiTransactionId String?        @unique
+  tenantId           String?
+  tenant             Tenant?        @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  pendingSignupId    String?
+  pendingSignup      PendingSignup? @relation(fields: [pendingSignupId], references: [id], onDelete: SetNull)
+  amountCents        Int
+  currency           String         @default("COP")
+  status             PaymentStatus
+  rawPayload         Json?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([tenantId])
+  @@index([pendingSignupId])
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  eventId     String   @unique
+  eventType   String
+  payload     Json
+  processedAt DateTime @default(now())
 }
