@@ -10,7 +10,7 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
-import { Public } from '../../../../core/decorators/public.decorator.js';
+import { Public } from '../../../core/decorators/public.decorator.js';
 import type {
   CheckoutIntentResponseDto,
   CheckoutStatusResponseDto,

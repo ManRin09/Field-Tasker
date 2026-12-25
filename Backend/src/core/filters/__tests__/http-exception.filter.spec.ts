@@ -1,8 +1,8 @@
 import { type ArgumentsHost, HttpStatus, Logger } from '@nestjs/common';
 import { PlanCode as PrismaPlanCode, Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PendingSignup } from '../../../modules/billing/domain/entities/pending-signup.entity.js';
-import { PrismaPendingSignupRepository } from '../../../modules/billing/infrastructure/persistence/prisma-pending-signup.repository.js';
+import { PendingSignup } from '../../../billing/domain/entities/pending-signup.entity.js';
+import { PrismaPendingSignupRepository } from '../../../billing/infrastructure/persistence/prisma-pending-signup.repository.js';
 import type { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type { AuthenticatedRequest } from '../../types/authenticated-user.type.js';
 import {

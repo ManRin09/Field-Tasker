@@ -6,7 +6,7 @@ import {
   SubscriptionStatus,
   UserRole,
 } from '@prisma/client';
-import { PrismaService } from '../../../../shared/prisma/prisma.service.js';
+import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   EmailAlreadyRegisteredError,
   PendingSignupNotFoundError,

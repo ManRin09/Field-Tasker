@@ -5,7 +5,7 @@ import {
   Prisma,
   type PendingSignup as PrismaPendingSignupRecord,
 } from '@prisma/client';
-import { PrismaService } from '../../../../shared/prisma/prisma.service.js';
+import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   PendingSignup,
   type PendingSignupStatus,

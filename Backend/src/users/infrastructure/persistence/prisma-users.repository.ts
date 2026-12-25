@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, UserRole as PrismaUserRole } from '@prisma/client';
-import { PrismaService } from '../../../../shared/prisma/prisma.service.js';
+import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type DomainUserRole,
   UserEntity,

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../shared/prisma/prisma.service.js';
+import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type {
   RecordWebhookEventInput,
   WebhookEventStorePort,

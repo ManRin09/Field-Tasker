@@ -16,8 +16,8 @@ import { ResponseTransformInterceptor } from './core/interceptors/response-trans
 import { TimeoutInterceptor } from './core/interceptors/timeout.interceptor.js';
 import { RawBodyMiddleware } from './core/middlewares/raw-body.middleware.js';
 import { RequestLoggerMiddleware } from './core/middlewares/request-logger.middleware.js';
-import { BillingModule } from './modules/billing/billing.module.js';
-import { UsersModule } from './modules/users/users.module.js';
+import { BillingModule } from './billing/billing.module.js';
+import { UsersModule } from './users/users.module.js';
 import { PrismaModule } from './shared/prisma/prisma.module.js';
 
 @Module({

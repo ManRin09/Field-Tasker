@@ -9,8 +9,8 @@ import {
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Public } from '../../../../core/decorators/public.decorator.js';
-import { SkipTransform } from '../../../../core/decorators/skip-transform.decorator.js';
+import { Public } from '../../../core/decorators/public.decorator.js';
+import { SkipTransform } from '../../../core/decorators/skip-transform.decorator.js';
 import type { ProcessWompiWebhookResultDto } from '../../application/dto/checkout-intent-response.dto.js';
 import { ProcessWompiWebhookUseCase } from '../../application/use-cases/process-wompi-webhook.use-case.js';
 import {

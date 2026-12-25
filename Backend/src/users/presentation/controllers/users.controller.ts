@@ -15,9 +15,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
-import { CurrentUser } from '../../../../core/decorators/current-user.decorator.js';
-import { Roles } from '../../../../core/decorators/roles.decorator.js';
-import type { AuthenticatedUser } from '../../../../core/types/authenticated-user.type.js';
+import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
+import { Roles } from '../../../core/decorators/roles.decorator.js';
+import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
 import type {
   PaginatedUsersResponseDto,
   UserResponseDto,
