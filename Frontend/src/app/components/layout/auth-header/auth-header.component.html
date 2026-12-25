@@ -11,9 +11,9 @@
 
     <a
       class="rounded-md border border-transparent bg-ft-accent px-5 py-2.5 text-sm font-semibold text-ft-canvas hover:bg-ft-accent-hover transition-colors"
-      routerLink="/login"
+      [routerLink]="ctaRoute()"
     >
-      Ya tengo cuenta · Iniciar sesión
+      {{ ctaLabel() }}
     </a>
   </div>
 </header>

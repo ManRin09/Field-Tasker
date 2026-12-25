@@ -172,7 +172,7 @@ describe('Core Route Guards', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes)],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     });
     authService = TestBed.inject(AuthService);
     router = TestBed.inject(Router);

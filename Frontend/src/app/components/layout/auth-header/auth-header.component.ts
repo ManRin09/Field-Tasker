@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 @Component({
@@ -8,4 +8,7 @@ import { RouterLink } from '@angular/router';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
-export class AuthHeaderComponent {}
+export class AuthHeaderComponent {
+  readonly ctaLabel = input('Ya tengo cuenta · Iniciar sesión');
+  readonly ctaRoute = input('/login');
+}

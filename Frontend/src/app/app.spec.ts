@@ -11,6 +11,7 @@ import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
 import { BillingService } from './services/billing.service';
 import { HomeViewComponent } from './views/home/home-view.component';
+import { LoginViewComponent } from './views/login/login-view.component';
 import { PlansViewComponent } from './views/plans/plans-view.component';
 import { RegisterViewComponent } from './views/register/register-view.component';
 
@@ -70,6 +71,9 @@ describe('HomeViewComponent', () => {
 
     const planesLinks = compiled.querySelectorAll('a[href="/planes"]');
     expect(planesLinks.length).toBe(5);
+    expect(compiled.querySelector('header a[href="/login"]')?.textContent).toContain(
+      'Iniciar sesión',
+    );
     expect(compiled.querySelector('header img')?.getAttribute('src')).toBe('screen.png');
     expect(compiled.querySelector('footer a[href="#demo"]')).toBeNull();
     expect(compiled.querySelector('a[href="/#beneficios"]')).not.toBeNull();
@@ -512,5 +516,141 @@ describe('PaymentResultViewComponent', () => {
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
       'La orden de pago expiró',
     );
+  });
+});
+
+describe('LoginViewComponent', () => {
+  let httpMock: HttpTestingController;
+  let apiBaseUrl: string;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      imports: [LoginViewComponent],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withInterceptors([authInterceptor, apiResponseInterceptor, errorInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+    localStorage.clear();
+  });
+
+  it('renders only username, password with visibility toggle, and highlighted "Olvidé mi contraseña"', () => {
+    const fixture = TestBed.createComponent(LoginViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('h1')?.textContent).toContain('Inicia sesión en FieldTasker');
+    expect(compiled.querySelector('#username')).not.toBeNull();
+    expect(compiled.querySelector('#password')).not.toBeNull();
+    expect(compiled.querySelector('#company_name')).toBeNull();
+    expect(compiled.querySelector('#phone')).toBeNull();
+    expect(compiled.querySelector('#confirm_password')).toBeNull();
+
+    const forgotLink = compiled.querySelector('#forgot-password-link') as HTMLAnchorElement;
+    expect(forgotLink).not.toBeNull();
+    expect(forgotLink.textContent).toContain('Olvidé mi contraseña');
+    expect(forgotLink.classList.contains('text-ft-accent')).toBe(true);
+
+    const passwordInput = compiled.querySelector('#password') as HTMLInputElement;
+    const toggleBtn = compiled.querySelector('#toggle-password') as HTMLButtonElement;
+    expect(passwordInput.type).toBe('password');
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(passwordInput.type).toBe('text');
+  });
+
+  it('submits credentials to POST /auth/login and displays backend errors on 401', () => {
+    const fixture = TestBed.createComponent(LoginViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const usernameInput = compiled.querySelector('#username') as HTMLInputElement;
+    const passwordInput = compiled.querySelector('#password') as HTMLInputElement;
+    usernameInput.value = 'carlos@tuempresa.com';
+    usernameInput.dispatchEvent(new Event('input'));
+    passwordInput.value = 'ClaveIncorrecta';
+    passwordInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    (compiled.querySelector('#login-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const failReq = httpMock.expectOne(`${apiBaseUrl}/auth/login`);
+    expect(failReq.request.method).toBe('POST');
+    expect(failReq.request.body).toEqual({
+      email: 'carlos@tuempresa.com',
+      password: 'ClaveIncorrecta',
+    });
+    failReq.flush(
+      {
+        success: false,
+        statusCode: 401,
+        message: 'Correo electrónico o contraseña incorrectos.',
+        path: '/auth/login',
+        requestId: 'req-login-401',
+      },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('[role="alert"]')?.textContent).toContain(
+      'Correo electrónico o contraseña incorrectos.',
+    );
+
+    passwordInput.value = 'Abcdef12!xyz';
+    passwordInput.dispatchEvent(new Event('input'));
+    (compiled.querySelector('#login-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+    const payload = btoa(
+      JSON.stringify({
+        sub: 'user-admin',
+        tenantId: 'tenant-1',
+        role: 'ADMIN',
+        email: 'carlos@tuempresa.com',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+    )
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+
+    const okReq = httpMock.expectOne(`${apiBaseUrl}/auth/login`);
+    okReq.flush({
+      success: true,
+      data: {
+        accessToken: `${header}.${payload}.sig`,
+        tokenType: 'Bearer',
+        expiresIn: '8h',
+        user: {
+          userId: 'user-admin',
+          tenantId: 'tenant-1',
+          fullName: 'Carlos Mendoza',
+          email: 'carlos@tuempresa.com',
+          role: 'ADMIN',
+        },
+      },
+      timestamp: '2026-12-25T16:50:00.000Z',
+    });
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith('/admin');
   });
 });

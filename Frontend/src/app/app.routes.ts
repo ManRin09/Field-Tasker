@@ -71,10 +71,18 @@ export const routes: Routes = [
     path: 'login',
     title: 'Iniciar sesión — FieldTasker',
     canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./views/login/login-view.component').then((m) => m.LoginViewComponent),
+  },
+  {
+    path: 'recuperar-contrasena',
+    title: 'Recuperar contraseña — FieldTasker',
+    canActivate: [guestGuard],
     loadComponent: loadPlaceholder,
     data: {
-      heading: 'Iniciar sesión',
-      description: 'Accede a tu espacio operativo en FieldTasker.',
+      heading: 'Recuperar contraseña',
+      description:
+        'Solicita el restablecimiento de acceso al administrador de tu empresa o mediante tu correo corporativo.',
     },
   },
   {
