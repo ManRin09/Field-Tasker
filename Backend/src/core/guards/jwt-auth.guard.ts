@@ -5,10 +5,17 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { UserRole } from '@prisma/client';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
+
+const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>([
+  'ADMIN',
+  'SUPERVISOR',
+  'TECH',
+]);
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -43,10 +50,13 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const payload = this.verifyToken(token, secret);
-    const userId = this.extractUserId(payload);
-    if (!userId) {
+    const userId = this.extractSub(payload);
+    const tokenTenantId = this.extractTenantId(payload);
+    const tokenRole = this.extractNormalizedRole(payload);
+
+    if (!userId || !tokenTenantId || !tokenRole) {
       throw new UnauthorizedException(
-        'El token de autenticación no contiene un usuario válido.',
+        'El token de autenticación debe incluir sub, tenantId y role válidos.',
       );
     }
 
@@ -65,11 +75,15 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Usuario no encontrado o inactivo.');
     }
 
-    const tokenTenantId =
-      typeof payload['tenantId'] === 'string' ? payload['tenantId'] : null;
-    if (tokenTenantId && tokenTenantId !== user.tenantId) {
+    if (tokenTenantId !== user.tenantId) {
       throw new UnauthorizedException(
         'El token no coincide con el tenant del usuario.',
+      );
+    }
+
+    if (tokenRole !== user.role) {
+      throw new UnauthorizedException(
+        'El rol del token no coincide con el estado actual.',
       );
     }
 
@@ -99,7 +113,7 @@ export class JwtAuthGuard implements CanActivate {
 
   private verifyToken(token: string, secret: string): JwtPayload {
     try {
-      const decoded = jwt.verify(token, secret);
+      const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] });
       if (typeof decoded !== 'object' || decoded === null) {
         throw new UnauthorizedException('Token de autenticación inválido.');
       }
@@ -111,16 +125,27 @@ export class JwtAuthGuard implements CanActivate {
     }
   }
 
-  private extractUserId(payload: JwtPayload): string | null {
+  private extractSub(payload: JwtPayload): string | null {
     if (typeof payload.sub === 'string' && payload.sub.trim().length > 0) {
       return payload.sub.trim();
     }
-    if (
-      typeof payload['userId'] === 'string' &&
-      payload['userId'].trim().length > 0
-    ) {
-      return payload['userId'].trim();
+    return null;
+  }
+
+  private extractTenantId(payload: JwtPayload): string | null {
+    const rawTenantId = payload['tenantId'];
+    if (typeof rawTenantId === 'string' && rawTenantId.trim().length > 0) {
+      return rawTenantId.trim();
     }
     return null;
+  }
+
+  private extractNormalizedRole(payload: JwtPayload): UserRole | null {
+    const rawRole = payload['role'];
+    if (typeof rawRole !== 'string') {
+      return null;
+    }
+    const normalized = rawRole.trim().toUpperCase();
+    return VALID_ROLES.has(normalized) ? (normalized as UserRole) : null;
   }
 }

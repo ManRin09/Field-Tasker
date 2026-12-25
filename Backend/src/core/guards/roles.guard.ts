@@ -10,6 +10,12 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
 
+const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>([
+  'ADMIN',
+  'SUPERVISOR',
+  'TECH',
+]);
+
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -34,9 +40,20 @@ export class RolesGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const user = request.user;
+    const rawRole = request.user?.role;
+    const normalizedRole =
+      typeof rawRole === 'string' ? rawRole.trim().toUpperCase() : null;
 
-    if (!user || !requiredRoles.includes(user.role)) {
+    if (!normalizedRole || !VALID_ROLES.has(normalizedRole)) {
+      throw new ForbiddenException(
+        'No tienes permisos suficientes para acceder a este recurso.',
+      );
+    }
+
+    const normalizedRequired = requiredRoles.map((role) =>
+      role.trim().toUpperCase(),
+    );
+    if (!normalizedRequired.includes(normalizedRole)) {
       throw new ForbiddenException(
         'No tienes permisos suficientes para acceder a este recurso.',
       );
