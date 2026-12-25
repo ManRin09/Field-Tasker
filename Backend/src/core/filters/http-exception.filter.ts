@@ -20,6 +20,31 @@ export interface ApiErrorResponse {
   readonly requestId: string | null;
 }
 
+interface PrismaErrorDetails {
+  readonly name: string;
+  readonly code: string;
+  readonly meta: unknown;
+  readonly cause: unknown;
+}
+
+const PRISMA_CLIENT_INPUT_ERROR_CODES: ReadonlySet<string> = new Set([
+  'P2000', // Value too long for column type
+  'P2003', // Foreign key constraint failed
+  'P2006', // Provided value for field is not valid
+  'P2007', // Data validation error
+  'P2011', // Null constraint violation
+  'P2012', // Missing required value
+  'P2014', // Required relation violation
+]);
+
+const SENSITIVE_META_KEYS = [
+  'password',
+  'passwordhash',
+  'secret',
+  'token',
+  'authorization',
+];
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -32,19 +57,22 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const requestId =
       request.requestId ?? request.header(REQUEST_ID_HEADER) ?? null;
     const path = request.originalUrl || request.url;
-    const { statusCode, message } = this.resolveException(exception);
+    const isProduction = process.env['NODE_ENV'] === 'production';
 
-    if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      const isProduction = process.env['NODE_ENV'] === 'production';
-      const stack =
-        !isProduction && exception instanceof Error
-          ? exception.stack
-          : undefined;
-      this.logger.error(
-        `[${requestId ?? 'no-id'}] ${request.method} ${path} -> ${statusCode}`,
-        stack,
-      );
-    }
+    const prismaDetails = this.extractPrismaDetails(exception);
+    const { statusCode, message } = prismaDetails
+      ? this.resolvePrismaException(prismaDetails, isProduction)
+      : this.resolveNonPrismaException(exception, isProduction);
+
+    this.logException({
+      exception,
+      prismaDetails,
+      request,
+      path,
+      requestId,
+      statusCode,
+      isProduction,
+    });
 
     const body: ApiErrorResponse = {
       success: false,
@@ -58,10 +86,156 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(statusCode).json(body);
   }
 
-  private resolveException(exception: unknown): {
+  private logException(params: {
+    exception: unknown;
+    prismaDetails: PrismaErrorDetails | null;
+    request: AuthenticatedRequest;
+    path: string;
+    requestId: string | null;
     statusCode: number;
-    message: string | string[];
-  } {
+    isProduction: boolean;
+  }): void {
+    const {
+      exception,
+      prismaDetails,
+      request,
+      path,
+      requestId,
+      statusCode,
+      isProduction,
+    } = params;
+    const tag = `[${requestId ?? 'no-id'}] ${request.method} ${path} -> ${statusCode}`;
+    const stack =
+      !isProduction && exception instanceof Error ? exception.stack : undefined;
+
+    if (prismaDetails) {
+      const serializedMeta = this.safeSerialize(
+        this.redactSensitive(prismaDetails.meta),
+      );
+      const serializedCause = this.safeSerialize(
+        this.redactSensitive(prismaDetails.cause),
+      );
+      const summary = `${tag} | Prisma ${prismaDetails.name} code=${prismaDetails.code} meta=${serializedMeta} cause=${serializedCause}`;
+
+      if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+        this.logger.error(summary, stack);
+      } else {
+        this.logger.warn(summary);
+      }
+      return;
+    }
+
+    if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      const errorMessage =
+        exception instanceof Error ? exception.message : String(exception);
+      this.logger.error(`${tag} | ${errorMessage}`, stack);
+    }
+  }
+
+  private extractPrismaDetails(exception: unknown): PrismaErrorDetails | null {
+    if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      return {
+        name: exception.name,
+        code: exception.code,
+        meta: exception.meta ?? null,
+        cause: this.normalizeCause(
+          (exception as Error & { cause?: unknown }).cause ??
+            this.extractDriverAdapterCause(exception.meta) ??
+            exception.message,
+        ),
+      };
+    }
+
+    if (exception instanceof Prisma.PrismaClientInitializationError) {
+      return {
+        name: exception.name,
+        code: exception.errorCode ?? 'INITIALIZATION_ERROR',
+        meta: null,
+        cause: this.normalizeCause(
+          (exception as Error & { cause?: unknown }).cause ?? exception.message,
+        ),
+      };
+    }
+
+    if (exception instanceof Prisma.PrismaClientValidationError) {
+      return {
+        name: exception.name,
+        code: 'VALIDATION_ERROR',
+        meta: null,
+        cause: this.normalizeCause(
+          (exception as Error & { cause?: unknown }).cause ?? exception.message,
+        ),
+      };
+    }
+
+    if (exception instanceof Prisma.PrismaClientUnknownRequestError) {
+      return {
+        name: exception.name,
+        code: 'UNKNOWN_REQUEST_ERROR',
+        meta: null,
+        cause: this.normalizeCause(
+          (exception as Error & { cause?: unknown }).cause ?? exception.message,
+        ),
+      };
+    }
+
+    if (exception instanceof Prisma.PrismaClientRustPanicError) {
+      return {
+        name: exception.name,
+        code: 'RUST_PANIC_ERROR',
+        meta: null,
+        cause: this.normalizeCause(
+          (exception as Error & { cause?: unknown }).cause ?? exception.message,
+        ),
+      };
+    }
+
+    return null;
+  }
+
+  private resolvePrismaException(
+    details: PrismaErrorDetails,
+    isProduction: boolean,
+  ): { statusCode: number; message: string } {
+    if (details.code === 'P2002') {
+      const target = this.formatUniqueTarget(details.meta);
+      return {
+        statusCode: HttpStatus.CONFLICT,
+        message:
+          !isProduction && target
+            ? `Conflicto de unicidad (P2002) en: ${target}.`
+            : 'Ya existe un registro con los datos únicos proporcionados.',
+      };
+    }
+
+    if (details.code === 'P2025') {
+      return {
+        statusCode: HttpStatus.NOT_FOUND,
+        message: 'El recurso solicitado no fue encontrado.',
+      };
+    }
+
+    if (PRISMA_CLIENT_INPUT_ERROR_CODES.has(details.code)) {
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: isProduction
+          ? 'Los datos enviados no cumplen las restricciones de integridad.'
+          : `Error de integridad en base de datos (${details.code}): ${this.summarizeCause(details.cause)}`,
+      };
+    }
+
+    return {
+      statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+      message: isProduction
+        ? 'Error interno de base de datos.'
+        : `Error de base de datos (${details.code}): ${this.summarizeCause(details.cause)}`,
+    };
+  }
+
+  private resolveNonPrismaException(
+    exception: unknown,
+    isProduction: boolean,
+  ): { statusCode: number; message: string | string[] } {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const exceptionResponse = exception.getResponse();
@@ -86,28 +260,105 @@ export class HttpExceptionFilter implements ExceptionFilter {
       return { statusCode, message: exception.message };
     }
 
-    if (exception instanceof Prisma.PrismaClientKnownRequestError) {
-      if (exception.code === 'P2002') {
-        return {
-          statusCode: HttpStatus.CONFLICT,
-          message: 'Ya existe un registro con los datos únicos proporcionados.',
-        };
-      }
-      if (exception.code === 'P2025') {
-        return {
-          statusCode: HttpStatus.NOT_FOUND,
-          message: 'El recurso solicitado no fue encontrado.',
-        };
-      }
-      return {
-        statusCode: HttpStatus.BAD_REQUEST,
-        message: 'No se pudo procesar la operación en la base de datos.',
-      };
-    }
-
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: 'Error interno del servidor.',
+      message:
+        !isProduction && exception instanceof Error && exception.message
+          ? `Error interno del servidor: ${exception.message}`
+          : 'Error interno del servidor.',
     };
+  }
+
+  private extractDriverAdapterCause(meta: unknown): unknown {
+    if (typeof meta !== 'object' || meta === null) {
+      return null;
+    }
+    const record = meta as Record<string, unknown>;
+    return record['driverAdapterError'] ?? record['cause'] ?? null;
+  }
+
+  private formatUniqueTarget(meta: unknown): string | null {
+    if (typeof meta !== 'object' || meta === null) {
+      return null;
+    }
+    const target = (meta as Record<string, unknown>)['target'];
+    if (Array.isArray(target) && target.length > 0) {
+      return target.map((item) => String(item)).join(', ');
+    }
+    if (typeof target === 'string' && target.trim().length > 0) {
+      return target.trim();
+    }
+    return null;
+  }
+
+  private normalizeCause(cause: unknown): unknown {
+    if (cause instanceof Error) {
+      const pgError = cause as Error & {
+        code?: unknown;
+        detail?: unknown;
+        constraint?: unknown;
+        cause?: unknown;
+      };
+      return {
+        name: cause.name,
+        message: cause.message,
+        ...(pgError.code !== undefined ? { code: pgError.code } : {}),
+        ...(pgError.detail !== undefined ? { detail: pgError.detail } : {}),
+        ...(pgError.constraint !== undefined
+          ? { constraint: pgError.constraint }
+          : {}),
+        ...(pgError.cause !== undefined
+          ? { cause: this.normalizeCause(pgError.cause) }
+          : {}),
+      };
+    }
+    return cause;
+  }
+
+  private summarizeCause(cause: unknown): string {
+    if (typeof cause === 'string') {
+      return cause.replace(/\s+/g, ' ').trim().slice(0, 240);
+    }
+    if (typeof cause === 'object' && cause !== null) {
+      const record = cause as Record<string, unknown>;
+      if (typeof record['message'] === 'string') {
+        return record['message'].replace(/\s+/g, ' ').trim().slice(0, 240);
+      }
+    }
+    return this.safeSerialize(cause).slice(0, 240);
+  }
+
+  private redactSensitive(value: unknown, depth = 0): unknown {
+    if (depth > 4 || value === null || typeof value !== 'object') {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => this.redactSensitive(item, depth + 1));
+    }
+
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(
+      value as Record<string, unknown>,
+    )) {
+      const lowered = key.toLowerCase();
+      sanitized[key] = SENSITIVE_META_KEYS.some((s) => lowered.includes(s))
+        ? '[REDACTED]'
+        : this.redactSensitive(entry, depth + 1);
+    }
+    return sanitized;
+  }
+
+  private safeSerialize(value: unknown): string {
+    if (value === null || value === undefined) {
+      return 'null';
+    }
+    if (typeof value === 'string') {
+      return value.replace(/\s+/g, ' ').trim();
+    }
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return '[unserializable]';
+    }
   }
 }

@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   PendingSignupStatus as PrismaPendingSignupStatus,
   PlanCode as PrismaPlanCode,
+  Prisma,
   type PendingSignup as PrismaPendingSignupRecord,
 } from '@prisma/client';
 import { PrismaService } from '../../../../shared/prisma/prisma.service.js';
@@ -32,6 +33,21 @@ function toDomainPlanCode(code: PrismaPlanCode): PlanCode {
       return 'pro';
     case PrismaPlanCode.PRO_PLUS:
       return 'pro-plus';
+  }
+}
+
+function toPrismaPendingSignupStatus(
+  status: PendingSignupStatus,
+): PrismaPendingSignupStatus {
+  switch (status) {
+    case 'PENDING_PAYMENT':
+      return PrismaPendingSignupStatus.PENDING_PAYMENT;
+    case 'COMPLETED':
+      return PrismaPendingSignupStatus.COMPLETED;
+    case 'EXPIRED':
+      return PrismaPendingSignupStatus.EXPIRED;
+    case 'FAILED':
+      return PrismaPendingSignupStatus.FAILED;
   }
 }
 
@@ -67,13 +83,14 @@ function combineLocation(
 
 @Injectable()
 export class PrismaPendingSignupRepository implements PendingSignupRepositoryPort {
+  private readonly logger = new Logger(PrismaPendingSignupRepository.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async existsActiveUserByEmail(email: string): Promise<boolean> {
-    const existing = await this.prisma.user.findFirst({
+    const existing = await this.prisma.user.findUnique({
       where: {
         email: email.trim().toLowerCase(),
-        isActive: true,
       },
       select: { id: true },
     });
@@ -83,26 +100,33 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
 
   async create(signup: PendingSignup): Promise<PendingSignup> {
     const { city, country } = splitLocation(signup.location);
+    const prismaPlanCode = toPrismaPlanCode(signup.planCode);
+    const prismaStatus = toPrismaPendingSignupStatus(signup.status);
 
-    const created = await this.prisma.pendingSignup.create({
-      data: {
-        reference: signup.reference,
-        planCode: toPrismaPlanCode(signup.planCode),
-        companyName: signup.companyName,
-        adminName: signup.adminName,
-        email: signup.email,
-        phone: signup.phone,
-        city,
-        country,
-        passwordHash: signup.passwordHash,
-        amountCents: signup.amountInCents,
-        currency: signup.currency,
-        status: signup.status as PrismaPendingSignupStatus,
-        expiresAt: signup.expiresAt,
-      },
-    });
+    try {
+      const created = await this.prisma.pendingSignup.create({
+        data: {
+          reference: signup.reference,
+          planCode: prismaPlanCode,
+          companyName: signup.companyName,
+          adminName: signup.adminName,
+          email: signup.email,
+          phone: signup.phone,
+          city,
+          country,
+          passwordHash: signup.passwordHash,
+          amountCents: signup.amountInCents,
+          currency: signup.currency,
+          status: prismaStatus,
+          expiresAt: signup.expiresAt,
+        },
+      });
 
-    return this.toDomain(created, null, null);
+      return this.toDomain(created, null, null);
+    } catch (error) {
+      this.logPersistenceError('create', signup.reference, prismaPlanCode, error);
+      throw error;
+    }
   }
 
   async findByReference(reference: string): Promise<PendingSignup | null> {
@@ -156,6 +180,26 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
     });
 
     return this.toDomain(updated, null, null);
+  }
+
+  private logPersistenceError(
+    operation: string,
+    reference: string,
+    planCode: PrismaPlanCode,
+    error: unknown,
+  ): void {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      const cause = (error as Error & { cause?: unknown }).cause;
+      this.logger.error(
+        `PendingSignup.${operation} failed (reference=${reference}, planCode=${planCode}) | Prisma code=${error.code} meta=${JSON.stringify(error.meta ?? null)} cause=${cause instanceof Error ? cause.message : JSON.stringify(cause ?? null)}`,
+      );
+      return;
+    }
+
+    const message = error instanceof Error ? error.message : String(error);
+    this.logger.error(
+      `PendingSignup.${operation} failed (reference=${reference}, planCode=${planCode}) | ${message}`,
+    );
   }
 
   private toDomain(
