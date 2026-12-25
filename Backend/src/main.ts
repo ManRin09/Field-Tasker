@@ -3,6 +3,28 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://fieldtasker.onrender.com',
+  'https://field-tasker-f193d.web.app',
+  'http://localhost:4200',
+];
+
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+function buildAllowedOrigins(): Set<string> {
+  const envOrigins = (process.env['APP_FRONTEND_URL'] ?? '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  return new Set([
+    ...DEFAULT_ALLOWED_ORIGINS.map(normalizeOrigin),
+    ...envOrigins,
+  ]);
+}
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
@@ -14,17 +36,29 @@ async function bootstrap() {
     }),
   );
 
-  const allowedOrigins = (
-    process.env['APP_FRONTEND_URL'] ?? 'http://localhost:4200'
-  )
-    .split(',')
-    .map((origin) => origin.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+  const allowedOrigins = buildAllowedOrigins();
 
   app.enableCors({
-    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!requestOrigin) {
+        callback(null, true);
+        return;
+      }
+
+      const normalizedOrigin = normalizeOrigin(requestOrigin);
+      callback(null, allowedOrigins.has(normalizedOrigin));
+    },
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'x-request-id',
+    ],
     credentials: true,
-    allowedHeaders: ['Authorization', 'Content-Type', 'x-request-id'],
   });
 
   await app.listen(process.env['PORT'] ?? 3000, '0.0.0.0');
