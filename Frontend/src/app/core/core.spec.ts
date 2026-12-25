@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { firstValueFrom } from 'rxjs';
 import { routes } from '../app.routes';
+import { API_BASE_URL } from './config/api.config';
 import { apiResponseInterceptor } from './interceptors/api-response.interceptor';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
@@ -38,6 +39,7 @@ describe('Core HTTP Interceptors', () => {
   let httpMock: HttpTestingController;
   let authService: AuthService;
   let router: Router;
+  let apiBaseUrl: string;
 
   beforeEach(() => {
     localStorage.clear();
@@ -55,6 +57,7 @@ describe('Core HTTP Interceptors', () => {
     httpMock = TestBed.inject(HttpTestingController);
     authService = TestBed.inject(AuthService);
     router = TestBed.inject(Router);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
   });
 
   afterEach(() => {
@@ -67,10 +70,8 @@ describe('Core HTTP Interceptors', () => {
     const token = buildValidToken('ADMIN');
     authService.setSession(token);
 
-    const protectedPromise = firstValueFrom(
-      http.get<{ ok: boolean }>('http://localhost:3000/projects'),
-    );
-    const protectedReq = httpMock.expectOne('http://localhost:3000/projects');
+    const protectedPromise = firstValueFrom(http.get<{ ok: boolean }>(`${apiBaseUrl}/projects`));
+    const protectedReq = httpMock.expectOne(`${apiBaseUrl}/projects`);
     expect(protectedReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
     protectedReq.flush({
       success: true,
@@ -80,9 +81,9 @@ describe('Core HTTP Interceptors', () => {
     expect(await protectedPromise).toEqual({ ok: true });
 
     const checkoutPromise = firstValueFrom(
-      http.post<{ reference: string }>('http://localhost:3000/billing/checkout-intents', {}),
+      http.post<{ reference: string }>(`${apiBaseUrl}/billing/checkout-intents`, {}),
     );
-    const checkoutReq = httpMock.expectOne('http://localhost:3000/billing/checkout-intents');
+    const checkoutReq = httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents`);
     expect(checkoutReq.request.headers.has('Authorization')).toBe(false);
     checkoutReq.flush({ reference: 'FT-123' });
     expect(await checkoutPromise).toEqual({ reference: 'FT-123' });
@@ -101,9 +102,9 @@ describe('Core HTTP Interceptors', () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     const loginAttempt = firstValueFrom(
-      http.post('http://localhost:3000/auth/login', { email: 'a@b.com', password: 'wrong' }),
+      http.post(`${apiBaseUrl}/auth/login`, { email: 'a@b.com', password: 'wrong' }),
     );
-    httpMock.expectOne('http://localhost:3000/auth/login').flush(
+    httpMock.expectOne(`${apiBaseUrl}/auth/login`).flush(
       {
         success: false,
         statusCode: 401,
@@ -122,8 +123,8 @@ describe('Core HTTP Interceptors', () => {
     expect(authService.isSessionActive()).toBe(true);
     expect(navigateSpy).not.toHaveBeenCalled();
 
-    const protectedCall = firstValueFrom(http.get('http://localhost:3000/projects'));
-    httpMock.expectOne('http://localhost:3000/projects').flush(
+    const protectedCall = firstValueFrom(http.get(`${apiBaseUrl}/projects`));
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(
       {
         success: false,
         statusCode: 401,
@@ -143,8 +144,8 @@ describe('Core HTTP Interceptors', () => {
     authService.setSession(buildValidToken('TECH'));
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-    const forbiddenCall = firstValueFrom(http.get('http://localhost:3000/admin/users'));
-    httpMock.expectOne('http://localhost:3000/admin/users').flush(
+    const forbiddenCall = firstValueFrom(http.get(`${apiBaseUrl}/admin/users`));
+    httpMock.expectOne(`${apiBaseUrl}/admin/users`).flush(
       {
         success: false,
         statusCode: 403,

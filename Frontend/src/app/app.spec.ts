@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
+import { API_BASE_URL } from './core/config/api.config';
 import { apiResponseInterceptor } from './core/interceptors/api-response.interceptor';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
@@ -141,6 +142,7 @@ describe('PlansViewComponent', () => {
 describe('RegisterViewComponent', () => {
   let httpMock: HttpTestingController;
   let billingService: BillingService;
+  let apiBaseUrl: string;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -156,6 +158,7 @@ describe('RegisterViewComponent', () => {
 
     httpMock = TestBed.inject(HttpTestingController);
     billingService = TestBed.inject(BillingService);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
   });
 
   afterEach(() => {
@@ -253,7 +256,7 @@ describe('RegisterViewComponent', () => {
     form.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
 
-    const req = httpMock.expectOne('http://localhost:3000/billing/checkout-intents');
+    const req = httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents`);
     expect(req.request.method).toBe('POST');
     expect(req.request.headers.has('Authorization')).toBe(false);
     expect(req.request.body).toEqual({
@@ -312,7 +315,7 @@ describe('RegisterViewComponent', () => {
     );
     fixture.detectChanges();
 
-    httpMock.expectOne('http://localhost:3000/billing/checkout-intents').flush(
+    httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents`).flush(
       {
         success: false,
         statusCode: 409,
