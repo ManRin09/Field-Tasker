@@ -68,11 +68,31 @@ export class JwtAuthGuard implements CanActivate {
         role: true,
         email: true,
         isActive: true,
+        tenant: {
+          select: {
+            subscription: {
+              select: {
+                status: true,
+              },
+            },
+          },
+        },
       },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Usuario no encontrado o inactivo.');
+    }
+
+    if (
+      user.tenant &&
+      user.tenant.subscription !== undefined &&
+      user.tenant.subscription !== null &&
+      user.tenant.subscription.status !== 'ACTIVE'
+    ) {
+      throw new UnauthorizedException(
+        'La suscripción de la empresa no se encuentra activa.',
+      );
     }
 
     if (tokenTenantId !== user.tenantId) {

@@ -110,7 +110,10 @@ export class WompiHttpGateway implements PaymentGatewayPort {
 
   private resolveFrontendUrl(): string {
     const raw =
-      process.env['APP_FRONTEND_URL']?.trim() || 'http://localhost:4200';
+      process.env['APP_FRONTEND_URL']
+        ?.split(',')
+        .map((url) => url.trim())
+        .find((url) => url.length > 0) || 'http://localhost:4200';
     return raw.replace(/\/+$/, '');
   }
 

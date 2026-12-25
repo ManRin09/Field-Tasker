@@ -149,6 +149,36 @@ describe('JwtAuthGuard', () => {
       email: 'admin@tenant1.com',
     });
   });
+
+  it('rejects tokens when the tenant subscription is not ACTIVE', async () => {
+    const reflector = {
+      getAllAndOverride: vi.fn().mockReturnValue(false),
+    } as unknown as Reflector;
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'u1',
+      tenantId: 'tenant-1',
+      role: 'ADMIN' as UserRole,
+      email: 'admin@tenant1.com',
+      isActive: true,
+      tenant: {
+        subscription: {
+          status: 'CANCELED',
+        },
+      },
+    });
+    const prisma = { user: { findUnique } } as unknown as PrismaService;
+    const guard = new JwtAuthGuard(reflector, prisma);
+
+    const token = jwt.sign(
+      { sub: 'u1', tenantId: 'tenant-1', role: 'ADMIN' },
+      TEST_JWT_SECRET,
+      { algorithm: 'HS256' },
+    );
+
+    await expect(
+      guard.canActivate(createContext(createAuthHeaderRequest(`Bearer ${token}`))),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
 });
 
 describe('RolesGuard', () => {

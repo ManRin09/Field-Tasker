@@ -5,6 +5,7 @@ import {
   RequestMethod,
 } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AuthModule } from './Auth/auth.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { HttpExceptionFilter } from './core/filters/http-exception.filter.js';
@@ -20,7 +21,7 @@ import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './shared/prisma/prisma.module.js';
 
 @Module({
-  imports: [PrismaModule, BillingModule, UsersModule],
+  imports: [PrismaModule, AuthModule, BillingModule, UsersModule],
   controllers: [AppController],
   providers: [
     AppService,

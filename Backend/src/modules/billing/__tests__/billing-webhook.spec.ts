@@ -1,0 +1,310 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { ProcessWompiWebhookUseCase } from '../application/use-cases/process-wompi-webhook.use-case.js';
+import {
+  InvalidWebhookSignatureError,
+  PendingSignup,
+} from '../domain/entities/pending-signup.entity.js';
+import type { AccountActivationPort } from '../domain/ports/account-activation.port.js';
+import type { PaymentGatewayPort } from '../domain/ports/payment-gateway.port.js';
+import type { PendingSignupRepositoryPort } from '../domain/ports/pending-signup.repository.port.js';
+import type { WebhookEventStorePort } from '../domain/ports/webhook-event.store.port.js';
+import { WompiSignatureVerifier } from '../infrastructure/gateways/wompi-signature.verifier.js';
+
+const TEST_EVENTS_SECRET = 'test_events_secret_fieldtasker';
+const TEST_INTEGRITY_SECRET = 'test_integrity_secret_fieldtasker';
+
+function buildSignedWebhookPayload(
+  overrides: Partial<{
+    id: string;
+    reference: string;
+    status: string;
+    amountInCents: number;
+    currency: string;
+    timestamp: number;
+    secret: string;
+  }> = {},
+): { payload: Record<string, unknown>; checksum: string } {
+  const txId = overrides.id ?? 'tx-wompi-001';
+  const reference = overrides.reference ?? 'FT-1700000000-ABCDEF';
+  const status = overrides.status ?? 'APPROVED';
+  const amountInCents = overrides.amountInCents ?? 24000000;
+  const currency = overrides.currency ?? 'COP';
+  const timestamp = overrides.timestamp ?? 1700000123;
+  const secret = overrides.secret ?? TEST_EVENTS_SECRET;
+
+  const raw = `${txId}${status}${amountInCents}${timestamp}${secret}`;
+  const checksum = createHash('sha256').update(raw, 'utf8').digest('hex');
+
+  return {
+    checksum,
+    payload: {
+      event: 'transaction.updated',
+      timestamp,
+      data: {
+        transaction: {
+          id: txId,
+          reference,
+          status,
+          amount_in_cents: amountInCents,
+          currency,
+          payment_method_type: 'CARD',
+        },
+      },
+      signature: {
+        properties: [
+          'transaction.id',
+          'transaction.status',
+          'transaction.amount_in_cents',
+        ],
+        checksum,
+      },
+    },
+  };
+}
+
+function createPendingSignup(
+  overrides: Partial<{
+    reference: string;
+    amountInCents: number;
+    currency: string;
+  }> = {},
+): PendingSignup {
+  return PendingSignup.createNew({
+    reference: overrides.reference ?? 'FT-1700000000-ABCDEF',
+    companyName: 'Instalaciones CCTV S.A.S.',
+    adminName: 'Carlos Mendoza',
+    email: 'carlos@cctv.co',
+    phone: '+573001112233',
+    location: 'Medellín, Colombia',
+    passwordHash: 'hashed:Secret123!',
+    planCode: 'PRO',
+    amountInCents: overrides.amountInCents ?? 24000000,
+    currency: overrides.currency ?? 'COP',
+    ttlMinutes: 60,
+  });
+}
+
+describe('WompiSignatureVerifier', () => {
+  const verifier = new WompiSignatureVerifier();
+
+  it('computes SHA-256 checkout integrity signature', () => {
+    const signature = verifier.generateIntegritySignature(
+      'FT-REF-001',
+      8000000,
+      'COP',
+      TEST_INTEGRITY_SECRET,
+    );
+    const expected = createHash('sha256')
+      .update(`FT-REF-0018000000COP${TEST_INTEGRITY_SECRET}`, 'utf8')
+      .digest('hex');
+
+    expect(signature).toBe(expected);
+  });
+
+  it('validates authentic Wompi webhook checksum and rejects tampered payloads', () => {
+    const { payload, checksum } = buildSignedWebhookPayload();
+
+    expect(
+      verifier.verifyWebhookEvent(payload, TEST_EVENTS_SECRET, checksum),
+    ).toBe(true);
+
+    expect(
+      verifier.verifyWebhookEvent(
+        payload,
+        TEST_EVENTS_SECRET,
+        '0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+    ).toBe(false);
+
+    expect(
+      verifier.verifyWebhookEvent(payload, 'wrong_events_secret', checksum),
+    ).toBe(false);
+  });
+});
+
+describe('ProcessWompiWebhookUseCase', () => {
+  const verifier = new WompiSignatureVerifier();
+
+  function createGateway(): PaymentGatewayPort {
+    return {
+      createCheckoutPayload: vi.fn(),
+      fetchTransactionById: vi.fn(),
+      verifyWebhookSignature: vi.fn(({ payload, headerChecksum }) =>
+        verifier.verifyWebhookEvent(payload, TEST_EVENTS_SECRET, headerChecksum),
+      ),
+    };
+  }
+
+  it('rejects webhooks with invalid signature without side effects', async () => {
+    const { payload } = buildSignedWebhookPayload({ secret: 'invalid_secret' });
+    const activateFromApprovedPayment = vi.fn();
+    const recordProcessed = vi.fn();
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference: vi.fn(),
+      markFailed: vi.fn(),
+    };
+    const activation: AccountActivationPort = {
+      activateFromApprovedPayment,
+    };
+    const eventStore: WebhookEventStorePort = {
+      hasBeenProcessed: vi.fn(),
+      recordProcessed,
+    };
+
+    const useCase = new ProcessWompiWebhookUseCase(
+      createGateway(),
+      pendingRepo,
+      activation,
+      eventStore,
+    );
+
+    await expect(useCase.execute({ payload })).rejects.toBeInstanceOf(
+      InvalidWebhookSignatureError,
+    );
+    expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+    expect(recordProcessed).not.toHaveBeenCalled();
+  });
+
+  it('enforces webhook idempotency when eventId was already processed', async () => {
+    const { payload, checksum } = buildSignedWebhookPayload();
+    const findByReference = vi.fn();
+    const activateFromApprovedPayment = vi.fn();
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference,
+      markFailed: vi.fn(),
+    };
+    const activation: AccountActivationPort = {
+      activateFromApprovedPayment,
+    };
+    const eventStore: WebhookEventStorePort = {
+      hasBeenProcessed: vi.fn().mockResolvedValue(true),
+      recordProcessed: vi.fn(),
+    };
+
+    const useCase = new ProcessWompiWebhookUseCase(
+      createGateway(),
+      pendingRepo,
+      activation,
+      eventStore,
+    );
+
+    const result = await useCase.execute({
+      payload,
+      headerChecksum: checksum,
+    });
+
+    expect(result).toEqual({
+      received: true,
+      duplicated: true,
+      action: 'IGNORED',
+      reference: 'FT-1700000000-ABCDEF',
+      status: 'APPROVED',
+    });
+    expect(findByReference).not.toHaveBeenCalled();
+    expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+  });
+
+  it('activates tenant, admin user, and subscription on APPROVED payment', async () => {
+    const { payload, checksum } = buildSignedWebhookPayload({
+      status: 'APPROVED',
+      amountInCents: 24000000,
+    });
+    const pending = createPendingSignup();
+    const markFailed = vi.fn();
+    const activateFromApprovedPayment = vi.fn().mockResolvedValue({
+      tenantId: 'tenant-new',
+      userId: 'user-admin-new',
+      subscriptionId: 'sub-new',
+      paymentTransactionId: 'pay-new',
+      pendingSignupId: 'pending-1',
+      alreadyCompleted: false,
+    });
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference: vi.fn().mockResolvedValue(pending),
+      markFailed,
+    };
+    const activation: AccountActivationPort = {
+      activateFromApprovedPayment,
+    };
+    const eventStore: WebhookEventStorePort = {
+      hasBeenProcessed: vi.fn().mockResolvedValue(false),
+      recordProcessed: vi.fn(),
+    };
+
+    const useCase = new ProcessWompiWebhookUseCase(
+      createGateway(),
+      pendingRepo,
+      activation,
+      eventStore,
+    );
+
+    const result = await useCase.execute({
+      payload,
+      headerChecksum: checksum,
+    });
+
+    expect(result).toEqual({
+      received: true,
+      duplicated: false,
+      action: 'ACTIVATED',
+      reference: 'FT-1700000000-ABCDEF',
+      status: 'APPROVED',
+    });
+    expect(activateFromApprovedPayment).toHaveBeenCalledTimes(1);
+    expect(markFailed).not.toHaveBeenCalled();
+  });
+
+  it('marks PendingSignup as FAILED on DECLINED payment without activating access', async () => {
+    const { payload, checksum } = buildSignedWebhookPayload({
+      status: 'DECLINED',
+      amountInCents: 24000000,
+    });
+    const pending = createPendingSignup();
+    const markFailed = vi.fn().mockResolvedValue(undefined);
+    const activateFromApprovedPayment = vi.fn();
+    const recordProcessed = vi.fn().mockResolvedValue(undefined);
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference: vi.fn().mockResolvedValue(pending),
+      markFailed,
+    };
+    const activation: AccountActivationPort = {
+      activateFromApprovedPayment,
+    };
+    const eventStore: WebhookEventStorePort = {
+      hasBeenProcessed: vi.fn().mockResolvedValue(false),
+      recordProcessed,
+    };
+
+    const useCase = new ProcessWompiWebhookUseCase(
+      createGateway(),
+      pendingRepo,
+      activation,
+      eventStore,
+    );
+
+    const result = await useCase.execute({
+      payload,
+      headerChecksum: checksum,
+    });
+
+    expect(result).toEqual({
+      received: true,
+      duplicated: false,
+      action: 'MARKED_FAILED',
+      reference: 'FT-1700000000-ABCDEF',
+      status: 'DECLINED',
+    });
+    expect(markFailed).toHaveBeenCalledTimes(1);
+    expect(recordProcessed).toHaveBeenCalledTimes(1);
+    expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+  });
+});
