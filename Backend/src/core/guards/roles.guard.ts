@@ -41,8 +41,9 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const rawRole = request.user?.role;
-    const normalizedRole =
+    const upperRole =
       typeof rawRole === 'string' ? rawRole.trim().toUpperCase() : null;
+    const normalizedRole = upperRole === 'TECHNICIAN' ? 'TECH' : upperRole;
 
     if (!normalizedRole || !VALID_ROLES.has(normalizedRole)) {
       throw new ForbiddenException(
@@ -50,9 +51,10 @@ export class RolesGuard implements CanActivate {
       );
     }
 
-    const normalizedRequired = requiredRoles.map((role) =>
-      role.trim().toUpperCase(),
-    );
+    const normalizedRequired = requiredRoles.map((role) => {
+      const upper = role.trim().toUpperCase();
+      return upper === 'TECHNICIAN' ? 'TECH' : upper;
+    });
     if (!normalizedRequired.includes(normalizedRole)) {
       throw new ForbiddenException(
         'No tienes permisos suficientes para acceder a este recurso.',

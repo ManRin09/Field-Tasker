@@ -13,6 +13,56 @@ const loadPaymentResult = () =>
     (m) => m.PaymentResultViewComponent,
   );
 
+const loadLogin = () =>
+  import('./views/login/login-view.component').then((m) => m.LoginViewComponent);
+
+const loadProjectsList = () =>
+  import('./views/projects/projects-list-view.component').then((m) => m.ProjectsListViewComponent);
+
+const loadProjectDetail = () =>
+  import('./views/projects/project-detail/project-detail-view.component').then(
+    (m) => m.ProjectDetailViewComponent,
+  );
+
+const projectDetailChildren: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    data: { section: 'resumen' },
+    children: [],
+  },
+  {
+    path: 'cuadrillas',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR'])],
+    data: { section: 'cuadrillas' },
+    children: [],
+  },
+  {
+    path: 'actas',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    data: { section: 'actas' },
+    children: [],
+  },
+  {
+    path: 'evidencias',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    data: { section: 'evidencias' },
+    children: [],
+  },
+  {
+    path: 'ubicacion',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    data: { section: 'ubicacion' },
+    children: [],
+  },
+  {
+    path: 'configuracion',
+    canActivate: [authGuard, roleGuard(['ADMIN'])],
+    data: { section: 'configuracion' },
+    children: [],
+  },
+];
+
 export const routes: Routes = [
   // Rutas públicas (sin authGuard)
   {
@@ -68,11 +118,16 @@ export const routes: Routes = [
 
   // Rutas exclusivas para invitados (guestGuard)
   {
+    path: 'auth/login',
+    title: 'Iniciar sesión — FieldTasker',
+    canActivate: [guestGuard],
+    loadComponent: loadLogin,
+  },
+  {
     path: 'login',
     title: 'Iniciar sesión — FieldTasker',
     canActivate: [guestGuard],
-    loadComponent: () =>
-      import('./views/login/login-view.component').then((m) => m.LoginViewComponent),
+    loadComponent: loadLogin,
   },
   {
     path: 'recuperar-contrasena',
@@ -125,16 +180,32 @@ export const routes: Routes = [
     },
   },
 
-  // Rutas privadas de gestión operativa (ADMIN y SUPERVISOR)
+  // Rutas privadas de proyectos y detalle de proyecto (JWT + roles + tenant)
+  {
+    path: 'projects',
+    title: 'Mis proyectos — FieldTasker',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    loadComponent: loadProjectsList,
+  },
+  {
+    path: 'projects/:id',
+    title: 'Detalle de proyecto — FieldTasker',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    loadComponent: loadProjectDetail,
+    children: projectDetailChildren,
+  },
   {
     path: 'proyectos',
-    title: 'Proyectos — FieldTasker',
+    title: 'Mis proyectos — FieldTasker',
     canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR'])],
-    loadComponent: loadPlaceholder,
-    data: {
-      heading: 'Proyectos',
-      description: 'Control de obras, asignaciones y evidencias por proyecto.',
-    },
+    loadComponent: loadProjectsList,
+  },
+  {
+    path: 'proyectos/:id',
+    title: 'Detalle de proyecto — FieldTasker',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    loadComponent: loadProjectDetail,
+    children: projectDetailChildren,
   },
   {
     path: 'actas',

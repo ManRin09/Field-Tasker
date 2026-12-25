@@ -17,11 +17,18 @@ import { TimeoutInterceptor } from './core/interceptors/timeout.interceptor.js';
 import { RawBodyMiddleware } from './core/middlewares/raw-body.middleware.js';
 import { RequestLoggerMiddleware } from './core/middlewares/request-logger.middleware.js';
 import { BillingModule } from './billing/billing.module.js';
+import { ProjectsModule } from './projects/projects.module.js';
 import { UsersModule } from './users/users.module.js';
 import { PrismaModule } from './shared/prisma/prisma.module.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule, BillingModule, UsersModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    BillingModule,
+    ProjectsModule,
+    UsersModule,
+  ],
   controllers: [AppController],
   providers: [
     AppService,

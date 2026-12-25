@@ -1,0 +1,273 @@
+<div class="min-h-screen bg-surface text-on-surface flex flex-col">
+  <header class="bg-surface-container-low border-b border-surface-variant px-6 py-4">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <a routerLink="/" class="flex items-center gap-2.5">
+          <img
+            src="screen.png"
+            alt="FieldTasker"
+            class="h-8 w-8 object-contain border border-surface-variant bg-surface-container rounded-none"
+          />
+          <span class="font-bold text-base tracking-tight text-ft-ink uppercase">FIELDTASKER</span>
+        </a>
+        @if (profile(); as currentProfile) {
+          <span class="text-surface-variant">/</span>
+          <span class="text-sm font-medium text-on-surface">{{ currentProfile.tenant.name }}</span>
+          <span
+            class="px-2 py-0.5 text-[11px] font-mono uppercase tracking-wider border border-primary-container/50 text-primary bg-primary-container/10 rounded-none"
+          >
+            {{ roleLabel(currentProfile.role) }}
+          </span>
+        }
+      </div>
+
+      <div class="flex items-center gap-3">
+        @if (permissions().canManageBilling) {
+          <a
+            routerLink="/facturacion"
+            class="px-3.5 py-2 text-xs font-mono uppercase tracking-wider border border-surface-variant text-on-surface hover:border-primary-container rounded-none transition-colors"
+          >
+            Facturación y plan
+          </a>
+        }
+        @if (permissions().canCreateProject) {
+          <button
+            type="button"
+            (click)="openCreateModal()"
+            class="px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none transition-colors cursor-pointer"
+          >
+            Nuevo proyecto
+          </button>
+        }
+        <button
+          type="button"
+          (click)="logout()"
+          class="px-3.5 py-2 text-xs font-medium border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-ft-ink rounded-none transition-colors cursor-pointer"
+        >
+          Salir
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-10">
+    @if (loading()) {
+      <div
+        class="bg-surface-container border border-surface-variant p-8 rounded-none"
+        role="status"
+      >
+        <p class="font-mono text-xs uppercase tracking-wider text-secondary mb-2">
+          Validando sesión y cargando proyectos...
+        </p>
+        <div class="h-1.5 w-full bg-surface-container-lowest overflow-hidden">
+          <div class="h-full w-1/2 bg-primary-container animate-pulse"></div>
+        </div>
+      </div>
+    } @else if (errorMessage(); as err) {
+      <div
+        class="bg-surface-container border border-red-500/50 p-6 rounded-none space-y-4"
+        role="alert"
+      >
+        <h1 class="text-lg font-bold text-ft-ink">No se pudieron cargar los proyectos</h1>
+        <p class="text-sm text-ft-muted">{{ err }}</p>
+        <button
+          type="button"
+          (click)="loadProjects()"
+          class="px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest rounded-none cursor-pointer"
+        >
+          Reintentar
+        </button>
+      </div>
+    } @else {
+      <div class="flex flex-wrap items-end justify-between gap-4 mb-8">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-bold text-ft-ink tracking-tight">Mis proyectos</h1>
+          <p class="text-sm text-ft-muted mt-1">
+            Selecciona una obra para consultar avance, cuadrillas, evidencias y actas firmadas.
+          </p>
+        </div>
+        @if (permissions().isTechnician) {
+          <p
+            class="px-3.5 py-2 text-xs font-medium bg-surface-container border border-primary-container/40 text-ft-ink rounded-none"
+          >
+            <span class="text-primary-container font-bold">*</span>Las cuentas de técnico no deben
+            pagar
+          </p>
+        }
+      </div>
+
+      @if (projects().length === 0) {
+        <div class="bg-surface-container border border-surface-variant p-10 text-center rounded-none">
+          <p class="text-base font-semibold text-ft-ink mb-2">Aún no hay proyectos registrados</p>
+          <p class="text-sm text-ft-muted mb-5">
+            @if (permissions().canCreateProject) {
+              Crea tu primer proyecto para asignar cuadrillas y generar actas de entrega.
+            } @else {
+              El administrador de tu empresa aún no ha asignado proyectos activos.
+            }
+          </p>
+          @if (permissions().canCreateProject) {
+            <button
+              type="button"
+              (click)="openCreateModal()"
+              class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest rounded-none cursor-pointer"
+            >
+              Crear primer proyecto
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          @for (project of projects(); track project.id) {
+            <a
+              [routerLink]="['/projects', project.id]"
+              class="block bg-surface-container border border-surface-variant hover:border-primary-container p-6 rounded-none transition-colors"
+            >
+              <div class="flex items-start justify-between gap-3 mb-3">
+                <span class="font-mono text-xs text-primary">{{ project.code }}</span>
+                <span
+                  class="px-2 py-0.5 font-mono text-[11px] border border-ft-info/40 bg-ft-info/10 text-secondary rounded-none"
+                >
+                  {{ project.status }}
+                </span>
+              </div>
+              <h2 class="text-lg font-bold text-ft-ink mb-1">{{ project.name }}</h2>
+              <p class="text-xs text-ft-muted mb-5">{{ project.clientName }} · {{ project.city }}</p>
+
+              <div class="mb-4">
+                <div class="flex justify-between text-xs font-mono mb-1.5">
+                  <span class="text-ft-muted">Avance</span>
+                  <span class="text-ft-ink font-semibold">{{ project.progressPercent }}%</span>
+                </div>
+                <div class="h-1.5 w-full bg-surface-container-lowest">
+                  <div
+                    class="h-full bg-primary-container"
+                    [style.width.%]="project.progressPercent"
+                  ></div>
+                </div>
+              </div>
+
+              <div
+                class="grid grid-cols-3 gap-2 pt-4 border-t border-surface-variant text-center font-mono text-xs"
+              >
+                <div>
+                  <span class="block text-ft-ink font-semibold">{{
+                    project.assignedTechniciansCount
+                  }}</span>
+                  <span class="text-[10px] text-ft-muted">Técnicos</span>
+                </div>
+                <div>
+                  <span class="block text-ft-ink font-semibold">{{
+                    project.signedActasCount
+                  }}</span>
+                  <span class="text-[10px] text-ft-muted">Actas</span>
+                </div>
+                <div>
+                  <span class="block text-ft-ink font-semibold">{{ project.evidencesCount }}</span>
+                  <span class="text-[10px] text-ft-muted">Evidencias</span>
+                </div>
+              </div>
+            </a>
+          }
+        </div>
+      }
+    }
+  </main>
+
+  @if (showCreateModal() && permissions().canCreateProject) {
+    <div
+      class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        class="w-full max-w-lg bg-surface-container border border-primary-container/50 p-6 rounded-none"
+      >
+        <div class="flex items-center justify-between mb-5">
+          <h2 class="text-lg font-bold text-ft-ink">Crear nuevo proyecto</h2>
+          <button
+            type="button"
+            (click)="closeCreateModal()"
+            class="text-ft-muted hover:text-ft-ink cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+
+        <form [formGroup]="createForm" (ngSubmit)="submitCreateProject()" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-ft-ink mb-1" for="new_project_name">
+              Nombre del proyecto <span class="text-primary-container">*</span>
+            </label>
+            <input
+              id="new_project_name"
+              formControlName="name"
+              type="text"
+              placeholder="Ej. Instalación Torre Norte"
+              class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-ft-ink mb-1" for="new_project_client">
+              Cliente <span class="text-primary-container">*</span>
+            </label>
+            <input
+              id="new_project_client"
+              formControlName="clientName"
+              type="text"
+              placeholder="Ej. Consorcio Norte S.A.S."
+              class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+            />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-ft-ink mb-1" for="new_project_city">
+                Ciudad
+              </label>
+              <input
+                id="new_project_city"
+                formControlName="city"
+                type="text"
+                class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-ft-ink mb-1" for="new_project_address">
+                Dirección en campo
+              </label>
+              <input
+                id="new_project_address"
+                formControlName="address"
+                type="text"
+                class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+              />
+            </div>
+          </div>
+
+          @if (createError(); as err) {
+            <p class="text-xs text-red-300 border border-red-500/40 bg-red-950/40 px-3 py-2">
+              {{ err }}
+            </p>
+          }
+
+          <div class="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              (click)="closeCreateModal()"
+              class="px-4 py-2 text-xs border border-surface-variant text-ft-muted hover:text-ft-ink rounded-none cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              [disabled]="creating()"
+              class="px-5 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
+            >
+              {{ creating() ? 'Creando...' : 'Crear proyecto' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

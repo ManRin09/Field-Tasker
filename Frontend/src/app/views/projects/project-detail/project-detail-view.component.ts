@@ -1,0 +1,641 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
+import { combineLatest, filter, finalize, forkJoin, startWith } from 'rxjs';
+import {
+  ApiRequestError,
+  AuthProfileResponse,
+  normalizeUserRole,
+  resolveProjectPermissions,
+  UserRole,
+} from '../../../core/models/auth.model';
+import { AuthService } from '../../../core/services/auth.service';
+import {
+  ProjectActaItem,
+  ProjectDetail,
+  ProjectStatus,
+  ProjectTaskItem,
+  ProjectTaskStatus,
+} from '../../../models/project-detail.model';
+import { ProjectsService } from '../../../services/projects.service';
+
+export type ProjectSectionKey =
+  | 'resumen'
+  | 'cuadrillas'
+  | 'actas'
+  | 'evidencias'
+  | 'ubicacion'
+  | 'configuracion';
+
+interface SidebarNavItem {
+  readonly key: ProjectSectionKey;
+  readonly label: string;
+  readonly icon: string;
+  readonly subPath: string;
+}
+
+type ViewLoadState = 'VALIDATING' | 'READY' | 'FORBIDDEN' | 'ERROR';
+
+const ALL_NAV_ITEMS: readonly SidebarNavItem[] = [
+  { key: 'resumen', label: 'Resumen', icon: 'dashboard', subPath: '' },
+  { key: 'cuadrillas', label: 'Cuadrillas y QR', icon: 'qr_code_2', subPath: 'cuadrillas' },
+  { key: 'actas', label: 'Actas y Firmas', icon: 'description', subPath: 'actas' },
+  { key: 'evidencias', label: 'Evidencias y Fotos', icon: 'photo_library', subPath: 'evidencias' },
+  { key: 'ubicacion', label: 'Ubicación en campo', icon: 'location_on', subPath: 'ubicacion' },
+  { key: 'configuracion', label: 'Configuración', icon: 'settings', subPath: 'configuracion' },
+];
+
+const PLAN_NAMES: Readonly<Record<string, string>> = {
+  BASIC: 'Plan Básico',
+  PRO: 'Plan Pro',
+  PRO_PLUS: 'Plan Pro Plus',
+};
+
+@Component({
+  selector: 'app-project-detail-view',
+  imports: [RouterLink, ReactiveFormsModule],
+  templateUrl: './project-detail-view.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block' },
+})
+export class ProjectDetailViewComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly authService = inject(AuthService);
+  private readonly projectsService = inject(ProjectsService);
+  private readonly fb = inject(NonNullableFormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly viewState = signal<ViewLoadState>('VALIDATING');
+  protected readonly errorMessage = signal<string | null>(null);
+  protected readonly actionFeedback = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
+
+  protected readonly profile = signal<AuthProfileResponse | null>(null);
+  protected readonly project = signal<ProjectDetail | null>(null);
+  protected readonly activeSection = signal<ProjectSectionKey>('resumen');
+  protected readonly sidebarCollapsed = signal(false);
+  protected readonly quickActionsOpen = signal(false);
+  protected readonly qrModalOpen = signal(false);
+
+  protected readonly rotatingQr = signal(false);
+  protected readonly creatingTask = signal(false);
+  protected readonly updatingTaskId = signal<string | null>(null);
+  protected readonly uploadingEvidence = signal(false);
+  protected readonly savingSettings = signal(false);
+  protected readonly deletingProject = signal(false);
+  protected readonly selectedActaPdf = signal<{
+    readonly code: string;
+    readonly title: string;
+    readonly clientSignerName: string;
+    readonly signedAt: string;
+  } | null>(null);
+
+  protected readonly currentRole = computed<UserRole | null>(() => {
+    const profileRole = normalizeUserRole(this.profile()?.role);
+    if (profileRole) {
+      return profileRole;
+    }
+    return normalizeUserRole(this.authService.getCurrentUser()?.role);
+  });
+
+  protected readonly permissions = computed(() => resolveProjectPermissions(this.currentRole()));
+
+  protected readonly visibleNavItems = computed<readonly SidebarNavItem[]>(() => {
+    const perms = this.permissions();
+    return ALL_NAV_ITEMS.filter((item) => {
+      if (item.key === 'configuracion') {
+        return perms.canManageSettings;
+      }
+      if (item.key === 'cuadrillas') {
+        return perms.canViewCrewSection;
+      }
+      return true;
+    });
+  });
+
+  protected readonly planLabel = computed(() => {
+    const code = this.project()?.tenantContext.planCode ?? this.profile()?.tenant.planCode ?? null;
+    if (!code) {
+      return null;
+    }
+    return PLAN_NAMES[code] ?? code;
+  });
+
+  protected readonly roleDisplayName = computed(() => {
+    switch (this.currentRole()) {
+      case 'ADMIN':
+        return 'Administrador';
+      case 'SUPERVISOR':
+        return 'Supervisor';
+      case 'TECH':
+        return 'Técnico';
+      default:
+        return 'Sin rol';
+    }
+  });
+
+  protected readonly taskForm = this.fb.group({
+    title: ['', [Validators.required, Validators.maxLength(200)]],
+    description: ['', [Validators.maxLength(1000)]],
+    assignedToUserId: [''],
+  });
+
+  protected readonly evidenceForm = this.fb.group({
+    title: ['', [Validators.required, Validators.maxLength(160)]],
+    fileName: ['', [Validators.required, Validators.maxLength(255)]],
+    mimeType: ['image/webp' as 'image/webp' | 'image/jpeg' | 'image/png' | 'application/pdf'],
+    sizeBytes: [245_000, [Validators.required, Validators.min(1), Validators.max(10 * 1024 * 1024)]],
+    taskId: [''],
+  });
+
+  protected readonly settingsForm = this.fb.group({
+    name: ['', [Validators.required, Validators.maxLength(160)]],
+    clientName: ['', [Validators.required, Validators.maxLength(160)]],
+    description: ['', [Validators.maxLength(1000)]],
+    status: ['ACTIVE' as ProjectStatus],
+    address: ['', [Validators.maxLength(200)]],
+    city: ['', [Validators.maxLength(100)]],
+    country: ['Colombia', [Validators.maxLength(100)]],
+    referenceNotes: ['', [Validators.maxLength(400)]],
+  });
+
+  private loadedProjectId: string | null = null;
+
+  constructor() {
+    const navEvents$ = this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      startWith(null),
+    );
+
+    combineLatest([this.route.paramMap, navEvents$])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(([params]) => {
+        const projectId = (params.get('id') ?? '').trim();
+        this.syncActiveSection();
+
+        if (!projectId) {
+          this.viewState.set('ERROR');
+          this.errorMessage.set('Identificador de proyecto no válido.');
+          return;
+        }
+
+        if (projectId !== this.loadedProjectId) {
+          this.loadedProjectId = projectId;
+          this.loadAuthenticatedProject(projectId);
+        }
+      });
+  }
+
+  protected reloadProject(): void {
+    const id = this.loadedProjectId ?? this.route.snapshot.paramMap.get('id')?.trim();
+    if (id) {
+      this.loadAuthenticatedProject(id);
+    }
+  }
+
+  protected toggleSidebar(): void {
+    this.sidebarCollapsed.update((collapsed) => !collapsed);
+  }
+
+  protected toggleQuickActions(): void {
+    this.quickActionsOpen.update((open) => !open);
+  }
+
+  protected closeQuickActions(): void {
+    this.quickActionsOpen.set(false);
+  }
+
+  protected openQrPanel(): void {
+    if (!this.permissions().canManageCrewQr) {
+      return;
+    }
+    this.quickActionsOpen.set(false);
+    this.qrModalOpen.set(true);
+    setTimeout(() => {
+      document.getElementById('qr-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 0);
+  }
+
+  protected closeQrPanel(): void {
+    this.qrModalOpen.set(false);
+  }
+
+  protected navigateToSection(section: ProjectSectionKey): void {
+    const current = this.project();
+    if (!current) {
+      return;
+    }
+    this.quickActionsOpen.set(false);
+    if (section === 'resumen') {
+      void this.router.navigate(['/projects', current.id]);
+      return;
+    }
+    void this.router.navigate(['/projects', current.id, section]);
+  }
+
+  protected sectionLink(item: SidebarNavItem): string[] {
+    const projectId = this.project()?.id ?? this.loadedProjectId ?? '';
+    return item.subPath ? ['/projects', projectId, item.subPath] : ['/projects', projectId];
+  }
+
+  protected canUpdateTask(task: ProjectTaskItem): boolean {
+    const role = this.currentRole();
+    if (role === 'ADMIN' || role === 'SUPERVISOR') {
+      return true;
+    }
+    if (role === 'TECH') {
+      const userId = this.profile()?.userId ?? this.authService.getCurrentUser()?.userId;
+      return task.assignedToUserId === null || task.assignedToUserId === userId;
+    }
+    return false;
+  }
+
+  protected onTaskStatusChange(task: ProjectTaskItem, nextStatus: string): void {
+    const current = this.project();
+    if (!current || !this.canUpdateTask(task)) {
+      return;
+    }
+    const status = nextStatus as ProjectTaskStatus;
+    this.updatingTaskId.set(task.id);
+    this.clearActionBanners();
+
+    this.projectsService
+      .updateTaskStatus(current.id, task.id, status)
+      .pipe(finalize(() => this.updatingTaskId.set(null)))
+      .subscribe({
+        next: () => {
+          this.actionFeedback.set(`Estado de "${task.title}" actualizado.`);
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible actualizar el estado de la tarea.',
+          );
+        },
+      });
+  }
+
+  protected submitNewTask(): void {
+    const current = this.project();
+    if (!current || !this.permissions().canAssignTasks || this.creatingTask()) {
+      return;
+    }
+
+    this.taskForm.markAllAsTouched();
+    if (this.taskForm.invalid) {
+      this.actionError.set('Ingresa un título para asignar la tarea.');
+      return;
+    }
+
+    const raw = this.taskForm.getRawValue();
+    this.creatingTask.set(true);
+    this.clearActionBanners();
+
+    this.projectsService
+      .createTask(current.id, {
+        title: raw.title.trim(),
+        description: raw.description.trim() || undefined,
+        assignedToUserId: raw.assignedToUserId.trim() || undefined,
+      })
+      .pipe(finalize(() => this.creatingTask.set(false)))
+      .subscribe({
+        next: (created) => {
+          this.taskForm.reset({ title: '', description: '', assignedToUserId: '' });
+          this.actionFeedback.set(`Tarea "${created.title}" asignada al proyecto.`);
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError ? error.message : 'No fue posible asignar la tarea.',
+          );
+        },
+      });
+  }
+
+  protected onEvidenceFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    const supportedMime =
+      file.type === 'image/webp' ||
+      file.type === 'image/jpeg' ||
+      file.type === 'image/png' ||
+      file.type === 'application/pdf'
+        ? file.type
+        : 'image/webp';
+
+    this.evidenceForm.patchValue({
+      fileName: file.name,
+      mimeType: supportedMime,
+      sizeBytes: Math.max(1, file.size),
+      title: this.evidenceForm.controls.title.value || file.name.replace(/\.[^.]+$/, ''),
+    });
+  }
+
+  protected submitEvidence(): void {
+    const current = this.project();
+    if (!current || !this.permissions().canUploadEvidence || this.uploadingEvidence()) {
+      return;
+    }
+
+    this.evidenceForm.markAllAsTouched();
+    if (this.evidenceForm.invalid) {
+      this.actionError.set('Completa el título y el archivo de la evidencia (máx. 10 MB).');
+      return;
+    }
+
+    const raw = this.evidenceForm.getRawValue();
+    this.uploadingEvidence.set(true);
+    this.clearActionBanners();
+
+    this.projectsService
+      .uploadEvidence(current.id, {
+        title: raw.title.trim(),
+        fileName: raw.fileName.trim(),
+        mimeType: raw.mimeType,
+        sizeBytes: Number(raw.sizeBytes),
+        taskId: raw.taskId.trim() || undefined,
+      })
+      .pipe(finalize(() => this.uploadingEvidence.set(false)))
+      .subscribe({
+        next: (evidence) => {
+          this.evidenceForm.reset({
+            title: '',
+            fileName: '',
+            mimeType: 'image/webp',
+            sizeBytes: 245_000,
+            taskId: '',
+          });
+          this.actionFeedback.set(`Evidencia "${evidence.title}" cargada correctamente.`);
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible subir la evidencia.',
+          );
+        },
+      });
+  }
+
+  protected rotateQrInvite(): void {
+    const current = this.project();
+    if (!current || !this.permissions().canManageCrewQr || this.rotatingQr()) {
+      return;
+    }
+
+    this.rotatingQr.set(true);
+    this.clearActionBanners();
+
+    this.projectsService
+      .rotateQrInvite(current.id)
+      .pipe(finalize(() => this.rotatingQr.set(false)))
+      .subscribe({
+        next: ({ qrInviteCode }) => {
+          this.project.update((prev) => (prev ? { ...prev, qrInviteCode } : prev));
+          this.actionFeedback.set('Código QR de cuadrilla actualizado.');
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible regenerar el código QR.',
+          );
+        },
+      });
+  }
+
+  protected openActaPdf(acta: ProjectActaItem): void {
+    const current = this.project();
+    if (!current) {
+      return;
+    }
+    this.clearActionBanners();
+    this.projectsService.getActaPdfMeta(current.id, acta.id).subscribe({
+      next: (meta) => {
+        this.selectedActaPdf.set(meta);
+      },
+      error: (error: unknown) => {
+        this.actionError.set(
+          error instanceof ApiRequestError
+            ? error.message
+            : 'No se pudo consultar el documento PDF del acta.',
+        );
+      },
+    });
+  }
+
+  protected closeActaPdfPreview(): void {
+    this.selectedActaPdf.set(null);
+  }
+
+  protected submitProjectSettings(): void {
+    const current = this.project();
+    if (!current || !this.permissions().canManageSettings || this.savingSettings()) {
+      return;
+    }
+
+    this.settingsForm.markAllAsTouched();
+    if (this.settingsForm.invalid) {
+      this.actionError.set('Completa el nombre del proyecto y el cliente.');
+      return;
+    }
+
+    const raw = this.settingsForm.getRawValue();
+    this.savingSettings.set(true);
+    this.clearActionBanners();
+
+    this.projectsService
+      .updateProjectSettings(current.id, {
+        name: raw.name.trim(),
+        clientName: raw.clientName.trim(),
+        description: raw.description.trim(),
+        status: raw.status,
+        address: raw.address.trim(),
+        city: raw.city.trim(),
+        country: raw.country.trim(),
+        referenceNotes: raw.referenceNotes.trim(),
+      })
+      .pipe(finalize(() => this.savingSettings.set(false)))
+      .subscribe({
+        next: (updated) => {
+          this.project.set(updated);
+          this.actionFeedback.set('Configuración del proyecto guardada.');
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible actualizar la configuración del proyecto.',
+          );
+        },
+      });
+  }
+
+  protected deleteCurrentProject(): void {
+    const current = this.project();
+    if (!current || !this.permissions().canDeleteProject || this.deletingProject()) {
+      return;
+    }
+
+    this.deletingProject.set(true);
+    this.clearActionBanners();
+
+    this.projectsService
+      .deleteProject(current.id)
+      .pipe(finalize(() => this.deletingProject.set(false)))
+      .subscribe({
+        next: () => {
+          void this.router.navigate(['/projects']);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible eliminar el proyecto.',
+          );
+        },
+      });
+  }
+
+  protected formatBytes(sizeBytes: number): string {
+    if (sizeBytes < 1024) {
+      return `${sizeBytes} B`;
+    }
+    const kb = sizeBytes / 1024;
+    if (kb < 1024) {
+      return `${kb.toFixed(0)} KB`;
+    }
+    return `${(kb / 1024).toFixed(2)} MB`;
+  }
+
+  protected taskStatusLabel(status: ProjectTaskStatus): string {
+    switch (status) {
+      case 'COMPLETED':
+        return 'Completada';
+      case 'IN_PROGRESS':
+        return 'En progreso';
+      case 'PENDING':
+        return 'Pendiente';
+    }
+  }
+
+  protected projectStatusLabel(status: ProjectStatus): string {
+    switch (status) {
+      case 'ACTIVE':
+        return 'ACTIVO';
+      case 'PAUSED':
+        return 'PAUSADO';
+      case 'COMPLETED':
+        return 'COMPLETADO';
+    }
+  }
+
+  private syncActiveSection(): void {
+    const childData = this.route.firstChild?.snapshot?.data?.['section'] as
+      | ProjectSectionKey
+      | undefined;
+    this.activeSection.set(childData ?? 'resumen');
+  }
+
+  private loadAuthenticatedProject(projectId: string): void {
+    if (!this.authService.isSessionActive()) {
+      void this.router.navigate(['/auth/login'], {
+        queryParams: { returnUrl: this.router.url },
+      });
+      return;
+    }
+
+    this.viewState.set('VALIDATING');
+    this.project.set(null);
+    this.errorMessage.set(null);
+    this.clearActionBanners();
+
+    forkJoin({
+      profile: this.projectsService.getAuthProfile(),
+      project: this.projectsService.getProjectDetail(projectId),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ profile, project }) => {
+          const sessionUser = this.authService.getCurrentUser();
+          if (
+            !sessionUser ||
+            profile.tenantId !== project.tenantId ||
+            sessionUser.tenantId !== project.tenantId
+          ) {
+            this.profile.set(profile);
+            this.project.set(null);
+            this.viewState.set('FORBIDDEN');
+            this.errorMessage.set(
+              'No perteneces a la empresa propietaria de este proyecto.',
+            );
+            return;
+          }
+
+          this.profile.set(profile);
+          this.project.set(project);
+          this.patchSettingsForm(project);
+          this.viewState.set('READY');
+        },
+        error: (error: unknown) => {
+          this.project.set(null);
+          if (error instanceof ApiRequestError && error.statusCode === 403) {
+            this.viewState.set('FORBIDDEN');
+            this.errorMessage.set(error.message);
+            return;
+          }
+          this.viewState.set('ERROR');
+          this.errorMessage.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No se pudo cargar el detalle del proyecto.',
+          );
+        },
+      });
+  }
+
+  private refreshProjectOnly(projectId: string): void {
+    this.projectsService
+      .getProjectDetail(projectId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.project.set(updated);
+          this.patchSettingsForm(updated);
+        },
+      });
+  }
+
+  private patchSettingsForm(project: ProjectDetail): void {
+    this.settingsForm.patchValue({
+      name: project.name,
+      clientName: project.clientName,
+      description: project.description,
+      status: project.status,
+      address: project.location.address,
+      city: project.location.city,
+      country: project.location.country,
+      referenceNotes: project.location.referenceNotes,
+    });
+  }
+
+  private clearActionBanners(): void {
+    this.actionFeedback.set(null);
+    this.actionError.set(null);
+  }
+}

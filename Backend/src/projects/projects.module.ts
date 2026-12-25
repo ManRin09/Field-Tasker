@@ -1,0 +1,82 @@
+import { Module } from '@nestjs/common';
+import { CreateProjectTaskUseCase } from './application/use-cases/create-project-task.use-case.js';
+import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
+import { DeleteProjectUseCase } from './application/use-cases/delete-project.use-case.js';
+import { GetProjectDetailUseCase } from './application/use-cases/get-project-detail.use-case.js';
+import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
+import { RotateProjectQrUseCase } from './application/use-cases/rotate-project-qr.use-case.js';
+import { UpdateProjectUseCase } from './application/use-cases/update-project.use-case.js';
+import { UpdateTaskStatusUseCase } from './application/use-cases/update-task-status.use-case.js';
+import { UploadProjectEvidenceUseCase } from './application/use-cases/upload-project-evidence.use-case.js';
+import {
+  PROJECTS_REPOSITORY_PORT,
+  type ProjectsRepositoryPort,
+} from './domain/ports/projects.repository.port.js';
+import { PrismaProjectsRepository } from './infrastructure/persistence/prisma-projects.repository.js';
+import { ProjectsController } from './presentation/controllers/projects.controller.js';
+
+@Module({
+  controllers: [ProjectsController],
+  providers: [
+    {
+      provide: PROJECTS_REPOSITORY_PORT,
+      useClass: PrismaProjectsRepository,
+    },
+    {
+      provide: ListProjectsUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new ListProjectsUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: GetProjectDetailUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new GetProjectDetailUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: CreateProjectUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new CreateProjectUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: UpdateProjectUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new UpdateProjectUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: DeleteProjectUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new DeleteProjectUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: CreateProjectTaskUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new CreateProjectTaskUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: UpdateTaskStatusUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new UpdateTaskStatusUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: UploadProjectEvidenceUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new UploadProjectEvidenceUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: RotateProjectQrUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new RotateProjectQrUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+  ],
+  exports: [ListProjectsUseCase, GetProjectDetailUseCase],
+})
+export class ProjectsModule {}

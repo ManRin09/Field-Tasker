@@ -165,7 +165,8 @@ export class JwtAuthGuard implements CanActivate {
     if (typeof rawRole !== 'string') {
       return null;
     }
-    const normalized = rawRole.trim().toUpperCase();
+    const trimmed = rawRole.trim().toUpperCase();
+    const normalized = trimmed === 'TECHNICIAN' ? 'TECH' : trimmed;
     return VALID_ROLES.has(normalized) ? (normalized as UserRole) : null;
   }
 }

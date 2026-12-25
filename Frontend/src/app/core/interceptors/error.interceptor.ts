@@ -99,8 +99,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         if (details.statusCode === 401 && !isLoginRequest(req.url)) {
           authService.clearSession();
           const currentUrl = router.url;
-          const isAuthPage = currentUrl.startsWith('/login') || currentUrl.startsWith('/registro');
-          void router.navigate(['/login'], {
+          const isAuthPage =
+            currentUrl.startsWith('/auth/login') ||
+            currentUrl.startsWith('/login') ||
+            currentUrl.startsWith('/registro');
+          void router.navigate(['/auth/login'], {
             queryParams: isAuthPage ? undefined : { returnUrl: currentUrl },
           });
         } else if (details.statusCode === 403) {

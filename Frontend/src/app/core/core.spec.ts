@@ -137,7 +137,9 @@ describe('Core HTTP Interceptors', () => {
 
     await expect(protectedCall).rejects.toBeInstanceOf(ApiRequestError);
     expect(authService.isSessionActive()).toBe(false);
-    expect(navigateSpy).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/' } });
+    expect(navigateSpy).toHaveBeenCalledWith(['/auth/login'], {
+      queryParams: { returnUrl: '/' },
+    });
   });
 
   it('should keep session and redirect to /acceso-denegado on 403', async () => {
@@ -183,14 +185,14 @@ describe('Core Route Guards', () => {
     localStorage.clear();
   });
 
-  it('should redirect unauthenticated users from protected routes to /login with returnUrl', async () => {
+  it('should redirect unauthenticated users from protected routes to /auth/login with returnUrl', async () => {
     await RouterTestingHarness.create('/admin');
-    expect(router.url).toBe('/login?returnUrl=%2Fadmin');
+    expect(router.url).toBe('/auth/login?returnUrl=%2Fadmin');
   });
 
-  it('should redirect authenticated users away from /login and /registro based on role', async () => {
+  it('should redirect authenticated users away from /auth/login, /login, and /registro based on role', async () => {
     authService.setSession(buildValidToken('ADMIN'));
-    const harness = await RouterTestingHarness.create('/login');
+    const harness = await RouterTestingHarness.create('/auth/login');
     expect(router.url).toBe('/admin');
 
     authService.setSession(buildValidToken('SUPERVISOR'));

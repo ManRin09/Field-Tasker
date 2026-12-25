@@ -1,0 +1,116 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import type { Observable } from 'rxjs';
+import { API_BASE_URL } from '../core/config/api.config';
+import { AuthProfileResponse } from '../core/models/auth.model';
+import {
+  CreateProjectPayload,
+  CreateProjectTaskPayload,
+  ProjectDetail,
+  ProjectEvidenceItem,
+  ProjectSummary,
+  ProjectTaskItem,
+  ProjectTaskStatus,
+  UpdateProjectSettingsPayload,
+  UploadEvidencePayload,
+} from '../models/project-detail.model';
+
+@Injectable({ providedIn: 'root' })
+export class ProjectsService {
+  private readonly http = inject(HttpClient);
+  private readonly apiBaseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
+
+  getAuthProfile(): Observable<AuthProfileResponse> {
+    return this.http.get<AuthProfileResponse>(`${this.apiBaseUrl}/auth/me`);
+  }
+
+  listProjects(): Observable<readonly ProjectSummary[]> {
+    return this.http.get<readonly ProjectSummary[]>(`${this.apiBaseUrl}/projects`);
+  }
+
+  getProjectDetail(projectId: string): Observable<ProjectDetail> {
+    return this.http.get<ProjectDetail>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}`,
+    );
+  }
+
+  createProject(payload: CreateProjectPayload): Observable<ProjectDetail> {
+    return this.http.post<ProjectDetail>(`${this.apiBaseUrl}/projects`, payload);
+  }
+
+  updateProjectSettings(
+    projectId: string,
+    payload: UpdateProjectSettingsPayload,
+  ): Observable<ProjectDetail> {
+    return this.http.patch<ProjectDetail>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/settings`,
+      payload,
+    );
+  }
+
+  deleteProject(projectId: string): Observable<{ readonly deleted: true; readonly projectId: string }> {
+    return this.http.delete<{ readonly deleted: true; readonly projectId: string }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}`,
+    );
+  }
+
+  rotateQrInvite(
+    projectId: string,
+  ): Observable<{ readonly projectId: string; readonly qrInviteCode: string }> {
+    return this.http.post<{ readonly projectId: string; readonly qrInviteCode: string }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/qr-invite`,
+      {},
+    );
+  }
+
+  createTask(projectId: string, payload: CreateProjectTaskPayload): Observable<ProjectTaskItem> {
+    return this.http.post<ProjectTaskItem>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks`,
+      payload,
+    );
+  }
+
+  updateTaskStatus(
+    projectId: string,
+    taskId: string,
+    status: ProjectTaskStatus,
+  ): Observable<ProjectTaskItem> {
+    return this.http.patch<ProjectTaskItem>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/status`,
+      { status },
+    );
+  }
+
+  uploadEvidence(
+    projectId: string,
+    payload: UploadEvidencePayload,
+  ): Observable<ProjectEvidenceItem> {
+    return this.http.post<ProjectEvidenceItem>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/evidences`,
+      payload,
+    );
+  }
+
+  getActaPdfMeta(
+    projectId: string,
+    actaId: string,
+  ): Observable<{
+    readonly projectId: string;
+    readonly actaId: string;
+    readonly code: string;
+    readonly title: string;
+    readonly clientSignerName: string;
+    readonly signedAt: string;
+  }> {
+    return this.http.get<{
+      readonly projectId: string;
+      readonly actaId: string;
+      readonly code: string;
+      readonly title: string;
+      readonly clientSignerName: string;
+      readonly signedAt: string;
+    }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/actas/${encodeURIComponent(actaId)}/pdf`,
+    );
+  }
+}

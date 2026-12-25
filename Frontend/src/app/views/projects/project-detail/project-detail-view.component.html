@@ -1,0 +1,993 @@
+@if (viewState() === 'VALIDATING') {
+  <!-- Validación previa de JWT y membresía del tenant (nunca renderiza el shell antes de validar) -->
+  <main class="min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
+    <section
+      class="w-full max-w-md bg-surface-container border border-surface-variant p-8 rounded-none"
+      role="status"
+    >
+      <p class="font-mono text-xs uppercase tracking-wider text-secondary mb-2">
+        Validando sesión y permisos
+      </p>
+      <h1 class="text-lg font-bold text-ft-ink mb-4">Cargando detalle del proyecto...</h1>
+      <div class="h-1.5 w-full bg-surface-container-lowest overflow-hidden">
+        <div class="h-full w-2/3 bg-primary-container animate-pulse"></div>
+      </div>
+    </section>
+  </main>
+} @else if (viewState() === 'FORBIDDEN') {
+  <main class="min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
+    <section
+      class="w-full max-w-lg bg-surface-container border border-red-500/50 border-t-4 border-t-red-500 p-8 rounded-none"
+      role="alert"
+    >
+      <h1 class="text-2xl font-bold text-ft-ink mb-2">Acceso denegado</h1>
+      <p class="text-sm text-ft-muted leading-relaxed mb-6">
+        {{
+          errorMessage() ??
+            'No cuentas con permisos o membresía en esta organización para consultar este proyecto.'
+        }}
+      </p>
+      <a
+        routerLink="/projects"
+        class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none transition-colors"
+      >
+        <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+        Volver a Mis proyectos
+      </a>
+    </section>
+  </main>
+} @else if (viewState() === 'ERROR') {
+  <main class="min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
+    <section
+      class="w-full max-w-lg bg-surface-container border border-surface-variant p-8 rounded-none"
+      role="alert"
+    >
+      <h1 class="text-xl font-bold text-ft-ink mb-2">No se pudo cargar el proyecto</h1>
+      <p class="text-sm text-ft-muted leading-relaxed mb-6">
+        {{ errorMessage() ?? 'Ocurrió un error al consultar la información del proyecto.' }}
+      </p>
+      <div class="flex flex-wrap gap-3">
+        <button
+          type="button"
+          (click)="reloadProject()"
+          class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer"
+        >
+          Reintentar
+        </button>
+        <a
+          routerLink="/projects"
+          class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider border border-surface-variant text-on-surface hover:border-ft-ink rounded-none"
+        >
+          Volver a Mis proyectos
+        </a>
+      </div>
+    </section>
+  </main>
+} @else if (project(); as currentProject) {
+  <div class="min-h-screen bg-surface text-on-surface flex">
+    <!-- Sidebar colapsable -->
+    <aside
+      class="bg-surface-container-low border-r border-surface-variant flex flex-col justify-between shrink-0 transition-all duration-200 rounded-none"
+      [class.w-72]="!sidebarCollapsed()"
+      [class.w-20]="sidebarCollapsed()"
+      aria-label="Navegación del proyecto"
+    >
+      <div>
+        <!-- Volver a Mis proyectos + botón colapsar -->
+        <div
+          class="px-4 py-4 border-b border-surface-variant flex items-center justify-between gap-2"
+        >
+          @if (!sidebarCollapsed()) {
+            <a
+              routerLink="/projects"
+              class="inline-flex items-center gap-2 text-xs font-medium text-secondary hover:text-ft-ink transition-colors"
+            >
+              <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+              <span>Volver a Mis proyectos</span>
+            </a>
+          }
+          <button
+            type="button"
+            (click)="toggleSidebar()"
+            aria-label="Alternar barra lateral"
+            class="p-1.5 text-ft-muted hover:text-ft-ink border border-surface-variant hover:border-primary-container rounded-none cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[18px]">
+              {{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Identidad del proyecto -->
+        @if (!sidebarCollapsed()) {
+          <div class="px-5 py-5 border-b border-surface-variant">
+            <span class="font-mono text-[11px] text-primary block mb-1">{{
+              currentProject.code
+            }}</span>
+            <p class="text-base font-bold text-ft-ink leading-snug">
+              {{ currentProject.name }}
+            </p>
+            <p class="text-xs text-ft-muted mt-1">{{ currentProject.clientName }}</p>
+          </div>
+        }
+
+        <!-- Navegación contextual filtrada según rol -->
+        <nav class="py-3 px-2 space-y-1">
+          @for (item of visibleNavItems(); track item.key) {
+            <a
+              [routerLink]="sectionLink(item)"
+              class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium border-l-2 rounded-none transition-colors"
+              [class.bg-surface-container]="activeSection() === item.key"
+              [class.text-primary]="activeSection() === item.key"
+              [class.border-primary-container]="activeSection() === item.key"
+              [class.text-ft-muted]="activeSection() !== item.key"
+              [class.border-transparent]="activeSection() !== item.key"
+              [class.hover:text-ft-ink]="activeSection() !== item.key"
+              [class.hover:bg-surface-container/60]="activeSection() !== item.key"
+              [attr.title]="sidebarCollapsed() ? item.label : null"
+            >
+              <span class="material-symbols-outlined text-[20px] shrink-0">{{ item.icon }}</span>
+              @if (!sidebarCollapsed()) {
+                <span>{{ item.label }}</span>
+              }
+            </a>
+          }
+        </nav>
+      </div>
+
+      <!-- Tarjeta inferior de empresa / rol / plan -->
+      <div class="p-4 border-t border-surface-variant bg-surface-container/60">
+        @if (!sidebarCollapsed()) {
+          <p class="text-xs font-semibold text-ft-ink truncate">
+            {{ currentProject.tenantContext.companyName }}
+          </p>
+          <div class="flex flex-wrap items-center gap-2 mt-2">
+            <span
+              class="px-2 py-0.5 font-mono text-[11px] bg-primary-container/15 border border-primary-container/40 text-primary rounded-none"
+            >
+              {{ roleDisplayName() }}
+            </span>
+            @if (permissions().canManageBilling && planLabel(); as plan) {
+              <span
+                class="px-2 py-0.5 font-mono text-[11px] bg-ft-info/15 border border-ft-info/40 text-secondary rounded-none"
+              >
+                {{ plan }}
+              </span>
+            }
+          </div>
+
+          @if (permissions().canManageBilling) {
+            <a
+              routerLink="/facturacion"
+              class="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary-container underline underline-offset-4"
+            >
+              Gestionar plan y almacenamiento
+            </a>
+          } @else if (permissions().isTechnician) {
+            <p class="mt-3 text-[11px] text-primary font-medium leading-snug">
+              *Las cuentas de técnico no deben pagar*
+            </p>
+          }
+        } @else {
+          <div class="flex justify-center" [attr.title]="roleDisplayName()">
+            <span class="material-symbols-outlined text-primary text-[20px]">badge</span>
+          </div>
+        }
+      </div>
+    </aside>
+
+    <!-- Columna principal -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Header superior con acciones condicionadas por rol -->
+      <header
+        class="bg-surface-container border-b border-surface-variant px-6 py-4 flex flex-wrap items-center justify-between gap-4"
+      >
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-xl sm:text-2xl font-bold text-ft-ink tracking-tight truncate">
+              {{ currentProject.name }}
+            </h1>
+            <span
+              class="px-2.5 py-0.5 font-mono text-[11px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 rounded-none"
+            >
+              {{ projectStatusLabel(currentProject.status) }}
+            </span>
+          </div>
+          <p class="text-xs text-ft-muted mt-1">
+            {{ currentProject.clientName }} · {{ currentProject.location.city }},
+            {{ currentProject.location.country }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 relative">
+          @if (permissions().canManageCrewQr) {
+            <button
+              type="button"
+              id="btn-invite-qr"
+              (click)="openQrPanel()"
+              class="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none transition-colors cursor-pointer"
+            >
+              <span class="material-symbols-outlined text-[18px]">qr_code_2</span>
+              <span>Invitar cuadrilla (QR)</span>
+            </button>
+          }
+
+          <div class="relative">
+            <button
+              type="button"
+              id="btn-quick-actions"
+              (click)="toggleQuickActions()"
+              class="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider border border-surface-variant bg-surface-container-high text-ft-ink hover:border-primary-container rounded-none transition-colors cursor-pointer"
+            >
+              <span>Acciones rápidas</span>
+              <span class="material-symbols-outlined text-[16px]">expand_more</span>
+            </button>
+
+            @if (quickActionsOpen()) {
+              <div
+                class="absolute right-0 mt-1 w-60 bg-surface-container-high border border-surface-variant z-30 rounded-none py-1"
+                role="menu"
+              >
+                @if (permissions().canAssignTasks) {
+                  <button
+                    type="button"
+                    (click)="navigateToSection('resumen')"
+                    class="w-full text-left px-4 py-2.5 text-xs text-ft-ink hover:bg-surface-container flex items-center gap-2 cursor-pointer"
+                  >
+                    <span class="material-symbols-outlined text-[16px] text-primary">add_task</span>
+                    <span>Asignar tarea en campo</span>
+                  </button>
+                }
+                @if (permissions().canUploadEvidence) {
+                  <button
+                    type="button"
+                    (click)="navigateToSection('evidencias')"
+                    class="w-full text-left px-4 py-2.5 text-xs text-ft-ink hover:bg-surface-container flex items-center gap-2 cursor-pointer"
+                  >
+                    <span class="material-symbols-outlined text-[16px] text-secondary"
+                      >upload_file</span
+                    >
+                    <span>Subir evidencia / foto</span>
+                  </button>
+                }
+                @if (permissions().canManageSettings) {
+                  <button
+                    type="button"
+                    (click)="navigateToSection('configuracion')"
+                    class="w-full text-left px-4 py-2.5 text-xs text-ft-ink hover:bg-surface-container flex items-center gap-2 cursor-pointer"
+                  >
+                    <span class="material-symbols-outlined text-[16px] text-primary">settings</span>
+                    <span>Configuración del proyecto</span>
+                  </button>
+                }
+                @if (permissions().canManageBilling) {
+                  <a
+                    routerLink="/facturacion"
+                    (click)="closeQuickActions()"
+                    class="w-full text-left px-4 py-2.5 text-xs text-ft-ink hover:bg-surface-container flex items-center gap-2"
+                  >
+                    <span class="material-symbols-outlined text-[16px] text-primary">payments</span>
+                    <span>Facturación y suscripción</span>
+                  </a>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </header>
+
+      <!-- Mensajes de feedback de acciones -->
+      <div class="px-6 pt-4 space-y-2">
+        @if (actionFeedback(); as feedback) {
+          <div
+            class="bg-emerald-950/50 border border-emerald-500/40 px-4 py-2.5 text-xs text-emerald-200 rounded-none"
+            role="status"
+          >
+            {{ feedback }}
+          </div>
+        }
+        @if (actionError(); as err) {
+          <div
+            class="bg-red-950/50 border border-red-500/50 px-4 py-2.5 text-xs text-red-200 rounded-none"
+            role="alert"
+          >
+            {{ err }}
+          </div>
+        }
+      </div>
+
+      <!-- Contenido de la subvista -->
+      <main class="flex-1 p-6 space-y-6">
+        @switch (activeSection()) {
+          @case ('resumen') {
+            <!-- Fila de 4 KPIs -->
+            <section
+              class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+              aria-label="Indicadores del proyecto"
+            >
+              <article
+                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+              >
+                <span class="text-xs font-mono text-ft-muted block mb-2">Avance</span>
+                <div class="flex items-baseline justify-between mb-3">
+                  <span class="text-3xl font-mono font-bold text-ft-ink"
+                    >{{ currentProject.progressPercent }}%</span
+                  >
+                  <span class="text-xs text-primary font-mono"
+                    >{{ currentProject.tasks.length }} tareas</span
+                  >
+                </div>
+                <div class="h-1.5 w-full bg-surface-container-lowest">
+                  <div
+                    class="h-full bg-primary-container"
+                    [style.width.%]="currentProject.progressPercent"
+                  ></div>
+                </div>
+              </article>
+
+              <article
+                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+              >
+                <span class="text-xs font-mono text-ft-muted block mb-2">Técnicos asignados</span>
+                <span class="text-3xl font-mono font-bold text-ft-ink block">{{
+                  currentProject.assignedTechniciansCount
+                }}</span>
+                <span class="text-xs text-ft-muted mt-1 block">Personal activo en cuadrilla</span>
+              </article>
+
+              <article
+                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+              >
+                <span class="text-xs font-mono text-ft-muted block mb-2">Actas firmadas</span>
+                <span class="text-3xl font-mono font-bold text-ft-ink block">{{
+                  currentProject.signedActasCount
+                }}</span>
+                <span class="text-xs text-secondary mt-1 block">Listas para radicar cobro</span>
+              </article>
+
+              <article
+                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+              >
+                <span class="text-xs font-mono text-ft-muted block mb-2"
+                  >Fotos / Evidencias subidas</span
+                >
+                <span class="text-3xl font-mono font-bold text-ft-ink block">{{
+                  currentProject.evidencesCount
+                }}</span>
+                <span class="text-xs text-ft-muted mt-1 block">Comprimidas en servidor</span>
+              </article>
+            </section>
+
+            <!-- Tareas operativas (asignación para ADMIN/SUPERVISOR; estado propio para TECH) -->
+            <section class="bg-surface-container border border-surface-variant rounded-none">
+              <div
+                class="px-5 py-4 border-b border-surface-variant flex flex-wrap items-center justify-between gap-3"
+              >
+                <div>
+                  <h2 class="text-base font-bold text-ft-ink">Tareas en terreno</h2>
+                  <p class="text-xs text-ft-muted">
+                    @if (permissions().isTechnician) {
+                      Actualiza el estado de tus tareas asignadas y adjunta evidencias.
+                    } @else {
+                      Coordina y asigna el avance técnico de las cuadrillas en obra.
+                    }
+                  </p>
+                </div>
+                @if (permissions().canUploadEvidence) {
+                  <button
+                    type="button"
+                    (click)="navigateToSection('evidencias')"
+                    class="px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border border-secondary/50 text-secondary hover:bg-secondary/10 rounded-none cursor-pointer"
+                  >
+                    Subir evidencia
+                  </button>
+                }
+              </div>
+
+              @if (permissions().canAssignTasks) {
+                <form
+                  [formGroup]="taskForm"
+                  (ngSubmit)="submitNewTask()"
+                  class="px-5 py-4 border-b border-surface-variant bg-surface-container-low grid grid-cols-1 md:grid-cols-12 gap-3"
+                >
+                  <input
+                    formControlName="title"
+                    type="text"
+                    placeholder="Nueva tarea operativa..."
+                    class="md:col-span-5 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                  />
+                  <select
+                    formControlName="assignedToUserId"
+                    class="md:col-span-4 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                  >
+                    <option value="">Sin técnico específico</option>
+                    @for (member of currentProject.crewMembers; track member.userId) {
+                      <option [value]="member.userId">
+                        {{ member.fullName }} ({{ member.role }})
+                      </option>
+                    }
+                  </select>
+                  <button
+                    type="submit"
+                    [disabled]="creatingTask()"
+                    class="md:col-span-3 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
+                  >
+                    {{ creatingTask() ? 'Asignando...' : 'Asignar tarea' }}
+                  </button>
+                </form>
+              }
+
+              @if (currentProject.tasks.length === 0) {
+                <div class="p-6 text-sm text-ft-muted">
+                  No hay tareas registradas todavía para este proyecto.
+                </div>
+              } @else {
+                <div class="divide-y divide-surface-variant">
+                  @for (task of currentProject.tasks; track task.id) {
+                    <div
+                      class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-ft-ink">{{ task.title }}</p>
+                        @if (task.description) {
+                          <p class="text-xs text-ft-muted mt-0.5">{{ task.description }}</p>
+                        }
+                        <p class="text-[11px] font-mono text-secondary mt-1">
+                          Responsable: {{ task.assignedToName ?? 'Equipo general' }}
+                        </p>
+                      </div>
+
+                      <div class="flex items-center gap-2 shrink-0">
+                        @if (canUpdateTask(task)) {
+                          <select
+                            [value]="task.status"
+                            [disabled]="updatingTaskId() === task.id"
+                            (change)="onTaskStatusChange(task, $any($event.target).value)"
+                            aria-label="Estado de tarea"
+                            class="bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs font-mono text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                          >
+                            <option value="PENDING">Pendiente</option>
+                            <option value="IN_PROGRESS">En progreso</option>
+                            <option value="COMPLETED">Completada</option>
+                          </select>
+                        } @else {
+                          <span
+                            class="px-2.5 py-1 text-xs font-mono border border-surface-variant text-ft-muted rounded-none"
+                          >
+                            {{ taskStatusLabel(task.status) }}
+                          </span>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+
+            <!-- Actas del proyecto + Actividad en campo -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <!-- Actas de este proyecto -->
+              <section
+                class="lg:col-span-7 bg-surface-container border border-surface-variant rounded-none"
+              >
+                <div
+                  class="px-5 py-4 border-b border-surface-variant flex items-center justify-between"
+                >
+                  <h2 class="text-base font-bold text-ft-ink">Actas de este proyecto</h2>
+                  <button
+                    type="button"
+                    (click)="navigateToSection('actas')"
+                    class="text-xs font-mono text-secondary hover:text-ft-ink cursor-pointer"
+                  >
+                    Ver todas
+                  </button>
+                </div>
+
+                @if (currentProject.actas.length === 0) {
+                  <div class="p-6 text-sm text-ft-muted">
+                    Aún no se han firmado actas de entrega en este proyecto.
+                  </div>
+                } @else {
+                  <div class="divide-y divide-surface-variant">
+                    @for (acta of currentProject.actas; track acta.id) {
+                      <div
+                        class="px-5 py-4 flex flex-wrap items-center justify-between gap-4"
+                      >
+                        <div>
+                          <span class="font-mono text-xs text-primary block">{{ acta.code }}</span>
+                          <p class="text-sm font-semibold text-ft-ink">{{ acta.title }}</p>
+                          <p class="text-xs text-ft-muted mt-0.5">
+                            Firmado por {{ acta.clientSignerName }}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          (click)="openActaPdf(acta)"
+                          class="px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-none transition-colors cursor-pointer"
+                        >
+                          VER PDF
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+
+              <!-- Actividad en campo -->
+              <section
+                class="lg:col-span-5 bg-surface-container border border-surface-variant rounded-none"
+              >
+                <div class="px-5 py-4 border-b border-surface-variant">
+                  <h2 class="text-base font-bold text-ft-ink">Actividad en campo</h2>
+                </div>
+
+                @if (currentProject.activities.length === 0) {
+                  <div class="p-6 text-sm text-ft-muted">
+                    No se registra actividad reciente en terreno.
+                  </div>
+                } @else {
+                  <ul class="divide-y divide-surface-variant">
+                    @for (activity of currentProject.activities; track activity.id) {
+                      <li class="px-5 py-3.5">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                          <span class="text-xs font-semibold text-ft-ink">{{
+                            activity.actorName
+                          }}</span>
+                          <span class="font-mono text-[10px] text-ft-muted">
+                            {{ activity.type }}
+                          </span>
+                        </div>
+                        <p class="text-xs text-ft-muted leading-relaxed">
+                          {{ activity.summary }}
+                        </p>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+            </div>
+          }
+
+          @case ('cuadrillas') {
+            <section class="space-y-6">
+              @if (permissions().canManageCrewQr) {
+                <div
+                  id="qr-panel"
+                  class="bg-surface-container border border-primary-container/50 p-6 rounded-none flex flex-col md:flex-row md:items-center justify-between gap-6"
+                >
+                  <div>
+                    <h2 class="text-lg font-bold text-ft-ink mb-1">
+                      Acceso rápido por código QR
+                    </h2>
+                    <p class="text-sm text-ft-muted max-w-xl">
+                      Comparte este código con tus técnicos para unirlos directamente a
+                      {{ currentProject.name }} sin configuraciones manuales.
+                    </p>
+                    <p
+                      class="mt-4 inline-block px-4 py-2 font-mono text-base font-bold text-primary bg-surface-container-lowest border border-surface-variant"
+                    >
+                      {{ currentProject.qrInviteCode }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    (click)="rotateQrInvite()"
+                    [disabled]="rotatingQr()"
+                    class="px-5 py-3 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60 shrink-0"
+                  >
+                    {{ rotatingQr() ? 'Regenerando...' : 'Regenerar código QR' }}
+                  </button>
+                </div>
+              }
+
+              <div class="bg-surface-container border border-surface-variant rounded-none">
+                <div class="px-5 py-4 border-b border-surface-variant">
+                  <h2 class="text-base font-bold text-ft-ink">Miembros de cuadrilla</h2>
+                </div>
+                @if (currentProject.crewMembers.length === 0) {
+                  <div class="p-6 text-sm text-ft-muted">
+                    No hay técnicos ni supervisores asignados en esta empresa.
+                  </div>
+                } @else {
+                  <div class="divide-y divide-surface-variant">
+                    @for (member of currentProject.crewMembers; track member.userId) {
+                      <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p class="text-sm font-semibold text-ft-ink">{{ member.fullName }}</p>
+                          <p class="text-xs text-ft-muted">
+                            {{ member.email }} · {{ member.phone }}
+                          </p>
+                        </div>
+                        <span
+                          class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-none"
+                        >
+                          {{ member.role }}
+                        </span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @case ('actas') {
+            <section class="bg-surface-container border border-surface-variant rounded-none">
+              <div class="px-5 py-4 border-b border-surface-variant">
+                <h2 class="text-base font-bold text-ft-ink">Actas y Firmas del proyecto</h2>
+              </div>
+              @if (currentProject.actas.length === 0) {
+                <div class="p-6 text-sm text-ft-muted">
+                  Aún no hay actas registradas para este proyecto.
+                </div>
+              } @else {
+                <div class="divide-y divide-surface-variant">
+                  @for (acta of currentProject.actas; track acta.id) {
+                    <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <span class="font-mono text-xs text-primary">{{ acta.code }}</span>
+                        <h3 class="text-sm font-semibold text-ft-ink">{{ acta.title }}</h3>
+                        <p class="text-xs text-ft-muted">
+                          Cliente firmante: {{ acta.clientSignerName }}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        (click)="openActaPdf(acta)"
+                        class="px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-none cursor-pointer"
+                      >
+                        VER PDF
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+          }
+
+          @case ('evidencias') {
+            <section class="space-y-6">
+              @if (permissions().canUploadEvidence) {
+                <div class="bg-surface-container border border-surface-variant p-6 rounded-none">
+                  <h2 class="text-base font-bold text-ft-ink mb-1">Cargar evidencia en campo</h2>
+                  <p class="text-xs text-ft-muted mb-4">
+                    Adjunta fotografías o soportes técnicos del avance (WEBP, JPG, PNG o PDF, máx.
+                    10 MB).
+                  </p>
+                  <form
+                    [formGroup]="evidenceForm"
+                    (ngSubmit)="submitEvidence()"
+                    class="grid grid-cols-1 md:grid-cols-2 gap-4"
+                  >
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="evd_title">
+                        Descripción de la evidencia <span class="text-primary-container">*</span>
+                      </label>
+                      <input
+                        id="evd_title"
+                        formControlName="title"
+                        type="text"
+                        placeholder="Ej. Tablero eléctrico sellado"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="evd_file">
+                        Archivo (imagen o PDF) <span class="text-primary-container">*</span>
+                      </label>
+                      <input
+                        id="evd_file"
+                        type="file"
+                        accept="image/webp,image/jpeg,image/png,application/pdf"
+                        (change)="onEvidenceFileSelected($event)"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs text-ft-ink rounded-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="evd_filename">
+                        Nombre de archivo
+                      </label>
+                      <input
+                        id="evd_filename"
+                        formControlName="fileName"
+                        type="text"
+                        placeholder="evidencia-torre-norte.webp"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="evd_task">
+                        Tarea relacionada (opcional)
+                      </label>
+                      <select
+                        id="evd_task"
+                        formControlName="taskId"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      >
+                        <option value="">General del proyecto</option>
+                        @for (task of currentProject.tasks; track task.id) {
+                          <option [value]="task.id">{{ task.title }}</option>
+                        }
+                      </select>
+                    </div>
+                    <div class="md:col-span-2 flex justify-end">
+                      <button
+                        type="submit"
+                        [disabled]="uploadingEvidence()"
+                        class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
+                      >
+                        {{ uploadingEvidence() ? 'Subiendo...' : 'Subir evidencia' }}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              }
+
+              <div class="bg-surface-container border border-surface-variant rounded-none">
+                <div class="px-5 py-4 border-b border-surface-variant">
+                  <h2 class="text-base font-bold text-ft-ink">Evidencias registradas</h2>
+                </div>
+                @if (currentProject.evidences.length === 0) {
+                  <div class="p-6 text-sm text-ft-muted">
+                    Todavía no se han subido fotografías ni documentos a este proyecto.
+                  </div>
+                } @else {
+                  <div class="divide-y divide-surface-variant">
+                    @for (ev of currentProject.evidences; track ev.id) {
+                      <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p class="text-sm font-semibold text-ft-ink">{{ ev.title }}</p>
+                          <p class="text-xs font-mono text-secondary mt-0.5">
+                            {{ ev.fileName }} · {{ formatBytes(ev.sizeBytes) }}
+                          </p>
+                          <p class="text-xs text-ft-muted mt-0.5">
+                            Cargado por {{ ev.uploadedByName }}
+                          </p>
+                        </div>
+                        <span
+                          class="px-2.5 py-1 font-mono text-[11px] border border-surface-variant text-ft-muted rounded-none"
+                        >
+                          {{ ev.mimeType }}
+                        </span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @case ('ubicacion') {
+            <section class="bg-surface-container border border-surface-variant p-6 rounded-none">
+              <h2 class="text-base font-bold text-ft-ink mb-4">Ubicación en campo</h2>
+              <dl class="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
+                <div>
+                  <dt class="font-mono text-xs text-ft-muted mb-1">Dirección</dt>
+                  <dd class="text-ft-ink font-medium">
+                    {{ currentProject.location.address || 'Sin dirección registrada' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="font-mono text-xs text-ft-muted mb-1">Ciudad / País</dt>
+                  <dd class="text-ft-ink font-medium">
+                    {{ currentProject.location.city }}, {{ currentProject.location.country }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="font-mono text-xs text-ft-muted mb-1">Coordenadas</dt>
+                  <dd class="font-mono text-secondary">
+                    @if (
+                      currentProject.location.latitude !== null &&
+                      currentProject.location.longitude !== null
+                    ) {
+                      {{ currentProject.location.latitude }}, {{ currentProject.location.longitude }}
+                    } @else {
+                      Sin coordenadas geográficas
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt class="font-mono text-xs text-ft-muted mb-1">Indicaciones de acceso</dt>
+                  <dd class="text-ft-muted">
+                    {{ currentProject.location.referenceNotes || 'Sin notas de ingreso' }}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          }
+
+          @case ('configuracion') {
+            @if (permissions().canManageSettings) {
+              <section class="space-y-6">
+                <div class="bg-surface-container border border-surface-variant p-6 rounded-none">
+                  <h2 class="text-base font-bold text-ft-ink mb-4">Configuración del proyecto</h2>
+                  <form
+                    [formGroup]="settingsForm"
+                    (ngSubmit)="submitProjectSettings()"
+                    class="grid grid-cols-1 md:grid-cols-2 gap-4"
+                  >
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="cfg_name">
+                        Nombre del proyecto
+                      </label>
+                      <input
+                        id="cfg_name"
+                        formControlName="name"
+                        type="text"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="cfg_client">
+                        Cliente
+                      </label>
+                      <input
+                        id="cfg_client"
+                        formControlName="clientName"
+                        type="text"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="cfg_status">Estado</label>
+                      <select
+                        id="cfg_status"
+                        formControlName="status"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      >
+                        <option value="ACTIVE">Activo</option>
+                        <option value="PAUSED">Pausado</option>
+                        <option value="COMPLETED">Completado</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs text-ft-ink mb-1" for="cfg_city">Ciudad</label>
+                      <input
+                        id="cfg_city"
+                        formControlName="city"
+                        type="text"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      />
+                    </div>
+                    <div class="md:col-span-2">
+                      <label class="block text-xs text-ft-ink mb-1" for="cfg_desc">
+                        Descripción operativa
+                      </label>
+                      <textarea
+                        id="cfg_desc"
+                        formControlName="description"
+                        rows="3"
+                        class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                      ></textarea>
+                    </div>
+                    <div class="md:col-span-2 flex justify-end">
+                      <button
+                        type="submit"
+                        [disabled]="savingSettings()"
+                        class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
+                      >
+                        {{ savingSettings() ? 'Guardando...' : 'Guardar cambios' }}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                @if (permissions().canDeleteProject) {
+                  <div class="bg-surface-container border border-red-500/40 p-6 rounded-none">
+                    <h3 class="text-sm font-bold text-red-300 mb-1">Eliminar proyecto</h3>
+                    <p class="text-xs text-ft-muted mb-4">
+                      Acción exclusiva de administrador. Elimina este proyecto del listado activo.
+                    </p>
+                    <button
+                      type="button"
+                      (click)="deleteCurrentProject()"
+                      [disabled]="deletingProject()"
+                      class="px-4 py-2 text-xs font-semibold uppercase tracking-wider border border-red-500 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-none cursor-pointer disabled:opacity-60"
+                    >
+                      {{ deletingProject() ? 'Eliminando...' : 'Eliminar proyecto' }}
+                    </button>
+                  </div>
+                }
+              </section>
+            }
+          }
+        }
+      </main>
+    </div>
+
+    <!-- Modal #qr-panel al hacer clic en Invitar cuadrilla (QR) -->
+    @if (qrModalOpen() && permissions().canManageCrewQr) {
+      <div
+        class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div
+          id="qr-panel"
+          class="w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-none"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-bold text-ft-ink">Invitar cuadrilla (QR)</h2>
+            <button
+              type="button"
+              (click)="closeQrPanel()"
+              aria-label="Cerrar panel QR"
+              class="text-ft-muted hover:text-ft-ink cursor-pointer"
+            >
+              <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+          </div>
+
+          <p class="text-xs text-ft-muted mb-4">
+            Los técnicos pueden sumarse a <strong>{{ currentProject.name }}</strong> ingresando o
+            escaneando este código desde campo.
+          </p>
+
+          <div
+            class="bg-surface-container-lowest border border-surface-variant p-5 text-center mb-5"
+          >
+            <span class="material-symbols-outlined text-primary text-[64px] block mb-2"
+              >qr_code_2</span
+            >
+            <span class="font-mono text-base font-bold text-ft-ink tracking-wider">
+              {{ currentProject.qrInviteCode }}
+            </span>
+          </div>
+
+          <div class="flex justify-between gap-3">
+            <button
+              type="button"
+              (click)="rotateQrInvite()"
+              [disabled]="rotatingQr()"
+              class="px-4 py-2 text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-none cursor-pointer disabled:opacity-60"
+            >
+              {{ rotatingQr() ? 'Regenerando...' : 'Regenerar QR' }}
+            </button>
+            <button
+              type="button"
+              (click)="closeQrPanel()"
+              class="px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest rounded-none cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal de consulta de acta PDF -->
+    @if (selectedActaPdf(); as actaMeta) {
+      <div
+        class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div
+          class="w-full max-w-md bg-surface-container border border-secondary/60 p-6 rounded-none"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <span class="font-mono text-xs text-primary">{{ actaMeta.code }}</span>
+            <button
+              type="button"
+              (click)="closeActaPdfPreview()"
+              class="text-ft-muted hover:text-ft-ink cursor-pointer"
+            >
+              <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+          </div>
+          <h2 class="text-base font-bold text-ft-ink mb-2">{{ actaMeta.title }}</h2>
+          <p class="text-xs text-ft-muted mb-4">
+            Firmado por {{ actaMeta.clientSignerName }} · Verificado con autorización de empresa.
+          </p>
+          <button
+            type="button"
+            (click)="closeActaPdfPreview()"
+            class="w-full px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest rounded-none cursor-pointer"
+          >
+            Cerrar vista previa
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+}

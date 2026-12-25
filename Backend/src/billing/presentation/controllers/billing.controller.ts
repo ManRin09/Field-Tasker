@@ -10,7 +10,12 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
+import { Roles } from '../../../core/decorators/roles.decorator.js';
+import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
+import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type {
   CheckoutIntentResponseDto,
   CheckoutStatusResponseDto,
@@ -30,7 +35,29 @@ export class BillingController {
   constructor(
     private readonly createCheckoutIntentUseCase: CreateCheckoutIntentUseCase,
     private readonly getCheckoutStatusUseCase: GetCheckoutStatusUseCase,
+    private readonly prisma: PrismaService,
   ) {}
+
+  @Roles(UserRole.ADMIN)
+  @Get('subscription')
+  async getTenantSubscription(@CurrentUser() actor: AuthenticatedUser) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { tenantId: actor.tenantId },
+      select: {
+        id: true,
+        planCode: true,
+        status: true,
+        currentPeriodStart: true,
+        currentPeriodEnd: true,
+      },
+    });
+    if (!subscription) {
+      throw new NotFoundException(
+        'No se encontró una suscripción activa para la empresa.',
+      );
+    }
+    return subscription;
+  }
 
   @Public()
   @Post('checkout-intents')

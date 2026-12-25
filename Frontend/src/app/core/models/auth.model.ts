@@ -1,4 +1,96 @@
 export type UserRole = 'ADMIN' | 'SUPERVISOR' | 'TECH';
+export type AnyUserRoleInput = UserRole | 'TECHNICIAN';
+
+export function normalizeUserRole(raw: unknown): UserRole | null {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const upper = raw.trim().toUpperCase();
+  if (upper === 'TECHNICIAN' || upper === 'TECH') {
+    return 'TECH';
+  }
+  if (upper === 'ADMIN' || upper === 'SUPERVISOR') {
+    return upper;
+  }
+  return null;
+}
+
+export interface ProjectRolePermissions {
+  readonly canCreateProject: boolean;
+  readonly canEditProject: boolean;
+  readonly canDeleteProject: boolean;
+  readonly canManageSettings: boolean;
+  readonly canManageCrewQr: boolean;
+  readonly canViewCrewSection: boolean;
+  readonly canManageBilling: boolean;
+  readonly canAssignTasks: boolean;
+  readonly canUpdateAssignedTaskStatus: boolean;
+  readonly canUploadEvidence: boolean;
+  readonly isTechnician: boolean;
+}
+
+export function resolveProjectPermissions(
+  role: UserRole | null | undefined,
+): ProjectRolePermissions {
+  switch (role) {
+    case 'ADMIN':
+      return {
+        canCreateProject: true,
+        canEditProject: true,
+        canDeleteProject: true,
+        canManageSettings: true,
+        canManageCrewQr: true,
+        canViewCrewSection: true,
+        canManageBilling: true,
+        canAssignTasks: true,
+        canUpdateAssignedTaskStatus: true,
+        canUploadEvidence: true,
+        isTechnician: false,
+      };
+    case 'SUPERVISOR':
+      return {
+        canCreateProject: false,
+        canEditProject: false,
+        canDeleteProject: false,
+        canManageSettings: false,
+        canManageCrewQr: false,
+        canViewCrewSection: true,
+        canManageBilling: false,
+        canAssignTasks: true,
+        canUpdateAssignedTaskStatus: true,
+        canUploadEvidence: true,
+        isTechnician: false,
+      };
+    case 'TECH':
+      return {
+        canCreateProject: false,
+        canEditProject: false,
+        canDeleteProject: false,
+        canManageSettings: false,
+        canManageCrewQr: false,
+        canViewCrewSection: false,
+        canManageBilling: false,
+        canAssignTasks: false,
+        canUpdateAssignedTaskStatus: true,
+        canUploadEvidence: true,
+        isTechnician: true,
+      };
+    default:
+      return {
+        canCreateProject: false,
+        canEditProject: false,
+        canDeleteProject: false,
+        canManageSettings: false,
+        canManageCrewQr: false,
+        canViewCrewSection: false,
+        canManageBilling: false,
+        canAssignTasks: false,
+        canUpdateAssignedTaskStatus: false,
+        canUploadEvidence: false,
+        isTechnician: false,
+      };
+  }
+}
 
 export interface AuthSessionUser {
   readonly userId: string;
@@ -6,6 +98,24 @@ export interface AuthSessionUser {
   readonly role: UserRole;
   readonly email: string;
   readonly fullName?: string;
+}
+
+export interface AuthProfileResponse {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly role: UserRole;
+  readonly isActive: boolean;
+  readonly tenant: {
+    readonly id: string;
+    readonly name: string;
+    readonly planCode: 'BASIC' | 'PRO' | 'PRO_PLUS' | null;
+    readonly subscriptionStatus: string | null;
+  };
+  readonly createdAt: string;
+  readonly updatedAt: string;
 }
 
 export interface ApiSuccessEnvelope<T> {

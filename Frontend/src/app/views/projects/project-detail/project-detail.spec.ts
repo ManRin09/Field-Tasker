@@ -1,0 +1,287 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../../app.routes';
+import { API_BASE_URL } from '../../../core/config/api.config';
+import { apiResponseInterceptor } from '../../../core/interceptors/api-response.interceptor';
+import { authInterceptor } from '../../../core/interceptors/auth.interceptor';
+import { errorInterceptor } from '../../../core/interceptors/error.interceptor';
+import { AuthService } from '../../../core/services/auth.service';
+
+function buildJwt(payload: Record<string, unknown>): string {
+  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+  const body = btoa(JSON.stringify(payload))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+  return `${header}.${body}.sig`;
+}
+
+function buildRoleToken(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' | 'TECHNICIAN', expOffsetSec = 3600) {
+  return buildJwt({
+    sub: `user-${role.toLowerCase()}`,
+    tenantId: 'tenant-001',
+    role,
+    email: `${role.toLowerCase()}@redesnorte.co`,
+    exp: Math.floor(Date.now() / 1000) + expOffsetSec,
+  });
+}
+
+function buildProfileResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenantId = 'tenant-001') {
+  return {
+    success: true,
+    data: {
+      userId: `user-${role.toLowerCase()}`,
+      tenantId,
+      fullName: `Usuario ${role}`,
+      email: `${role.toLowerCase()}@redesnorte.co`,
+      phone: '+573001112233',
+      role,
+      isActive: true,
+      tenant: {
+        id: tenantId,
+        name: 'Redes Norte S.A.S.',
+        planCode: 'PRO',
+        subscriptionStatus: 'ACTIVE',
+      },
+      createdAt: '2026-12-20T10:00:00.000Z',
+      updatedAt: '2026-12-25T10:00:00.000Z',
+    },
+    timestamp: '2026-12-25T17:40:00.000Z',
+  };
+}
+
+function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenantId = 'tenant-001') {
+  return {
+    success: true,
+    data: {
+      id: 'torre-norte',
+      tenantId,
+      code: 'PRJ-4092',
+      name: 'Instalación Torre Norte',
+      clientName: 'Consorcio Norte S.A.S.',
+      description: 'Despliegue CCTV y fibra óptica.',
+      status: 'ACTIVE',
+      progressPercent: 68,
+      assignedTechniciansCount: 4,
+      signedActasCount: 2,
+      evidencesCount: 19,
+      qrInviteCode: role === 'ADMIN' ? 'FT-TN-4092' : null,
+      location: {
+        address: 'Calle 127 #15-40',
+        city: 'Bogotá',
+        country: 'Colombia',
+        latitude: 4.7039,
+        longitude: -74.0417,
+        referenceNotes: 'Portería contratistas',
+      },
+      crewMembers: [
+        {
+          userId: 'user-tech',
+          fullName: 'Luis Técnico',
+          email: 'tech@redesnorte.co',
+          phone: '+573001112233',
+          role: 'TECH',
+          isActive: true,
+        },
+      ],
+      tasks: [
+        {
+          id: 'tsk-1',
+          title: 'Instalación de 6 cámaras domo IP',
+          description: 'Perímetro norte',
+          status: 'IN_PROGRESS',
+          assignedToUserId: 'user-tech',
+          assignedToName: 'Luis Técnico',
+          updatedAt: '2026-12-25T12:00:00.000Z',
+        },
+      ],
+      actas: [
+        {
+          id: 'acta-1',
+          code: 'ACTA-4092-01',
+          title: 'Entrega parcial CCTV',
+          clientSignerName: 'Ing. Carlos Mendoza',
+          signedAt: '2026-12-25T14:30:00.000Z',
+          status: 'SIGNED',
+          pdfUrl: '/projects/torre-norte/actas/acta-1/pdf',
+        },
+      ],
+      evidences: [],
+      activities: [
+        {
+          id: 'act-1',
+          type: 'ACTA',
+          actorName: 'Ing. Carlos Mendoza',
+          summary: 'Firmó el acta ACTA-4092-01.',
+          occurredAt: '2026-12-25T14:30:00.000Z',
+        },
+      ],
+      tenantContext: {
+        tenantId,
+        companyName: 'Redes Norte S.A.S.',
+        planCode: role === 'ADMIN' ? 'PRO' : null,
+        subscriptionStatus: role === 'ADMIN' ? 'ACTIVE' : null,
+      },
+      permissions: {
+        canEditProject: role === 'ADMIN',
+        canDeleteProject: role === 'ADMIN',
+        canManageSettings: role === 'ADMIN',
+        canManageCrewQr: role === 'ADMIN',
+        canManageBilling: role === 'ADMIN',
+        canAssignTasks: role === 'ADMIN' || role === 'SUPERVISOR',
+        canUpdateAssignedTaskStatus: true,
+        canUploadEvidence: true,
+      },
+      createdAt: '2026-12-20T10:00:00.000Z',
+      updatedAt: '2026-12-25T14:30:00.000Z',
+    },
+    timestamp: '2026-12-25T17:40:00.000Z',
+  };
+}
+
+describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
+  let httpMock: HttpTestingController;
+  let authService: AuthService;
+  let router: Router;
+  let apiBaseUrl: string;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    await TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withInterceptors([authInterceptor, apiResponseInterceptor, errorInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    authService = TestBed.inject(AuthService);
+    router = TestBed.inject(Router);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+    authService.clearSession();
+    localStorage.clear();
+  });
+
+  it('redirects unauthenticated or expired-JWT visitor to /auth/login with returnUrl', async () => {
+    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    expect(router.url).toBe('/auth/login?returnUrl=%2Fprojects%2Ftorre-norte');
+    expect(harness.routeNativeElement?.textContent).not.toContain('Instalación Torre Norte');
+
+    authService.setSession(buildRoleToken('ADMIN', -60));
+    await harness.navigateByUrl('/projects/torre-norte/configuracion');
+    expect(router.url).toBe('/auth/login?returnUrl=%2Fprojects%2Ftorre-norte%2Fconfiguracion');
+  });
+
+  it('loads real API data with Bearer JWT for ADMIN and exposes QR modal, KPIs, actas, and Configuración', async () => {
+    const token = buildRoleToken('ADMIN');
+    authService.setSession(token);
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    expect(harness.routeNativeElement?.textContent).toContain('Validando sesión y permisos');
+    expect(harness.routeNativeElement?.textContent).not.toContain('Instalación Torre Norte');
+
+    const meReq = httpMock.expectOne(`${apiBaseUrl}/auth/me`);
+    expect(meReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    const projectReq = httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`);
+    expect(projectReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+
+    meReq.flush(buildProfileResponse('ADMIN'));
+    projectReq.flush(buildProjectDetailResponse('ADMIN'));
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).toContain('Instalación Torre Norte');
+    expect(el.textContent).toContain('Volver a Mis proyectos');
+    expect(el.textContent).toContain('Avance');
+    expect(el.textContent).toContain('68%');
+    expect(el.textContent).toContain('Técnicos asignados');
+    expect(el.textContent).toContain('Actas firmadas');
+    expect(el.textContent).toContain('Fotos / Evidencias subidas');
+    expect(el.textContent).toContain('Actas de este proyecto');
+    expect(el.textContent).toContain('VER PDF');
+    expect(el.textContent).toContain('Actividad en campo');
+    expect(el.textContent).toContain('Configuración');
+    expect(el.textContent).toContain('Plan Pro');
+
+    const qrBtn = el.querySelector('#btn-invite-qr') as HTMLButtonElement;
+    expect(qrBtn).not.toBeNull();
+    qrBtn.click();
+    harness.detectChanges();
+    expect(el.querySelector('#qr-panel')?.textContent).toContain('FT-TN-4092');
+  });
+
+  it('enforces SUPERVISOR permissions: hides Configuración/QR/billing and blocks /configuracion route', async () => {
+    authService.setSession(buildRoleToken('SUPERVISOR'));
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('SUPERVISOR'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('SUPERVISOR'));
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).toContain('Instalación Torre Norte');
+    expect(el.textContent).toContain('Asignar tarea');
+    expect(el.querySelector('#btn-invite-qr')).toBeNull();
+    expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
+    expect(el.querySelector('a[href="/facturacion"]')).toBeNull();
+
+    await harness.navigateByUrl('/projects/torre-norte/configuracion');
+    expect(router.url).toBe('/acceso-denegado');
+  });
+
+  it('enforces TECHNICIAN permissions: shows no-payment note, hides admin/supervisor controls, blocks protected subviews', async () => {
+    authService.setSession(buildRoleToken('TECHNICIAN'));
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('TECH'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('TECH'));
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).toContain('Instalación Torre Norte');
+    expect(el.textContent).toContain('*Las cuentas de técnico no deben pagar*');
+    expect(el.querySelector('#btn-invite-qr')).toBeNull();
+    expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
+    expect(el.querySelector('a[href="/projects/torre-norte/cuadrillas"]')).toBeNull();
+    expect(el.querySelector('a[href="/facturacion"]')).toBeNull();
+    expect(el.textContent).not.toContain('Asignar tarea');
+
+    await harness.navigateByUrl('/projects/torre-norte/cuadrillas');
+    expect(router.url).toBe('/acceso-denegado');
+
+    await harness.navigateByUrl('/projects/torre-norte/configuracion');
+    expect(router.url).toBe('/acceso-denegado');
+  });
+
+  it('blocks rendering project data when tenantId does not match authenticated user', async () => {
+    authService.setSession(buildRoleToken('ADMIN'));
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN', 'tenant-001'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN', 'tenant-999'));
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).toContain('Acceso denegado');
+    expect(el.textContent).not.toContain('Instalación Torre Norte');
+  });
+});

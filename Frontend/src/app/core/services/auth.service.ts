@@ -1,9 +1,8 @@
 import { computed, Injectable, signal } from '@angular/core';
-import { AuthSessionUser, UserRole } from '../models/auth.model';
+import { AuthSessionUser, normalizeUserRole, UserRole } from '../models/auth.model';
 
 const ACCESS_TOKEN_STORAGE_KEY = 'fieldtasker_access_token';
 const SESSION_USER_STORAGE_KEY = 'fieldtasker_session_user';
-const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>(['ADMIN', 'SUPERVISOR', 'TECH']);
 
 interface DecodedJwtPayload {
   readonly sub?: unknown;
@@ -113,10 +112,7 @@ export class AuthService {
           ? payload.userId
           : null;
     const tenantId = typeof payload.tenantId === 'string' ? payload.tenantId : null;
-    const role =
-      typeof payload.role === 'string' && VALID_ROLES.has(payload.role)
-        ? (payload.role as UserRole)
-        : null;
+    const role = normalizeUserRole(payload.role);
     const email = typeof payload.email === 'string' ? payload.email : null;
 
     if (!userId || !tenantId || !role || !email) {
@@ -154,18 +150,18 @@ export class AuthService {
 
     try {
       const parsed = JSON.parse(raw) as Partial<AuthSessionUser>;
+      const normalizedRole = normalizeUserRole(parsed.role);
       if (
         typeof parsed.userId === 'string' &&
         typeof parsed.tenantId === 'string' &&
         typeof parsed.email === 'string' &&
-        typeof parsed.role === 'string' &&
-        VALID_ROLES.has(parsed.role)
+        normalizedRole !== null
       ) {
         return {
           userId: parsed.userId,
           tenantId: parsed.tenantId,
           email: parsed.email,
-          role: parsed.role as UserRole,
+          role: normalizedRole,
           fullName: typeof parsed.fullName === 'string' ? parsed.fullName : undefined,
         };
       }

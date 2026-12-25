@@ -1,0 +1,44 @@
+import type {
+  ProjectActor,
+  ProjectTaskItem,
+} from '../../domain/entities/project.entity.js';
+import {
+  ProjectForbiddenError,
+  ProjectNotFoundError,
+} from '../../domain/errors/project-domain.errors.js';
+import type { ProjectsRepositoryPort } from '../../domain/ports/projects.repository.port.js';
+import type { CreateProjectTaskInputDto } from '../dto/project.dto.js';
+
+export class CreateProjectTaskUseCase {
+  constructor(private readonly projectsRepository: ProjectsRepositoryPort) {}
+
+  async execute(
+    actor: ProjectActor,
+    projectId: string,
+    input: CreateProjectTaskInputDto,
+  ): Promise<ProjectTaskItem> {
+    if (actor.role !== 'ADMIN' && actor.role !== 'SUPERVISOR') {
+      throw new ProjectForbiddenError(
+        'Solo administradores o supervisores pueden asignar tareas en el proyecto.',
+      );
+    }
+
+    const normalizedId = projectId.trim();
+    const task = await this.projectsRepository.createTaskInTenant(
+      normalizedId,
+      actor.tenantId,
+      {
+        title: input.title.trim(),
+        description: input.description?.trim() ?? '',
+        assignedToUserId: input.assignedToUserId?.trim() || null,
+        actorName: actor.email,
+      },
+    );
+
+    if (!task) {
+      throw new ProjectNotFoundError(normalizedId);
+    }
+
+    return task;
+  }
+}
