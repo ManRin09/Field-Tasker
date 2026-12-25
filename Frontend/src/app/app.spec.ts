@@ -110,6 +110,7 @@ describe('PlansViewComponent', () => {
     expect(compiled.querySelector('a[href="/registro?plan=basico"]')).not.toBeNull();
     expect(compiled.querySelector('a[href="/registro?plan=pro"]')).not.toBeNull();
     expect(compiled.querySelector('a[href="/registro?plan=pro-plus"]')).not.toBeNull();
+    expect(compiled.textContent).toContain('*Las cuentas de técnico no deben pagar');
     expect(compiled.textContent).not.toContain('Configuración inmediata');
     expect(compiled.textContent).not.toContain('Cancelación flexible');
     expect(compiled.textContent).not.toContain('Soporte técnico incluido');
@@ -373,5 +374,143 @@ describe('RegisterViewComponent', () => {
     fixture.detectChanges();
 
     expect(compiled.querySelector('[role="status"]')?.textContent).toContain('Luis Ramírez');
+  });
+});
+
+describe('PaymentResultViewComponent', () => {
+  let httpMock: HttpTestingController;
+  let apiBaseUrl: string;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    await TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withInterceptors([authInterceptor, apiResponseInterceptor, errorInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+    vi.useRealTimers();
+  });
+
+  it('polls PENDING_PAYMENT briefly and displays "Pago con éxito" with login button once COMPLETED', async () => {
+    const harness = await RouterTestingHarness.create('/pago/exito?reference=FT-TEST-OK-1');
+
+    const firstReq = httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents/FT-TEST-OK-1/status`);
+    expect(firstReq.request.method).toBe('GET');
+    firstReq.flush({
+      success: true,
+      data: {
+        reference: 'FT-TEST-OK-1',
+        status: 'PENDING_PAYMENT',
+        planCode: 'pro',
+        amountInCents: 24000000,
+        currency: 'COP',
+        expiresAt: '2026-12-26T00:00:00.000Z',
+        activated: false,
+        tenantId: null,
+        userId: null,
+        failureReason: null,
+      },
+      timestamp: '2026-12-25T16:10:00.000Z',
+    });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Verificando tu pago',
+    );
+
+    vi.advanceTimersByTime(2500);
+
+    const secondReq = httpMock.expectOne(
+      `${apiBaseUrl}/billing/checkout-intents/FT-TEST-OK-1/status`,
+    );
+    secondReq.flush({
+      success: true,
+      data: {
+        reference: 'FT-TEST-OK-1',
+        status: 'COMPLETED',
+        planCode: 'pro',
+        amountInCents: 24000000,
+        currency: 'COP',
+        expiresAt: '2026-12-26T00:00:00.000Z',
+        activated: true,
+        tenantId: 'tenant-1',
+        userId: 'user-1',
+        failureReason: null,
+      },
+      timestamp: '2026-12-25T16:10:03.000Z',
+    });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Pago con éxito',
+    );
+    expect(harness.routeNativeElement?.querySelector('a[href="/login"]')?.textContent).toContain(
+      'Iniciar sesión',
+    );
+  });
+
+  it('renders FAILED and EXPIRED states cleanly on /billing/result', async () => {
+    const harness = await RouterTestingHarness.create('/billing/result?reference=FT-TEST-FAIL');
+
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/checkout-intents/FT-TEST-FAIL/status`)
+      .flush({
+        success: true,
+        data: {
+          reference: 'FT-TEST-FAIL',
+          status: 'FAILED',
+          planCode: 'basico',
+          amountInCents: 8000000,
+          currency: 'COP',
+          expiresAt: '2026-12-26T00:00:00.000Z',
+          activated: false,
+          tenantId: null,
+          userId: null,
+          failureReason: 'Pago DECLINED',
+        },
+        timestamp: '2026-12-25T16:11:00.000Z',
+      });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'No se pudo completar el pago',
+    );
+    expect(harness.routeNativeElement?.textContent).toContain('Pago DECLINED');
+
+    await harness.navigateByUrl('/billing/result?reference=FT-TEST-EXP');
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/checkout-intents/FT-TEST-EXP/status`)
+      .flush({
+        success: true,
+        data: {
+          reference: 'FT-TEST-EXP',
+          status: 'EXPIRED',
+          planCode: 'basico',
+          amountInCents: 8000000,
+          currency: 'COP',
+          expiresAt: '2026-12-25T10:00:00.000Z',
+          activated: false,
+          tenantId: null,
+          userId: null,
+          failureReason: null,
+        },
+        timestamp: '2026-12-25T16:12:00.000Z',
+      });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'La orden de pago expiró',
+    );
   });
 });

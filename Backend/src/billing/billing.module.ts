@@ -81,9 +81,11 @@ import { WompiWebhooksController } from './presentation/controllers/wompi-webhoo
     },
     {
       provide: GetCheckoutStatusUseCase,
-      useFactory: (pendingSignupRepository: PendingSignupRepositoryPort) =>
-        new GetCheckoutStatusUseCase(pendingSignupRepository),
-      inject: [PENDING_SIGNUP_REPOSITORY_PORT],
+      useFactory: (
+        pendingSignupRepository: PendingSignupRepositoryPort,
+        paymentGateway: PaymentGatewayPort,
+      ) => new GetCheckoutStatusUseCase(pendingSignupRepository, paymentGateway),
+      inject: [PENDING_SIGNUP_REPOSITORY_PORT, PAYMENT_GATEWAY_PORT],
     },
   ],
   exports: [

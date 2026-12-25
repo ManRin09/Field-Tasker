@@ -57,6 +57,23 @@ export class BillingController {
   }
 
   @Public()
+  @Get('checkout-intents/by-transaction/:transactionId')
+  async getCheckoutStatusByTransactionId(
+    @Param('transactionId') transactionId: string,
+  ): Promise<CheckoutStatusResponseDto> {
+    try {
+      return await this.getCheckoutStatusUseCase.executeByTransactionId(
+        transactionId,
+      );
+    } catch (error) {
+      if (error instanceof PendingSignupNotFoundError) {
+        throw new NotFoundException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  @Public()
   @Get('checkout-intents/:reference/status')
   async getCheckoutStatus(
     @Param('reference') reference: string,

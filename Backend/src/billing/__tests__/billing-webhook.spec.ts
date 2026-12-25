@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { CreateCheckoutIntentUseCase } from '../application/use-cases/create-checkout-intent.use-case.js';
 import { ProcessWompiWebhookUseCase } from '../application/use-cases/process-wompi-webhook.use-case.js';
 import {
@@ -12,6 +13,7 @@ import type { AccountActivationPort } from '../domain/ports/account-activation.p
 import type { PaymentGatewayPort } from '../domain/ports/payment-gateway.port.js';
 import type { PendingSignupRepositoryPort } from '../domain/ports/pending-signup.repository.port.js';
 import type { WebhookEventStorePort } from '../domain/ports/webhook-event.store.port.js';
+import { WompiHttpGateway } from '../infrastructure/gateways/wompi-http.gateway.js';
 import { WompiSignatureVerifier } from '../infrastructure/gateways/wompi-signature.verifier.js';
 
 const TEST_EVENTS_SECRET = 'test_events_secret_fieldtasker';
@@ -389,5 +391,59 @@ describe('CreateCheckoutIntentUseCase', () => {
         planCode: 'BASIC',
       }),
     ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
+  });
+});
+
+describe('WompiHttpGateway redirectUrl resolution', () => {
+  const originalEnv = {
+    WOMPI_REDIRECT_URL: process.env['WOMPI_REDIRECT_URL'],
+    FRONTEND_URL: process.env['FRONTEND_URL'],
+    APP_FRONTEND_URL: process.env['APP_FRONTEND_URL'],
+  };
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  });
+
+  it('uses explicit https WOMPI_REDIRECT_URL and normalizes duplicate slashes', () => {
+    process.env['WOMPI_REDIRECT_URL'] =
+      '"https://fieldtasker.onrender.com//pago/exito/"';
+    const gateway = new WompiHttpGateway(new WompiSignatureVerifier());
+
+    expect(gateway.resolveRedirectUrl()).toBe(
+      'https://fieldtasker.onrender.com/pago/exito',
+    );
+  });
+
+  it('rejects localhost or non-https WOMPI_REDIRECT_URL explicitly', () => {
+    process.env['WOMPI_REDIRECT_URL'] = 'http://localhost:4200/pago/exito';
+    const gateway = new WompiHttpGateway(new WompiSignatureVerifier());
+
+    expect(() => gateway.resolveRedirectUrl()).toThrow(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('builds clean https redirectUrl from FRONTEND_URL/APP_FRONTEND_URL and skips localhost', () => {
+    delete process.env['WOMPI_REDIRECT_URL'];
+    process.env['FRONTEND_URL'] = 'https://fieldtasker.onrender.com///';
+    process.env['APP_FRONTEND_URL'] = 'http://localhost:4200';
+    const gateway = new WompiHttpGateway(new WompiSignatureVerifier());
+
+    expect(gateway.resolveRedirectUrl()).toBe(
+      'https://fieldtasker.onrender.com/pago/exito',
+    );
+
+    delete process.env['FRONTEND_URL'];
+    process.env['APP_FRONTEND_URL'] = 'http://localhost:4200';
+    expect(gateway.resolveRedirectUrl()).toBe(
+      'https://fieldtasker.onrender.com/pago/exito',
+    );
   });
 });

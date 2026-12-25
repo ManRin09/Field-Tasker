@@ -1,0 +1,257 @@
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthHeaderComponent } from '../../../components/layout/auth-header/auth-header.component';
+import { FooterComponent } from '../../../components/layout/footer/footer.component';
+import { ApiRequestError } from '../../../core/models/auth.model';
+import { CheckoutStatusResponse } from '../../../models/billing-checkout.model';
+import { BillingService } from '../../../services/billing.service';
+
+type PaymentViewState =
+  | 'LOADING'
+  | 'PENDING_PAYMENT'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'MISSING_REFERENCE'
+  | 'ERROR';
+
+const POLL_INTERVAL_MS = 2500;
+const MAX_POLL_ATTEMPTS = 12;
+
+const PLAN_LABELS: Readonly<Record<string, string>> = {
+  basico: 'Básico',
+  basic: 'Básico',
+  pro: 'Pro',
+  'pro-plus': 'Pro Plus',
+  pro_plus: 'Pro Plus',
+};
+
+@Component({
+  selector: 'app-payment-result-view',
+  imports: [RouterLink, AuthHeaderComponent, FooterComponent],
+  templateUrl: './payment-result-view.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block' },
+})
+export class PaymentResultViewComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly billingService = inject(BillingService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private pollTimerId: ReturnType<typeof setTimeout> | null = null;
+  private pollAttempts = 0;
+
+  protected readonly viewState = signal<PaymentViewState>('LOADING');
+  protected readonly checkoutStatus = signal<CheckoutStatusResponse | null>(null);
+  protected readonly activeReference = signal<string | null>(null);
+  protected readonly errorMessage = signal<string | null>(null);
+  protected readonly pollingExhausted = signal(false);
+
+  protected readonly formattedPlanName = computed(() => {
+    const planCode = this.checkoutStatus()?.planCode;
+    if (!planCode) {
+      return 'Plan FieldTasker';
+    }
+    return PLAN_LABELS[planCode.trim().toLowerCase()] ?? planCode;
+  });
+
+  protected readonly formattedAmount = computed(() => {
+    const status = this.checkoutStatus();
+    if (!status) {
+      return null;
+    }
+    const wholeUnits = Math.round(status.amountInCents / 100);
+    const formatted = new Intl.NumberFormat('es-CO', {
+      maximumFractionDigits: 0,
+    }).format(wholeUnits);
+    return `$${formatted} ${status.currency}`;
+  });
+
+  protected readonly topBorderClass = computed(() => {
+    switch (this.viewState()) {
+      case 'COMPLETED':
+        return 'border-t-emerald-500';
+      case 'FAILED':
+      case 'ERROR':
+        return 'border-t-red-500';
+      case 'EXPIRED':
+      case 'MISSING_REFERENCE':
+        return 'border-t-amber-500';
+      default:
+        return 'border-t-ft-info';
+    }
+  });
+
+  protected readonly statusBadgeClass = computed(() => {
+    switch (this.viewState()) {
+      case 'COMPLETED':
+        return 'text-emerald-400 border-emerald-500/40 bg-emerald-500/10';
+      case 'FAILED':
+      case 'ERROR':
+        return 'text-red-400 border-red-500/40 bg-red-500/10';
+      case 'EXPIRED':
+      case 'MISSING_REFERENCE':
+        return 'text-amber-300 border-amber-500/40 bg-amber-500/10';
+      default:
+        return 'text-ft-info border-ft-info/40 bg-ft-info/10';
+    }
+  });
+
+  protected readonly statusBadgeLabel = computed(() => {
+    switch (this.viewState()) {
+      case 'COMPLETED':
+        return 'ACTIVO';
+      case 'FAILED':
+        return 'RECHAZADO';
+      case 'EXPIRED':
+        return 'EXPIRADO';
+      case 'PENDING_PAYMENT':
+      case 'LOADING':
+        return 'VERIFICANDO';
+      case 'MISSING_REFERENCE':
+        return 'SIN REFERENCIA';
+      case 'ERROR':
+        return 'ERROR';
+    }
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.clearPollTimer());
+
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.clearPollTimer();
+      this.pollAttempts = 0;
+      this.pollingExhausted.set(false);
+      this.errorMessage.set(null);
+
+      const queryReference = (params.get('reference') ?? params.get('ref') ?? '').trim();
+      const wompiTransactionId = (params.get('id') ?? '').trim();
+      const storedReference = this.billingService.getLastCheckoutReference();
+
+      if (queryReference) {
+        this.activeReference.set(queryReference);
+        this.fetchStatusByReference(queryReference);
+        return;
+      }
+
+      if (storedReference) {
+        this.activeReference.set(storedReference);
+        this.fetchStatusByReference(storedReference);
+        return;
+      }
+
+      if (wompiTransactionId) {
+        this.fetchStatusByTransactionId(wompiTransactionId);
+        return;
+      }
+
+      this.viewState.set('MISSING_REFERENCE');
+    });
+  }
+
+  protected retryStatusCheck(): void {
+    const reference = this.activeReference();
+    if (!reference) {
+      return;
+    }
+
+    this.clearPollTimer();
+    this.pollAttempts = 0;
+    this.pollingExhausted.set(false);
+    this.errorMessage.set(null);
+    this.viewState.set('LOADING');
+    this.fetchStatusByReference(reference);
+  }
+
+  private fetchStatusByReference(reference: string): void {
+    this.billingService
+      .getCheckoutStatus(reference)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => this.handleStatusResponse(status),
+        error: (error: unknown) => this.handleStatusError(error),
+      });
+  }
+
+  private fetchStatusByTransactionId(transactionId: string): void {
+    this.viewState.set('LOADING');
+    this.billingService
+      .getCheckoutStatusByTransactionId(transactionId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          this.activeReference.set(status.reference);
+          this.handleStatusResponse(status);
+        },
+        error: (error: unknown) => this.handleStatusError(error),
+      });
+  }
+
+  private handleStatusResponse(status: CheckoutStatusResponse): void {
+    this.checkoutStatus.set(status);
+    this.activeReference.set(status.reference);
+
+    if (status.status === 'COMPLETED') {
+      this.clearPollTimer();
+      this.pollingExhausted.set(false);
+      this.billingService.clearLastCheckoutReference();
+      this.viewState.set('COMPLETED');
+      return;
+    }
+
+    if (status.status === 'FAILED') {
+      this.clearPollTimer();
+      this.billingService.clearLastCheckoutReference();
+      this.viewState.set('FAILED');
+      return;
+    }
+
+    if (status.status === 'EXPIRED') {
+      this.clearPollTimer();
+      this.billingService.clearLastCheckoutReference();
+      this.viewState.set('EXPIRED');
+      return;
+    }
+
+    this.viewState.set('PENDING_PAYMENT');
+    this.scheduleNextPoll(status.reference);
+  }
+
+  private scheduleNextPoll(reference: string): void {
+    if (this.pollAttempts >= MAX_POLL_ATTEMPTS) {
+      this.pollingExhausted.set(true);
+      return;
+    }
+
+    this.pollAttempts += 1;
+    this.clearPollTimer();
+    this.pollTimerId = setTimeout(() => {
+      this.fetchStatusByReference(reference);
+    }, POLL_INTERVAL_MS);
+  }
+
+  private handleStatusError(error: unknown): void {
+    this.clearPollTimer();
+    this.viewState.set('ERROR');
+
+    if (error instanceof ApiRequestError) {
+      this.errorMessage.set(error.message);
+      return;
+    }
+
+    if (error instanceof Error && error.message.trim().length > 0) {
+      this.errorMessage.set(error.message);
+      return;
+    }
+
+    this.errorMessage.set('No fue posible consultar el estado del pago en este momento.');
+  }
+
+  private clearPollTimer(): void {
+    if (this.pollTimerId !== null) {
+      clearTimeout(this.pollTimerId);
+      this.pollTimerId = null;
+    }
+  }
+}

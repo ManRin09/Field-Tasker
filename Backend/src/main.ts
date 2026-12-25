@@ -14,8 +14,10 @@ function normalizeOrigin(origin: string): string {
 }
 
 function buildAllowedOrigins(): Set<string> {
-  const envOrigins = (process.env['APP_FRONTEND_URL'] ?? '')
-    .split(',')
+  const envOrigins = [
+    ...(process.env['APP_FRONTEND_URL'] ?? '').split(','),
+    ...(process.env['FRONTEND_URL'] ?? '').split(','),
+  ]
     .map(normalizeOrigin)
     .filter(Boolean);
 

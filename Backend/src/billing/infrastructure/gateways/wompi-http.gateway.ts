@@ -19,6 +19,50 @@ interface WompiTransactionApiResponse {
   };
 }
 
+const DEFAULT_PUBLIC_FRONTEND_URL = 'https://fieldtasker.onrender.com';
+const PAYMENT_RESULT_PATH = '/pago/exito';
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '0.0.0.0',
+]);
+
+function stripWrappingQuotes(value: string | undefined): string {
+  if (!value) {
+    return '';
+  }
+  return value.trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function normalizePublicHttpsUrl(rawUrl: string): URL | null {
+  const cleaned = stripWrappingQuotes(rawUrl);
+  if (!cleaned || /\s/.test(cleaned)) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(cleaned);
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol !== 'https:' ||
+      LOCAL_HOSTNAMES.has(hostname) ||
+      !hostname.includes('.')
+    ) {
+      return null;
+    }
+
+    const collapsedPath = parsed.pathname.replace(/\/{2,}/g, '/');
+    parsed.pathname =
+      collapsedPath.length > 1
+        ? collapsedPath.replace(/\/+$/, '')
+        : collapsedPath;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 @Injectable()
 export class WompiHttpGateway implements PaymentGatewayPort {
   constructor(private readonly signatureVerifier: WompiSignatureVerifier) {}
@@ -26,7 +70,7 @@ export class WompiHttpGateway implements PaymentGatewayPort {
   createCheckoutPayload(input: CheckoutSignatureInput): CheckoutGatewayPayload {
     const publicKey = this.requireEnv('WOMPI_PUBLIC_KEY');
     const integritySecret = this.requireEnv('WOMPI_INTEGRITY_SECRET');
-    const frontendUrl = this.resolveFrontendUrl();
+    const redirectUrl = this.resolveRedirectUrl();
 
     const signature = this.signatureVerifier.generateIntegritySignature(
       input.reference,
@@ -41,12 +85,12 @@ export class WompiHttpGateway implements PaymentGatewayPort {
       amountInCents: input.amountInCents,
       currency: input.currency,
       signature,
-      redirectUrl: `${frontendUrl}/pago/exito`,
+      redirectUrl,
     };
   }
 
   verifyWebhookSignature(input: WebhookSignatureVerificationInput): boolean {
-    const eventsSecret = process.env['WOMPI_EVENTS_SECRET']?.trim() ?? '';
+    const eventsSecret = stripWrappingQuotes(process.env['WOMPI_EVENTS_SECRET']);
     return this.signatureVerifier.verifyWebhookEvent(
       input.payload,
       eventsSecret,
@@ -58,9 +102,10 @@ export class WompiHttpGateway implements PaymentGatewayPort {
     transactionId: string,
   ): Promise<GatewayTransactionInfo | null> {
     const baseUrl = (
-      process.env['WOMPI_BASE_URL']?.trim() || 'https://sandbox.wompi.co/v1'
+      stripWrappingQuotes(process.env['WOMPI_BASE_URL']) ||
+      'https://sandbox.wompi.co/v1'
     ).replace(/\/+$/, '');
-    const privateKey = process.env['WOMPI_PRIVATE_KEY']?.trim();
+    const privateKey = stripWrappingQuotes(process.env['WOMPI_PRIVATE_KEY']);
     const headers: Record<string, string> = {
       Accept: 'application/json',
     };
@@ -108,17 +153,51 @@ export class WompiHttpGateway implements PaymentGatewayPort {
     };
   }
 
-  private resolveFrontendUrl(): string {
-    const raw =
-      process.env['APP_FRONTEND_URL']
-        ?.split(',')
-        .map((url) => url.trim())
-        .find((url) => url.length > 0) || 'http://localhost:4200';
-    return raw.replace(/\/+$/, '');
+  resolveRedirectUrl(): string {
+    const explicitRedirectRaw = stripWrappingQuotes(
+      process.env['WOMPI_REDIRECT_URL'],
+    );
+    if (explicitRedirectRaw) {
+      const validated = normalizePublicHttpsUrl(explicitRedirectRaw);
+      if (!validated) {
+        throw new ServiceUnavailableException(
+          'WOMPI_REDIRECT_URL debe ser una URL pública válida con https:// (sin localhost ni espacios).',
+        );
+      }
+      return validated.toString();
+    }
+
+    const candidateBases = [
+      ...(process.env['FRONTEND_URL'] ?? '').split(','),
+      ...(process.env['APP_FRONTEND_URL'] ?? '').split(','),
+    ];
+
+    for (const candidate of candidateBases) {
+      const parsedBase = normalizePublicHttpsUrl(candidate);
+      if (parsedBase) {
+        return this.joinPath(parsedBase, PAYMENT_RESULT_PATH);
+      }
+    }
+
+    const fallbackBase = new URL(DEFAULT_PUBLIC_FRONTEND_URL);
+    return this.joinPath(fallbackBase, PAYMENT_RESULT_PATH);
+  }
+
+  private joinPath(baseUrl: URL, pathSegment: string): string {
+    const basePath =
+      baseUrl.pathname === '/' ? '' : baseUrl.pathname.replace(/\/+$/, '');
+    const normalizedSegment = `/${pathSegment.replace(/^\/+|\/+$/g, '')}`;
+    const combinedPath = `${basePath}${normalizedSegment}`.replace(
+      /\/{2,}/g,
+      '/',
+    );
+    const result = new URL(baseUrl.origin);
+    result.pathname = combinedPath;
+    return result.toString();
   }
 
   private requireEnv(key: string): string {
-    const value = process.env[key]?.trim();
+    const value = stripWrappingQuotes(process.env[key]);
     if (!value) {
       throw new ServiceUnavailableException(
         `La pasarela de pagos Wompi no está configurada: falta la variable de entorno ${key}.`,

@@ -8,6 +8,11 @@ const loadPlaceholder = () =>
     (m) => m.RoutePlaceholderViewComponent,
   );
 
+const loadPaymentResult = () =>
+  import('./views/shared/payment-result/payment-result-view.component').then(
+    (m) => m.PaymentResultViewComponent,
+  );
+
 export const routes: Routes = [
   // Rutas públicas (sin authGuard)
   {
@@ -44,11 +49,12 @@ export const routes: Routes = [
   {
     path: 'pago/exito',
     title: 'Confirmación de pago — FieldTasker',
-    loadComponent: loadPlaceholder,
-    data: {
-      heading: 'Confirmación de pago',
-      description: 'Estamos validando la activación de tu suscripción y cuenta de empresa.',
-    },
+    loadComponent: loadPaymentResult,
+  },
+  {
+    path: 'billing/result',
+    title: 'Confirmación de pago — FieldTasker',
+    loadComponent: loadPaymentResult,
   },
   {
     path: 'acceso-denegado',
