@@ -20,6 +20,7 @@ import { GetCheckoutStatusUseCase } from '../../application/use-cases/get-checko
 import {
   EmailAlreadyRegisteredError,
   PendingSignupNotFoundError,
+  PendingSignupReferenceConflictError,
 } from '../../domain/entities/pending-signup.entity.js';
 import { InvalidPlanError } from '../../domain/entities/plan.entity.js';
 import { CreateCheckoutRequestDto } from '../dto/create-checkout-request.dto.js';
@@ -42,7 +43,10 @@ export class BillingController {
         body.toApplicationDto(),
       );
     } catch (error) {
-      if (error instanceof EmailAlreadyRegisteredError) {
+      if (
+        error instanceof EmailAlreadyRegisteredError ||
+        error instanceof PendingSignupReferenceConflictError
+      ) {
         throw new ConflictException(error.message);
       }
       if (error instanceof InvalidPlanError) {

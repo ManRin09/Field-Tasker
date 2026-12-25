@@ -125,9 +125,19 @@ export class PrismaAccountActivationAdapter implements AccountActivationPort {
         },
       });
 
-      const paymentTransaction = await tx.paymentTransaction.create({
-        data: {
+      const paymentTransaction = await tx.paymentTransaction.upsert({
+        where: { reference: command.payment.reference },
+        create: {
           reference: command.payment.reference,
+          wompiTransactionId: command.payment.providerTransactionId,
+          tenantId: tenant.id,
+          pendingSignupId: currentPending.id,
+          amountCents: command.payment.amountInCents,
+          currency: command.payment.currency,
+          status: PaymentStatus.APPROVED,
+          rawPayload: command.payment.rawPayload as Prisma.InputJsonValue,
+        },
+        update: {
           wompiTransactionId: command.payment.providerTransactionId,
           tenantId: tenant.id,
           pendingSignupId: currentPending.id,

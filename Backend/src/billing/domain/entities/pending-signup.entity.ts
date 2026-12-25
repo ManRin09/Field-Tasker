@@ -2,12 +2,24 @@ import type { CurrencyCode } from '../value-objects/money.vo.js';
 import type { PlanCode } from './plan.entity.js';
 
 export type PendingSignupStatus =
-  'PENDING_PAYMENT' | 'COMPLETED' | 'FAILED' | 'EXPIRED';
+  | 'PENDING_PAYMENT'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'EXPIRED';
 
 export class EmailAlreadyRegisteredError extends Error {
   constructor(email: string) {
     super(`El correo "${email}" ya pertenece a una cuenta activa.`);
     this.name = 'EmailAlreadyRegisteredError';
+  }
+}
+
+export class PendingSignupReferenceConflictError extends Error {
+  constructor(reference: string) {
+    super(
+      `Ya existe una intención de pago registrada con la referencia "${reference}".`,
+    );
+    this.name = 'PendingSignupReferenceConflictError';
   }
 }
 
@@ -34,6 +46,8 @@ export interface PendingSignupProps {
   readonly adminName: string;
   readonly email: string;
   readonly phone: string;
+  readonly city: string | null;
+  readonly country: string | null;
   readonly location: string | null;
   readonly passwordHash: string;
   readonly planCode: PlanCode;
@@ -54,6 +68,8 @@ export interface CreatePendingSignupInput {
   readonly adminName: string;
   readonly email: string;
   readonly phone: string;
+  readonly city?: string | null;
+  readonly country?: string | null;
   readonly location?: string | null;
   readonly passwordHash: string;
   readonly planCode: PlanCode;
@@ -65,6 +81,49 @@ export interface CreatePendingSignupInput {
 
 const DEFAULT_EXPIRATION_MINUTES = 60;
 
+export function resolveCityAndCountry(input: {
+  readonly city?: string | null;
+  readonly country?: string | null;
+  readonly location?: string | null;
+}): {
+  readonly city: string | null;
+  readonly country: string | null;
+  readonly location: string | null;
+} {
+  const explicitCity = input.city?.trim() || null;
+  const explicitCountry = input.country?.trim() || null;
+
+  let fallbackCity: string | null = null;
+  let fallbackCountry: string | null = null;
+
+  const trimmedLocation = input.location?.trim() || '';
+  if (trimmedLocation.length > 0) {
+    const parts = trimmedLocation
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+
+    if (parts.length >= 2) {
+      fallbackCity = parts[0] ?? null;
+      fallbackCountry = parts.slice(1).join(', ') || null;
+    } else if (parts.length === 1) {
+      fallbackCity = parts[0] ?? null;
+    }
+  }
+
+  const city = explicitCity ?? fallbackCity;
+  const country = explicitCountry ?? fallbackCountry;
+  const combinedParts = [city, country].filter((part): part is string =>
+    Boolean(part && part.trim()),
+  );
+  const location =
+    combinedParts.length > 0
+      ? combinedParts.join(', ')
+      : trimmedLocation || null;
+
+  return { city, country, location };
+}
+
 export class PendingSignup {
   public readonly id?: string;
   public readonly reference: string;
@@ -72,6 +131,8 @@ export class PendingSignup {
   public readonly adminName: string;
   public readonly email: string;
   public readonly phone: string;
+  public readonly city: string | null;
+  public readonly country: string | null;
   public readonly location: string | null;
   public readonly passwordHash: string;
   public readonly planCode: PlanCode;
@@ -92,6 +153,8 @@ export class PendingSignup {
     this.adminName = props.adminName;
     this.email = props.email;
     this.phone = props.phone;
+    this.city = props.city;
+    this.country = props.country;
     this.location = props.location;
     this.passwordHash = props.passwordHash;
     this.planCode = props.planCode;
@@ -110,6 +173,11 @@ export class PendingSignup {
     const now = input.now ?? new Date();
     const ttlMinutes = input.ttlMinutes ?? DEFAULT_EXPIRATION_MINUTES;
     const expiresAt = new Date(now.getTime() + ttlMinutes * 60 * 1000);
+    const { city, country, location } = resolveCityAndCountry({
+      city: input.city,
+      country: input.country,
+      location: input.location,
+    });
 
     return new PendingSignup({
       reference: input.reference,
@@ -117,7 +185,9 @@ export class PendingSignup {
       adminName: input.adminName.trim(),
       email: input.email.trim().toLowerCase(),
       phone: input.phone.trim(),
-      location: input.location?.trim() || null,
+      city,
+      country,
+      location,
       passwordHash: input.passwordHash,
       planCode: input.planCode,
       amountInCents: input.amountInCents,

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Response } from 'express';
+import { requestContextStorage } from '../context/request-context.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
@@ -27,7 +28,9 @@ export class RequestLoggerMiddleware implements NestMiddleware {
       );
     });
 
-    next();
+    requestContextStorage.run({ requestId }, () => {
+      next();
+    });
   }
 
   private sanitizeUrl(url: string): string {

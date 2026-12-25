@@ -1,9 +1,14 @@
 import { type ArgumentsHost, HttpStatus, Logger } from '@nestjs/common';
 import { PlanCode as PrismaPlanCode, Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PendingSignup } from '../../../billing/domain/entities/pending-signup.entity.js';
+import {
+  EmailAlreadyRegisteredError,
+  PendingSignup,
+  PendingSignupReferenceConflictError,
+} from '../../../billing/domain/entities/pending-signup.entity.js';
 import { PrismaPendingSignupRepository } from '../../../billing/infrastructure/persistence/prisma-pending-signup.repository.js';
 import type { PrismaService } from '../../../shared/prisma/prisma.service.js';
+import { requestContextStorage } from '../../context/request-context.js';
 import type { AuthenticatedRequest } from '../../types/authenticated-user.type.js';
 import {
   type ApiErrorResponse,
@@ -197,8 +202,13 @@ describe('PrismaPendingSignupRepository schema mapping', () => {
     vi.restoreAllMocks();
   });
 
-  it('maps location, planCode, phone, passwordHash, and reference to PendingSignup columns', async () => {
-    const createMock = vi.fn().mockImplementation(({ data }) =>
+  it('maps city/country (with location fallback), expiresAt, status, and creates PENDING PaymentTransaction', async () => {
+    const findManyPending = vi
+      .fn()
+      .mockResolvedValue([{ id: 'ps-old', reference: 'FT-OLD-001' }]);
+    const updateManyPending = vi.fn().mockResolvedValue({ count: 1 });
+    const updateManyPayment = vi.fn().mockResolvedValue({ count: 1 });
+    const createPending = vi.fn().mockImplementation(({ data }) =>
       Promise.resolve({
         id: 'ps-1',
         ...data,
@@ -206,8 +216,24 @@ describe('PrismaPendingSignupRepository schema mapping', () => {
         updatedAt: new Date('2026-01-10T10:00:00.000Z'),
       }),
     );
+    const upsertPayment = vi.fn().mockResolvedValue({ id: 'pt-1' });
+
+    const txMock = {
+      pendingSignup: {
+        findMany: findManyPending,
+        updateMany: updateManyPending,
+        create: createPending,
+      },
+      paymentTransaction: {
+        updateMany: updateManyPayment,
+        upsert: upsertPayment,
+      },
+    };
     const prisma = {
-      pendingSignup: { create: createMock },
+      $transaction: vi.fn(
+        async (callback: (tx: typeof txMock) => Promise<unknown>) =>
+          callback(txMock),
+      ),
       user: { findUnique: vi.fn() },
     } as unknown as PrismaService;
     const repo = new PrismaPendingSignupRepository(prisma);
@@ -228,7 +254,15 @@ describe('PrismaPendingSignupRepository schema mapping', () => {
 
     const saved = await repo.create(pending);
 
-    expect(createMock).toHaveBeenCalledWith({
+    expect(updateManyPending).toHaveBeenCalledWith({
+      where: { id: { in: ['ps-old'] } },
+      data: { status: 'EXPIRED' },
+    });
+    expect(updateManyPayment).toHaveBeenCalledWith({
+      where: { reference: { in: ['FT-OLD-001'] }, status: 'PENDING' },
+      data: { status: 'VOIDED' },
+    });
+    expect(createPending).toHaveBeenCalledWith({
       data: expect.objectContaining({
         reference: 'FT-1700000000-TEST01',
         planCode: PrismaPlanCode.PRO_PLUS,
@@ -242,17 +276,32 @@ describe('PrismaPendingSignupRepository schema mapping', () => {
         amountCents: 48_000_000,
         currency: 'COP',
         status: 'PENDING_PAYMENT',
+        expiresAt: pending.expiresAt,
       }),
     });
+    expect(upsertPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { reference: 'FT-1700000000-TEST01' },
+        create: expect.objectContaining({
+          reference: 'FT-1700000000-TEST01',
+          pendingSignupId: 'ps-1',
+          amountCents: 48_000_000,
+          currency: 'COP',
+          status: 'PENDING',
+        }),
+      }),
+    );
+    expect(saved.city).toBe('Medellín');
+    expect(saved.country).toBe('Colombia');
     expect(saved.location).toBe('Medellín, Colombia');
     expect(saved.planCode).toBe('pro-plus');
   });
 
-  it('logs Prisma error metadata without exposing passwordHash when create fails', async () => {
+  it('logs Prisma error with requestId without exposing passwordHash and maps P2002 to domain conflict errors', async () => {
     const errorSpy = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    const prismaError = new Prisma.PrismaClientKnownRequestError(
+    const refError = new Prisma.PrismaClientKnownRequestError(
       'Unique constraint failed',
       {
         code: 'P2002',
@@ -260,8 +309,19 @@ describe('PrismaPendingSignupRepository schema mapping', () => {
         meta: { target: ['reference'] },
       },
     );
+    const emailError = new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { target: ['email'] },
+      },
+    );
     const prisma = {
-      pendingSignup: { create: vi.fn().mockRejectedValue(prismaError) },
+      $transaction: vi
+        .fn()
+        .mockRejectedValueOnce(refError)
+        .mockRejectedValueOnce(emailError),
     } as unknown as PrismaService;
     const repo = new PrismaPendingSignupRepository(prisma);
 
@@ -271,15 +331,26 @@ describe('PrismaPendingSignupRepository schema mapping', () => {
       adminName: 'Carlos Mendoza',
       email: 'carlos@redesnorte.co',
       phone: '+573001112233',
+      city: 'Cali',
+      country: 'Colombia',
       passwordHash: '$2b$12$superSecretHashValue',
       planCode: 'basico',
       amountInCents: 8_000_000,
       currency: 'COP',
     });
 
-    await expect(repo.create(pending)).rejects.toBe(prismaError);
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    await requestContextStorage.run({ requestId: 'req-repo-409' }, async () => {
+      await expect(repo.create(pending)).rejects.toBeInstanceOf(
+        PendingSignupReferenceConflictError,
+      );
+      await expect(repo.create(pending)).rejects.toBeInstanceOf(
+        EmailAlreadyRegisteredError,
+      );
+    });
+
+    expect(errorSpy).toHaveBeenCalledTimes(2);
     const logged = String(errorSpy.mock.calls[0]?.[0] ?? '');
+    expect(logged).toContain('[req-repo-409]');
     expect(logged).toContain('FT-DUP-001');
     expect(logged).toContain('code=P2002');
     expect(logged).not.toContain('superSecretHashValue');

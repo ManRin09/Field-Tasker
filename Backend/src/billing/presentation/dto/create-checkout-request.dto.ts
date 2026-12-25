@@ -49,6 +49,22 @@ export class CreateCheckoutRequestDto {
     typeof value === 'string' ? value.trim() : value,
   )
   @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(100)
+  country?: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
   @MaxLength(160)
   location?: string;
 
@@ -72,6 +88,8 @@ export class CreateCheckoutRequestDto {
       adminName: this.adminName,
       email: this.email,
       phone: this.phone,
+      city: this.city,
+      country: this.country,
       location: this.location,
       password: this.password,
       planCode: this.planCode,

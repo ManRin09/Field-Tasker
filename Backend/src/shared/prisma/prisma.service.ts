@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -10,21 +11,31 @@ import { Pool } from 'pg';
 function normalizeConnectionString(
   rawUrl: string | undefined,
 ): string | undefined {
-  if (!rawUrl) {
-    return rawUrl;
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) {
+    return undefined;
   }
 
   try {
-    const parsed = new URL(rawUrl);
+    const parsed = new URL(trimmed);
+    const isSupabaseHost =
+      parsed.hostname.endsWith('.supabase.co') ||
+      parsed.hostname.endsWith('.supabase.com');
+
+    if (isSupabaseHost && !parsed.searchParams.has('sslmode')) {
+      parsed.searchParams.set('sslmode', 'require');
+    }
+
     if (
       parsed.searchParams.get('sslmode') === 'require' &&
       !parsed.searchParams.has('uselibpqcompat')
     ) {
       parsed.searchParams.set('uselibpqcompat', 'true');
     }
+
     return parsed.toString();
   } catch {
-    return rawUrl;
+    return trimmed;
   }
 }
 
@@ -33,15 +44,26 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
   private readonly pool: Pool;
 
   constructor() {
+    const connectionString = normalizeConnectionString(
+      process.env['DATABASE_URL'] || process.env['DIRECT_URL'],
+    );
     const pool = new Pool({
-      connectionString: normalizeConnectionString(process.env['DATABASE_URL']),
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
     });
     const adapter = new PrismaPg(pool);
     super({ adapter });
     this.pool = pool;
+
+    this.pool.on('error', (error: Error) => {
+      this.logger.error(`Unexpected PostgreSQL pool error: ${error.message}`);
+    });
   }
 
   async onModuleInit(): Promise<void> {

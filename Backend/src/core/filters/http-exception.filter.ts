@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
+import { getCurrentRequestId } from '../context/request-context.js';
 import { REQUEST_ID_HEADER } from '../middlewares/request-logger.middleware.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
 
@@ -55,7 +56,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
 
     const requestId =
-      request.requestId ?? request.header(REQUEST_ID_HEADER) ?? null;
+      request.requestId ??
+      request.header(REQUEST_ID_HEADER) ??
+      getCurrentRequestId() ??
+      null;
     const path = request.originalUrl || request.url;
     const isProduction = process.env['NODE_ENV'] === 'production';
 

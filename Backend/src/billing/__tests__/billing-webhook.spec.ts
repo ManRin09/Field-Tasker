@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { CreateCheckoutIntentUseCase } from '../application/use-cases/create-checkout-intent.use-case.js';
 import { ProcessWompiWebhookUseCase } from '../application/use-cases/process-wompi-webhook.use-case.js';
 import {
+  EmailAlreadyRegisteredError,
   InvalidWebhookSignatureError,
   PendingSignup,
+  PendingSignupReferenceConflictError,
 } from '../domain/entities/pending-signup.entity.js';
 import type { AccountActivationPort } from '../domain/ports/account-activation.port.js';
 import type { PaymentGatewayPort } from '../domain/ports/payment-gateway.port.js';
@@ -306,5 +309,85 @@ describe('ProcessWompiWebhookUseCase', () => {
     expect(markFailed).toHaveBeenCalledTimes(1);
     expect(recordProcessed).toHaveBeenCalledTimes(1);
     expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+  });
+});
+
+describe('CreateCheckoutIntentUseCase', () => {
+  it('retries automatically with a fresh reference when reference collision occurs and supports explicit city/country', async () => {
+    const savedSignups: PendingSignup[] = [];
+    const createMock = vi
+      .fn()
+      .mockRejectedValueOnce(new PendingSignupReferenceConflictError('FT-DUP'))
+      .mockImplementationOnce(async (signup: PendingSignup) => {
+        savedSignups.push(signup);
+        return signup;
+      });
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn().mockResolvedValue(false),
+      create: createMock,
+      findByReference: vi.fn(),
+      markFailed: vi.fn(),
+    };
+    const createCheckoutPayload = vi.fn(({ reference, amountInCents, currency }) => ({
+      publicKey: 'pub_test_123',
+      reference,
+      amountInCents,
+      currency,
+      signature: `sig:${reference}`,
+      redirectUrl: 'https://fieldtasker.onrender.com/pago/exito',
+    }));
+    const gateway: PaymentGatewayPort = {
+      createCheckoutPayload,
+      verifyWebhookSignature: vi.fn(),
+      fetchTransactionById: vi.fn(),
+    };
+
+    const useCase = new CreateCheckoutIntentUseCase(pendingRepo, gateway);
+    const result = await useCase.execute({
+      companyName: 'Redes Eléctricas S.A.S.',
+      adminName: 'Ana Torres',
+      email: 'ANA@REDES.CO',
+      phone: '+573001112233',
+      city: 'Bogotá',
+      country: 'Colombia',
+      password: 'Password123!',
+      planCode: 'PRO',
+    });
+
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(createCheckoutPayload).toHaveBeenCalledTimes(2);
+    expect(savedSignups).toHaveLength(1);
+    expect(savedSignups[0]?.city).toBe('Bogotá');
+    expect(savedSignups[0]?.country).toBe('Colombia');
+    expect(savedSignups[0]?.status).toBe('PENDING_PAYMENT');
+    expect(result.reference).toBe(savedSignups[0]?.reference);
+    expect(result.signature).toBe(`sig:${savedSignups[0]?.reference}`);
+  });
+
+  it('rejects checkout intent when email already belongs to an existing user', async () => {
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn().mockResolvedValue(true),
+      create: vi.fn(),
+      findByReference: vi.fn(),
+      markFailed: vi.fn(),
+    };
+    const gateway: PaymentGatewayPort = {
+      createCheckoutPayload: vi.fn(),
+      verifyWebhookSignature: vi.fn(),
+      fetchTransactionById: vi.fn(),
+    };
+
+    const useCase = new CreateCheckoutIntentUseCase(pendingRepo, gateway);
+
+    await expect(
+      useCase.execute({
+        companyName: 'Redes S.A.S.',
+        adminName: 'Ana Torres',
+        email: 'taken@redes.co',
+        phone: '+573001112233',
+        password: 'Password123!',
+        planCode: 'BASIC',
+      }),
+    ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
   });
 });
