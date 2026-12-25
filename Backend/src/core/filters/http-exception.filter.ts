@@ -75,7 +75,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
       path,
       requestId,
       statusCode,
-      isProduction,
     });
 
     const body: ApiErrorResponse = {
@@ -97,32 +96,48 @@ export class HttpExceptionFilter implements ExceptionFilter {
     path: string;
     requestId: string | null;
     statusCode: number;
-    isProduction: boolean;
   }): void {
-    const {
-      exception,
-      prismaDetails,
-      request,
-      path,
-      requestId,
-      statusCode,
-      isProduction,
-    } = params;
+    const { exception, prismaDetails, request, path, requestId, statusCode } =
+      params;
     const tag = `[${requestId ?? 'no-id'}] ${request.method} ${path} -> ${statusCode}`;
-    const stack =
-      !isProduction && exception instanceof Error ? exception.stack : undefined;
+    const errRecord =
+      typeof exception === 'object' && exception !== null
+        ? (exception as Record<string, unknown>)
+        : null;
+    const rawCode =
+      prismaDetails?.code ??
+      (typeof errRecord?.['code'] === 'string' ||
+      typeof errRecord?.['code'] === 'number'
+        ? String(errRecord['code'])
+        : null);
+    const rawMeta = prismaDetails?.meta ?? errRecord?.['meta'] ?? null;
+    const errMessage =
+      exception instanceof Error
+        ? exception.message
+        : this.safeSerialize(exception);
+    const errStack = exception instanceof Error ? exception.stack : undefined;
 
     if (prismaDetails) {
-      const serializedMeta = this.safeSerialize(
-        this.redactSensitive(prismaDetails.meta),
-      );
-      const serializedCause = this.safeSerialize(
-        this.redactSensitive(prismaDetails.cause),
-      );
-      const summary = `${tag} | Prisma ${prismaDetails.name} code=${prismaDetails.code} meta=${serializedMeta} cause=${serializedCause}`;
+      const redactedMeta = this.redactSensitive(prismaDetails.meta);
+      const redactedCause = this.redactSensitive(prismaDetails.cause);
+      const serializedMeta = this.safeSerialize(redactedMeta);
+      const serializedCause = this.safeSerialize(redactedCause);
+      const summary = `${tag} | Prisma ${prismaDetails.name} code=${prismaDetails.code} meta=${serializedMeta} message=${this.safeSerialize(errMessage)} cause=${serializedCause}`;
 
       if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-        this.logger.error(summary, stack);
+        this.logger.error(summary, errStack);
+        console.error('[HttpExceptionFilter][500][Prisma]', {
+          requestId,
+          method: request.method,
+          path,
+          statusCode,
+          name: prismaDetails.name,
+          code: prismaDetails.code,
+          meta: redactedMeta,
+          cause: redactedCause,
+          message: errMessage,
+          stack: errStack,
+        });
       } else {
         this.logger.warn(summary);
       }
@@ -130,9 +145,21 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
 
     if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      const errorMessage =
-        exception instanceof Error ? exception.message : String(exception);
-      this.logger.error(`${tag} | ${errorMessage}`, stack);
+      const redactedMeta = this.redactSensitive(rawMeta);
+      this.logger.error(
+        `${tag} | code=${rawCode ?? 'UNKNOWN'} meta=${this.safeSerialize(redactedMeta)} message=${this.safeSerialize(errMessage)}`,
+        errStack,
+      );
+      console.error('[HttpExceptionFilter][500]', {
+        requestId,
+        method: request.method,
+        path,
+        statusCode,
+        code: rawCode,
+        meta: redactedMeta,
+        message: errMessage,
+        stack: errStack,
+      });
     }
   }
 

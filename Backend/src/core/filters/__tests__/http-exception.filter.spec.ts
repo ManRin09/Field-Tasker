@@ -88,6 +88,7 @@ describe('HttpExceptionFilter (Prisma diagnostics & status mapping)', () => {
     const errorSpy = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { host, status, json } = createHostMock('req-p2022');
     const filter = new HttpExceptionFilter();
 
@@ -121,10 +122,13 @@ describe('HttpExceptionFilter (Prisma diagnostics & status mapping)', () => {
     expect(String(body.message)).toContain('P2022');
   });
 
-  it('hides internal DB details in production while keeping 500 status and server logging', () => {
+  it('hides internal DB details in production HTTP response while logging requestId, code, meta, message and stack on server', () => {
     process.env['NODE_ENV'] = 'production';
     const errorSpy = vi
       .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const consoleErrorSpy = vi
+      .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const { host, status, json } = createHostMock('req-prod-p2021');
     const filter = new HttpExceptionFilter();
@@ -141,12 +145,30 @@ describe('HttpExceptionFilter (Prisma diagnostics & status mapping)', () => {
     filter.catch(error, host);
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(String(errorSpy.mock.calls[0]?.[0] ?? '')).toContain('code=P2021');
-    expect(errorSpy.mock.calls[0]?.[1]).toBeUndefined();
+    const loggedMessage = String(errorSpy.mock.calls[0]?.[0] ?? '');
+    expect(loggedMessage).toContain('[req-prod-p2021]');
+    expect(loggedMessage).toContain('code=P2021');
+    expect(loggedMessage).toContain('public.PendingSignup');
+    expect(errorSpy.mock.calls[0]?.[1]).toBe(error.stack);
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      '[HttpExceptionFilter][500][Prisma]',
+      expect.objectContaining({
+        requestId: 'req-prod-p2021',
+        code: 'P2021',
+        meta: { table: 'public.PendingSignup' },
+        message: expect.stringContaining('PendingSignup'),
+        stack: error.stack,
+      }),
+    );
+    expect(consoleErrorSpy.mock.invocationCallOrder[0]).toBeLessThan(
+      status.mock.invocationCallOrder[0],
+    );
 
     expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
     const body = json.mock.calls[0]?.[0] as ApiErrorResponse;
     expect(body.message).toBe('Error interno de base de datos.');
+    expect(body).not.toHaveProperty('stack');
   });
 
   it('maps PrismaClientInitializationError to 500 and logs errorCode with requestId', () => {
@@ -154,6 +176,7 @@ describe('HttpExceptionFilter (Prisma diagnostics & status mapping)', () => {
     const errorSpy = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { host, status } = createHostMock('req-init-p1001');
     const filter = new HttpExceptionFilter();
 
