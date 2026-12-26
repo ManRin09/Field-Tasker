@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { roleGuard } from './core/guards/role.guard';
@@ -181,13 +182,13 @@ export const routes: Routes = [
   // Rutas privadas de administración (solo ADMIN)
   {
     path: 'admin',
-    title: 'Panel de administración — FieldTasker',
-    canActivate: [authGuard, roleGuard(['ADMIN'])],
-    loadComponent: loadPlaceholder,
-    data: {
-      heading: 'Panel de administración',
-      description: 'Resumen general de empresa, almacenamiento y operación.',
-    },
+    title: 'Mis proyectos — FieldTasker',
+    canActivate: [
+      authGuard,
+      roleGuard(['ADMIN']),
+      () => inject(Router).createUrlTree(['/projects']),
+    ],
+    loadComponent: loadProjectsList,
   },
   {
     path: 'facturacion',

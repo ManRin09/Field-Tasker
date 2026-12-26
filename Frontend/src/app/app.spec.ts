@@ -780,6 +780,6 @@ describe('LoginViewComponent', () => {
     fixture.detectChanges();
 
     expect(localStorage.length).toBe(0);
-    expect(navigateSpy).toHaveBeenCalledWith('/admin');
+    expect(navigateSpy).toHaveBeenCalledWith('/projects');
   });
 });

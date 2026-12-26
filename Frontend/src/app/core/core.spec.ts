@@ -283,10 +283,13 @@ describe('Core Route Guards', () => {
     expect(router.url).toBe('/auth/login?returnUrl=%2Fadmin');
   });
 
-  it('should redirect authenticated users away from /auth/login, /login, and /registro based on role', async () => {
+  it('should redirect authenticated users away from /auth/login, /login, and /registro based on role (ADMIN -> /projects)', async () => {
     authService.setSession(buildSessionUser('ADMIN'));
     const harness = await RouterTestingHarness.create('/auth/login');
-    expect(router.url).toBe('/admin');
+    expect(router.url).toBe('/projects');
+
+    await harness.navigateByUrl('/admin');
+    expect(router.url).toBe('/projects');
 
     authService.setSession(buildSessionUser('SUPERVISOR'));
     await harness.navigateByUrl('/registro');

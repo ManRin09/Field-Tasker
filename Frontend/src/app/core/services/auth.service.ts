@@ -120,7 +120,7 @@ export class AuthService {
   getDefaultRouteForRole(role?: UserRole | null): string {
     switch (role) {
       case 'ADMIN':
-        return '/admin';
+        return '/projects';
       case 'SUPERVISOR':
         return '/proyectos';
       case 'TECH':
