@@ -7,6 +7,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { UserRole } from '@prisma/client';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
+import {
+  AUTH_SESSION_COOKIE_NAME,
+  parseCookieHeader,
+} from '../../Auth/infrastructure/security/auth-cookie.util.js';
 import { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
@@ -35,7 +39,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const token = this.extractBearerToken(request);
+    const token = this.extractAuthToken(request);
     if (!token) {
       throw new UnauthorizedException(
         'Token de autenticación no proporcionado.',
@@ -117,7 +121,15 @@ export class JwtAuthGuard implements CanActivate {
     return true;
   }
 
-  private extractBearerToken(request: AuthenticatedRequest): string | null {
+  private extractAuthToken(request: AuthenticatedRequest): string | null {
+    const cookieToken = parseCookieHeader(
+      request.header('cookie'),
+      AUTH_SESSION_COOKIE_NAME,
+    );
+    if (cookieToken) {
+      return cookieToken;
+    }
+
     const authHeader = request.header('authorization');
     if (!authHeader) {
       return null;

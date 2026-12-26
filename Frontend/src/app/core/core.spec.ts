@@ -9,32 +9,20 @@ import { API_BASE_URL } from './config/api.config';
 import { apiResponseInterceptor } from './interceptors/api-response.interceptor';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
-import { ApiRequestError, UserRole } from './models/auth.model';
+import { ApiRequestError, AuthSessionUser, UserRole } from './models/auth.model';
 import { AuthService } from './services/auth.service';
 
-function buildUnsignedJwt(payload: Record<string, unknown>): string {
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '');
-  const body = btoa(JSON.stringify(payload))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '');
-  return `${header}.${body}.signature`;
-}
-
-function buildValidToken(role: UserRole): string {
-  return buildUnsignedJwt({
-    sub: `user-${role.toLowerCase()}`,
+function buildSessionUser(role: UserRole): AuthSessionUser {
+  return {
+    userId: `user-${role.toLowerCase()}`,
     tenantId: 'tenant-001',
     role,
     email: `${role.toLowerCase()}@empresa.com`,
-    exp: Math.floor(Date.now() / 1000) + 3600,
-  });
+    fullName: `Usuario ${role}`,
+  };
 }
 
-describe('Core HTTP Interceptors', () => {
+describe('Core HTTP Interceptors (HttpOnly Cookie Auth)', () => {
   let http: HttpClient;
   let httpMock: HttpTestingController;
   let authService: AuthService;
@@ -66,13 +54,14 @@ describe('Core HTTP Interceptors', () => {
     localStorage.clear();
   });
 
-  it('should attach Bearer token only on protected internal endpoints and unwrap API envelope', async () => {
-    const token = buildValidToken('ADMIN');
-    authService.setSession(token);
+  it('should send HttpOnly cookie via withCredentials on internal endpoints, never write to localStorage, and unwrap API envelope', async () => {
+    authService.setSession(buildSessionUser('ADMIN'));
+    expect(localStorage.length).toBe(0);
 
     const protectedPromise = firstValueFrom(http.get<{ ok: boolean }>(`${apiBaseUrl}/projects`));
     const protectedReq = httpMock.expectOne(`${apiBaseUrl}/projects`);
-    expect(protectedReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(protectedReq.request.withCredentials).toBe(true);
+    expect(protectedReq.request.headers.has('Authorization')).toBe(false);
     protectedReq.flush({
       success: true,
       data: { ok: true },
@@ -84,6 +73,7 @@ describe('Core HTTP Interceptors', () => {
       http.post<{ reference: string }>(`${apiBaseUrl}/billing/checkout-intents`, {}),
     );
     const checkoutReq = httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents`);
+    expect(checkoutReq.request.withCredentials).toBe(false);
     expect(checkoutReq.request.headers.has('Authorization')).toBe(false);
     checkoutReq.flush({ reference: 'FT-123' });
     expect(await checkoutPromise).toEqual({ reference: 'FT-123' });
@@ -92,19 +82,55 @@ describe('Core HTTP Interceptors', () => {
       http.get<{ status: string }>('https://sandbox.wompi.co/v1/transactions/123'),
     );
     const externalReq = httpMock.expectOne('https://sandbox.wompi.co/v1/transactions/123');
+    expect(externalReq.request.withCredentials).toBe(false);
     expect(externalReq.request.headers.has('Authorization')).toBe(false);
     externalReq.flush({ status: 'APPROVED' });
     expect(await externalPromise).toEqual({ status: 'APPROVED' });
   });
 
-  it('should clear session and redirect to /login on 401 except for /auth/login', async () => {
-    authService.setSession(buildValidToken('ADMIN'));
+  it('should hydrate session from HttpOnly cookie via GET /auth/me and clear cookie on logout()', async () => {
+    authService.resetHydrationState();
+
+    const hydratePromise = firstValueFrom(authService.hydrateSession());
+    const meReq = httpMock.expectOne(`${apiBaseUrl}/auth/me`);
+    expect(meReq.request.withCredentials).toBe(true);
+    meReq.flush({
+      success: true,
+      data: {
+        userId: 'user-admin',
+        tenantId: 'tenant-001',
+        fullName: 'Admin Cookie',
+        email: 'admin@empresa.com',
+        role: 'ADMIN',
+      },
+      timestamp: '2026-12-26T13:30:00.000Z',
+    });
+
+    const user = await hydratePromise;
+    expect(user?.role).toBe('ADMIN');
+    expect(authService.isSessionActive()).toBe(true);
+    expect(localStorage.length).toBe(0);
+
+    const logoutPromise = firstValueFrom(authService.logout());
+    const logoutReq = httpMock.expectOne(`${apiBaseUrl}/auth/logout`);
+    expect(logoutReq.request.method).toBe('POST');
+    expect(logoutReq.request.withCredentials).toBe(true);
+    logoutReq.flush({ success: true, data: { loggedOut: true }, timestamp: '2026-12-26T13:31:00.000Z' });
+    await logoutPromise;
+
+    expect(authService.isSessionActive()).toBe(false);
+  });
+
+  it('should clear session and redirect to /auth/login on 401 except for /auth/login', async () => {
+    authService.setSession(buildSessionUser('ADMIN'));
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     const loginAttempt = firstValueFrom(
       http.post(`${apiBaseUrl}/auth/login`, { email: 'a@b.com', password: 'wrong' }),
     );
-    httpMock.expectOne(`${apiBaseUrl}/auth/login`).flush(
+    const loginReq = httpMock.expectOne(`${apiBaseUrl}/auth/login`);
+    expect(loginReq.request.withCredentials).toBe(true);
+    loginReq.flush(
       {
         success: false,
         statusCode: 401,
@@ -143,7 +169,7 @@ describe('Core HTTP Interceptors', () => {
   });
 
   it('should keep session and redirect to /acceso-denegado on 403', async () => {
-    authService.setSession(buildValidToken('TECH'));
+    authService.setSession(buildSessionUser('TECH'));
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     const forbiddenCall = firstValueFrom(http.get(`${apiBaseUrl}/admin/users`));
@@ -167,7 +193,7 @@ describe('Core HTTP Interceptors', () => {
   });
 
   it('should NOT redirect to /acceso-denegado on 403 PLAN_LIMIT_REACHED or FEATURE_NOT_AVAILABLE and preserve error metadata', async () => {
-    authService.setSession(buildValidToken('ADMIN'));
+    authService.setSession(buildSessionUser('ADMIN'));
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     const limitCall = firstValueFrom(http.post(`${apiBaseUrl}/projects`, { name: 'Obra 6' }));
@@ -218,7 +244,9 @@ describe('Core HTTP Interceptors', () => {
 
 describe('Core Route Guards', () => {
   let authService: AuthService;
+  let httpMock: HttpTestingController;
   let router: Router;
+  let apiBaseUrl: string;
 
   beforeEach(() => {
     localStorage.clear();
@@ -226,31 +254,47 @@ describe('Core Route Guards', () => {
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     });
     authService = TestBed.inject(AuthService);
+    httpMock = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
   });
 
   afterEach(() => {
+    httpMock.match(() => true).forEach((req) => {
+      if (!req.cancelled) {
+        req.flush({});
+      }
+    });
     authService.clearSession();
     localStorage.clear();
   });
 
-  it('should redirect unauthenticated users from protected routes to /auth/login with returnUrl', async () => {
-    await RouterTestingHarness.create('/admin');
+  it('should hydrate via /auth/me on cold boot and redirect unauthenticated users to /auth/login with returnUrl', async () => {
+    const harness = await RouterTestingHarness.create();
+    const navPromise = harness.navigateByUrl('/admin');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const meReq = httpMock.expectOne(`${apiBaseUrl}/auth/me`);
+    expect(meReq.request.withCredentials).toBe(true);
+    meReq.flush(
+      { success: false, statusCode: 401, message: 'No autenticado' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await navPromise;
     expect(router.url).toBe('/auth/login?returnUrl=%2Fadmin');
   });
 
   it('should redirect authenticated users away from /auth/login, /login, and /registro based on role', async () => {
-    authService.setSession(buildValidToken('ADMIN'));
+    authService.setSession(buildSessionUser('ADMIN'));
     const harness = await RouterTestingHarness.create('/auth/login');
     expect(router.url).toBe('/admin');
 
-    authService.setSession(buildValidToken('SUPERVISOR'));
+    authService.setSession(buildSessionUser('SUPERVISOR'));
     await harness.navigateByUrl('/registro');
     expect(router.url).toBe('/proyectos');
   });
 
   it('should enforce roleGuard for ADMIN, SUPERVISOR, and TECH', async () => {
-    authService.setSession(buildValidToken('TECH'));
+    authService.setSession(buildSessionUser('TECH'));
 
     const harness = await RouterTestingHarness.create('/campo');
     expect(router.url).toBe('/campo');
@@ -258,7 +302,7 @@ describe('Core Route Guards', () => {
     await harness.navigateByUrl('/proyectos');
     expect(router.url).toBe('/acceso-denegado');
 
-    authService.setSession(buildValidToken('SUPERVISOR'));
+    authService.setSession(buildSessionUser('SUPERVISOR'));
     await harness.navigateByUrl('/proyectos');
     expect(router.url).toBe('/proyectos');
 

@@ -1,11 +1,8 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { API_BASE_URL } from '../config/api.config';
-import { AuthService } from '../services/auth.service';
 
-const PUBLIC_EXCLUDED_PATHS = [
-  '/auth/login',
-  '/auth/refresh',
+const NO_CREDENTIALS_PUBLIC_PATHS = [
   '/billing/checkout-intents',
   '/billing/webhooks/wompi',
   '/webhooks/wompi',
@@ -34,9 +31,9 @@ function extractPathIfInternal(requestUrl: string, apiBaseUrl: string): string |
   return pathOnly.startsWith('/') ? pathOnly : `/${pathOnly}`;
 }
 
-function isPublicExcludedPath(pathname: string): boolean {
+function isNoCredentialsPublicPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  return PUBLIC_EXCLUDED_PATHS.some(
+  return NO_CREDENTIALS_PUBLIC_PATHS.some(
     (publicPath) =>
       normalized === publicPath ||
       normalized.startsWith(`${publicPath}/`) ||
@@ -45,30 +42,22 @@ function isPublicExcludedPath(pathname: string): boolean {
   );
 }
 
+/**
+ * Sends HttpOnly session cookies (`withCredentials: true`) on internal API requests
+ * (including /auth/login, /auth/logout, /auth/me, and protected routes),
+ * while never attaching credentials to external third-party URLs or public checkout/invite calls.
+ */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  if (req.headers.has('Authorization')) {
-    return next(req);
-  }
-
   const apiBaseUrl = inject(API_BASE_URL);
   const internalPath = extractPathIfInternal(req.url, apiBaseUrl);
 
-  if (!internalPath || isPublicExcludedPath(internalPath)) {
+  if (!internalPath || isNoCredentialsPublicPath(internalPath)) {
     return next(req);
   }
 
-  const authService = inject(AuthService);
-  const token = authService.getValidToken();
-
-  if (!token) {
+  if (req.withCredentials) {
     return next(req);
   }
 
-  const authenticatedReq = req.clone({
-    setHeaders: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  return next(authenticatedReq);
+  return next(req.clone({ withCredentials: true }));
 };

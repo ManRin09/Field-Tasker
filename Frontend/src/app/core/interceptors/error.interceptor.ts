@@ -4,10 +4,11 @@ import { Router } from '@angular/router';
 import { catchError, throwError, TimeoutError } from 'rxjs';
 import { ApiErrorEnvelope, ApiRequestError } from '../models/auth.model';
 import { AuthService } from '../services/auth.service';
+import { SKIP_AUTH_REDIRECT } from './http-context.tokens';
 
-function isLoginRequest(url: string): boolean {
+function isAuthEndpointWithoutRedirect(url: string): boolean {
   const withoutQuery = url.split('?')[0] ?? url;
-  return /\/auth\/login\/?$/i.test(withoutQuery);
+  return /\/auth\/(login|logout)\/?$/i.test(withoutQuery);
 }
 
 function parseErrorEnvelope(body: unknown): Partial<ApiErrorEnvelope> | null {
@@ -120,7 +121,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       if (error instanceof HttpErrorResponse) {
         const details = resolveErrorDetails(error);
 
-        if (details.statusCode === 401 && !isLoginRequest(req.url)) {
+        const skipRedirect = req.context.get(SKIP_AUTH_REDIRECT);
+
+        if (details.statusCode === 401 && !skipRedirect && !isAuthEndpointWithoutRedirect(req.url)) {
           authService.clearSession();
           const currentUrl = router.url;
           const isAuthPage =

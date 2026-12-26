@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
-import { AnyUserRoleInput, normalizeUserRole } from '../models/auth.model';
+import { CanActivateFn, Router, UrlTree } from '@angular/router';
+import { map } from 'rxjs';
+import { AnyUserRoleInput, AuthSessionUser, normalizeUserRole } from '../models/auth.model';
 import { AuthService } from '../services/auth.service';
 
 export function roleGuard(allowedRoles: readonly AnyUserRoleInput[]): CanActivateFn {
@@ -10,14 +11,14 @@ export function roleGuard(allowedRoles: readonly AnyUserRoleInput[]): CanActivat
       .filter((role): role is NonNullable<typeof role> => role !== null),
   );
 
-  return (_route, state) => {
-    const authService = inject(AuthService);
-    const router = inject(Router);
-
-    const user = authService.getCurrentUser();
+  const evaluateUser = (
+    user: AuthSessionUser | null,
+    router: Router,
+    targetUrl: string,
+  ): boolean | UrlTree => {
     if (!user) {
       return router.createUrlTree(['/auth/login'], {
-        queryParams: { returnUrl: state.url },
+        queryParams: { returnUrl: targetUrl },
       });
     }
 
@@ -27,5 +28,18 @@ export function roleGuard(allowedRoles: readonly AnyUserRoleInput[]): CanActivat
     }
 
     return router.createUrlTree(['/acceso-denegado']);
+  };
+
+  return (_route, state) => {
+    const authService = inject(AuthService);
+    const router = inject(Router);
+
+    if (authService.isHydrated()) {
+      return evaluateUser(authService.getCurrentUser(), router, state.url);
+    }
+
+    return authService
+      .hydrateSession()
+      .pipe(map((user) => evaluateUser(user, router, state.url)));
   };
 }

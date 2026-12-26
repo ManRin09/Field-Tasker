@@ -5,11 +5,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthHeaderComponent } from '../../components/layout/auth-header/auth-header.component';
 import { API_BASE_URL } from '../../core/config/api.config';
-import { ApiRequestError, AuthSessionUser, UserRole } from '../../core/models/auth.model';
+import {
+  ApiRequestError,
+  AuthSessionUser,
+  normalizeUserRole,
+} from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
 
 interface LoginApiResponse {
-  readonly accessToken?: unknown;
   readonly user?: {
     readonly userId?: unknown;
     readonly tenantId?: unknown;
@@ -18,8 +21,6 @@ interface LoginApiResponse {
     readonly fullName?: unknown;
   };
 }
-
-const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>(['ADMIN', 'SUPERVISOR', 'TECH']);
 
 @Component({
   selector: 'app-login-view',
@@ -73,26 +74,26 @@ export class LoginViewComponent {
     this.isSubmitting.set(true);
 
     this.http
-      .post<unknown>(`${this.apiBaseUrl}/auth/login`, {
-        email: raw.email.trim().toLowerCase(),
-        password: raw.password,
-      })
+      .post<unknown>(
+        `${this.apiBaseUrl}/auth/login`,
+        {
+          email: raw.email.trim().toLowerCase(),
+          password: raw.password,
+        },
+        { withCredentials: true },
+      )
       .pipe(finalize(() => this.isSubmitting.set(false)))
       .subscribe({
         next: (response) => {
-          const parsed = this.extractLoginResult(response);
-          if (!parsed) {
+          const user = this.extractLoginUser(response);
+          if (!user) {
             this.apiErrorMessage.set('La respuesta de inicio de sesión llegó incompleta.');
             return;
           }
 
-          this.authService.setSession(parsed.accessToken, parsed.user);
+          this.authService.setSession(user);
           const returnUrl = this.resolveSafeReturnUrl();
-          const targetUrl =
-            returnUrl ??
-            this.authService.getDefaultRouteForRole(
-              parsed.user?.role ?? this.authService.getCurrentUser()?.role,
-            );
+          const targetUrl = returnUrl ?? this.authService.getDefaultRouteForRole(user.role);
           void this.router.navigateByUrl(targetUrl);
         },
         error: (error: unknown) => {
@@ -117,9 +118,7 @@ export class LoginViewComponent {
     return raw;
   }
 
-  private extractLoginResult(
-    raw: unknown,
-  ): { accessToken: string; user?: AuthSessionUser } | null {
+  private extractLoginUser(raw: unknown): AuthSessionUser | null {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return null;
     }
@@ -131,32 +130,24 @@ export class LoginViewComponent {
         : record
     ) as LoginApiResponse;
 
-    if (typeof payload.accessToken !== 'string' || payload.accessToken.trim().length === 0) {
+    const rawUser = payload.user;
+    const role = normalizeUserRole(rawUser?.role);
+    if (
+      !rawUser ||
+      typeof rawUser.userId !== 'string' ||
+      typeof rawUser.tenantId !== 'string' ||
+      typeof rawUser.email !== 'string' ||
+      role === null
+    ) {
       return null;
     }
 
-    const rawUser = payload.user;
-    let user: AuthSessionUser | undefined;
-    if (
-      rawUser &&
-      typeof rawUser.userId === 'string' &&
-      typeof rawUser.tenantId === 'string' &&
-      typeof rawUser.email === 'string' &&
-      typeof rawUser.role === 'string' &&
-      VALID_ROLES.has(rawUser.role)
-    ) {
-      user = {
-        userId: rawUser.userId,
-        tenantId: rawUser.tenantId,
-        email: rawUser.email,
-        role: rawUser.role as UserRole,
-        fullName: typeof rawUser.fullName === 'string' ? rawUser.fullName : undefined,
-      };
-    }
-
     return {
-      accessToken: payload.accessToken,
-      user,
+      userId: rawUser.userId,
+      tenantId: rawUser.tenantId,
+      email: rawUser.email,
+      role,
+      fullName: typeof rawUser.fullName === 'string' ? rawUser.fullName : undefined,
     };
   }
 }

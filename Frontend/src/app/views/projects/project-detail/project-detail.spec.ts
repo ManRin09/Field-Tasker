@@ -8,9 +8,20 @@ import { API_BASE_URL } from '../../../core/config/api.config';
 import { apiResponseInterceptor } from '../../../core/interceptors/api-response.interceptor';
 import { authInterceptor } from '../../../core/interceptors/auth.interceptor';
 import { errorInterceptor } from '../../../core/interceptors/error.interceptor';
+import { AuthSessionUser, normalizeUserRole } from '../../../core/models/auth.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { EntitlementsService } from '../../../services/entitlements.service';
 
+function buildSessionUser(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' | 'TECHNICIAN'): AuthSessionUser {
+  const normalized = normalizeUserRole(role) ?? 'TECH';
+  return {
+    userId: `user-${normalized.toLowerCase()}`,
+    tenantId: 'tenant-001',
+    role: normalized,
+    email: `${normalized.toLowerCase()}@redesnorte.co`,
+    fullName: `Usuario ${normalized}`,
+  };
+}
 function buildEntitlementsResponse(plan: 'BASIC' | 'PRO' | 'PRO_PLUS' = 'PRO') {
   const isBasic = plan === 'BASIC';
   const isPlus = plan === 'PRO_PLUS';
@@ -41,28 +52,6 @@ function buildEntitlementsResponse(plan: 'BASIC' | 'PRO' | 'PRO_PLUS' = 'PRO') {
     },
     timestamp: '2026-12-26T13:10:00.000Z',
   };
-}
-
-function buildJwt(payload: Record<string, unknown>): string {
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '');
-  const body = btoa(JSON.stringify(payload))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '');
-  return `${header}.${body}.sig`;
-}
-
-function buildRoleToken(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' | 'TECHNICIAN', expOffsetSec = 3600) {
-  return buildJwt({
-    sub: `user-${role.toLowerCase()}`,
-    tenantId: 'tenant-001',
-    role,
-    email: `${role.toLowerCase()}@redesnorte.co`,
-    exp: Math.floor(Date.now() / 1000) + expOffsetSec,
-  });
 }
 
 function buildProfileResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenantId = 'tenant-001') {
@@ -211,30 +200,31 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     localStorage.clear();
   });
 
-  it('redirects unauthenticated or expired-JWT visitor to /auth/login with returnUrl', async () => {
+  it('redirects unauthenticated visitor (no HttpOnly session cookie) to /auth/login with returnUrl', async () => {
+    authService.clearSession();
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
     expect(router.url).toBe('/auth/login?returnUrl=%2Fprojects%2Ftorre-norte');
     expect(harness.routeNativeElement?.textContent).not.toContain('Instalación Torre Norte');
 
-    authService.setSession(buildRoleToken('ADMIN', -60));
     await harness.navigateByUrl('/projects/torre-norte/configuracion');
     expect(router.url).toBe('/auth/login?returnUrl=%2Fprojects%2Ftorre-norte%2Fconfiguracion');
   });
 
-  it('loads real API data with Bearer JWT for ADMIN and exposes QR modal, KPIs, actas, and Configuración', async () => {
-    const token = buildRoleToken('ADMIN');
-    authService.setSession(token);
+  it('loads real API data with HttpOnly cookie credentials for ADMIN and exposes QR modal, KPIs, actas, and Configuración', async () => {
+    authService.setSession(buildSessionUser('ADMIN'));
+    expect(localStorage.length).toBe(0);
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
     expect(harness.routeNativeElement?.textContent).toContain('Validando sesión y permisos');
     expect(harness.routeNativeElement?.textContent).not.toContain('Instalación Torre Norte');
 
     const meReq = httpMock.expectOne(`${apiBaseUrl}/auth/me`);
-    expect(meReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(meReq.request.withCredentials).toBe(true);
+    expect(meReq.request.headers.has('Authorization')).toBe(false);
     const projectReq = httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`);
-    expect(projectReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(projectReq.request.withCredentials).toBe(true);
     const entitlementsReq = httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`);
-    expect(entitlementsReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(entitlementsReq.request.withCredentials).toBe(true);
 
     meReq.flush(buildProfileResponse('ADMIN'));
     projectReq.flush(buildProjectDetailResponse('ADMIN'));
@@ -266,7 +256,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
   });
 
   it('enforces SUPERVISOR permissions: hides Configuración/QR/billing and blocks /configuracion route', async () => {
-    authService.setSession(buildRoleToken('SUPERVISOR'));
+    authService.setSession(buildSessionUser('SUPERVISOR'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
     httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('SUPERVISOR'));
@@ -290,7 +280,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
   });
 
   it('enforces TECHNICIAN permissions: shows no-payment note, hides admin/supervisor controls, blocks protected subviews', async () => {
-    authService.setSession(buildRoleToken('TECHNICIAN'));
+    authService.setSession(buildSessionUser('TECHNICIAN'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
     httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('TECH'));
@@ -319,7 +309,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
   });
 
   it('blocks rendering project data when tenantId does not match authenticated user', async () => {
-    authService.setSession(buildRoleToken('ADMIN'));
+    authService.setSession(buildSessionUser('ADMIN'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
     httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN', 'tenant-001'));
@@ -337,7 +327,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
   });
 
   it('shows inline plan upgrade notice on 403 FEATURE_NOT_AVAILABLE without breaking navigation', async () => {
-    authService.setSession(buildRoleToken('ADMIN'));
+    authService.setSession(buildSessionUser('ADMIN'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
     httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN'));

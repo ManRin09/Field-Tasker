@@ -1,77 +1,120 @@
-import { computed, Injectable, signal } from '@angular/core';
-import { AuthSessionUser, normalizeUserRole, UserRole } from '../models/auth.model';
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { catchError, finalize, map, of, shareReplay, type Observable } from 'rxjs';
+import { API_BASE_URL } from '../config/api.config';
+import { SKIP_AUTH_REDIRECT } from '../interceptors/http-context.tokens';
+import {
+  AuthProfileResponse,
+  AuthSessionUser,
+  normalizeUserRole,
+  UserRole,
+} from '../models/auth.model';
 
-const ACCESS_TOKEN_STORAGE_KEY = 'fieldtasker_access_token';
-const SESSION_USER_STORAGE_KEY = 'fieldtasker_session_user';
+const LEGACY_STORAGE_KEYS = ['fieldtasker_access_token', 'fieldtasker_session_user'] as const;
 
-interface DecodedJwtPayload {
-  readonly sub?: unknown;
-  readonly userId?: unknown;
-  readonly tenantId?: unknown;
-  readonly role?: unknown;
-  readonly email?: unknown;
-  readonly exp?: unknown;
-}
-
+/**
+ * Manages authenticated user session in memory backed by an HttpOnly session cookie
+ * (`fieldtasker_session`) issued by the backend. Never stores tokens or session data in localStorage.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly tokenSignal = signal<string | null>(this.readStorage(ACCESS_TOKEN_STORAGE_KEY));
-  private readonly userSignal = signal<AuthSessionUser | null>(this.readStoredUser());
+  private readonly http = inject(HttpClient);
+  private readonly apiBaseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
 
-  readonly token = this.tokenSignal.asReadonly();
-  readonly currentUser = computed<AuthSessionUser | null>(() => {
-    const validToken = this.getValidToken();
-    if (!validToken) {
-      return null;
-    }
-    return this.userSignal() ?? this.extractUserFromToken(validToken);
-  });
-  readonly isAuthenticated = computed(() => this.currentUser() !== null);
+  private readonly userSignal = signal<AuthSessionUser | null>(null);
+  private readonly hydratedSignal = signal<boolean>(false);
+  private hydrateInFlight$: Observable<AuthSessionUser | null> | null = null;
 
-  getValidToken(): string | null {
-    const rawToken = this.tokenSignal();
-    if (!rawToken) {
-      return null;
-    }
+  readonly currentUser = this.userSignal.asReadonly();
+  readonly isHydrated = this.hydratedSignal.asReadonly();
+  readonly isAuthenticated = computed(() => this.userSignal() !== null);
 
-    if (this.isTokenExpired(rawToken)) {
-      this.clearSession();
-      return null;
-    }
-
-    return rawToken;
+  constructor() {
+    this.purgeLegacyLocalStorage();
   }
 
   isSessionActive(): boolean {
-    return this.getValidToken() !== null && this.getCurrentUser() !== null;
+    return this.userSignal() !== null;
   }
 
   getCurrentUser(): AuthSessionUser | null {
-    const validToken = this.getValidToken();
-    if (!validToken) {
-      return null;
-    }
-    return this.userSignal() ?? this.extractUserFromToken(validToken);
+    return this.userSignal();
   }
 
-  setSession(token: string, user?: AuthSessionUser): void {
-    const resolvedUser = user ?? this.extractUserFromToken(token);
-    this.tokenSignal.set(token);
-    this.userSignal.set(resolvedUser);
-    this.writeStorage(ACCESS_TOKEN_STORAGE_KEY, token);
+  setSession(user: AuthSessionUser): void {
+    this.purgeLegacyLocalStorage();
+    this.userSignal.set(user);
+    this.hydratedSignal.set(true);
+  }
 
-    if (resolvedUser) {
-      this.writeStorage(SESSION_USER_STORAGE_KEY, JSON.stringify(resolvedUser));
-    } else {
-      this.removeStorage(SESSION_USER_STORAGE_KEY);
+  /**
+   * Hydrates the in-memory session from the backend HttpOnly cookie via GET /auth/me.
+   * Deduplicates concurrent calls and returns immediately once hydrated.
+   */
+  hydrateSession(): Observable<AuthSessionUser | null> {
+    if (this.hydratedSignal()) {
+      return of(this.userSignal());
     }
+
+    if (this.hydrateInFlight$) {
+      return this.hydrateInFlight$;
+    }
+
+    const context = new HttpContext().set(SKIP_AUTH_REDIRECT, true);
+    this.hydrateInFlight$ = this.http
+      .get<unknown>(`${this.apiBaseUrl}/auth/me`, {
+        withCredentials: true,
+        context,
+      })
+      .pipe(
+        map((raw) => this.extractProfileUser(raw)),
+        catchError(() => of(null)),
+        map((user) => {
+          this.userSignal.set(user);
+          this.hydratedSignal.set(true);
+          return user;
+        }),
+        finalize(() => {
+          this.hydrateInFlight$ = null;
+        }),
+        shareReplay(1),
+      );
+
+    return this.hydrateInFlight$;
+  }
+
+  /**
+   * Clears both the backend HttpOnly session cookie (POST /auth/logout) and in-memory state.
+   */
+  logout(): Observable<void> {
+    this.clearSession();
+    const context = new HttpContext().set(SKIP_AUTH_REDIRECT, true);
+    return this.http
+      .post<unknown>(
+        `${this.apiBaseUrl}/auth/logout`,
+        {},
+        {
+          withCredentials: true,
+          context,
+        },
+      )
+      .pipe(
+        map(() => undefined),
+        catchError(() => of(undefined)),
+      );
   }
 
   clearSession(): void {
-    this.tokenSignal.set(null);
     this.userSignal.set(null);
-    this.removeStorage(ACCESS_TOKEN_STORAGE_KEY);
-    this.removeStorage(SESSION_USER_STORAGE_KEY);
+    this.hydratedSignal.set(true);
+    this.hydrateInFlight$ = null;
+    this.purgeLegacyLocalStorage();
+  }
+
+  resetHydrationState(): void {
+    this.userSignal.set(null);
+    this.hydratedSignal.set(false);
+    this.hydrateInFlight$ = null;
   }
 
   getDefaultRouteForRole(role?: UserRole | null): string {
@@ -87,112 +130,43 @@ export class AuthService {
     }
   }
 
-  private isTokenExpired(token: string): boolean {
-    const payload = this.decodeJwtPayload(token);
-    if (!payload) {
-      return true;
-    }
-    if (typeof payload.exp !== 'number') {
-      return false;
-    }
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    return payload.exp <= nowSeconds;
-  }
-
-  private extractUserFromToken(token: string): AuthSessionUser | null {
-    const payload = this.decodeJwtPayload(token);
-    if (!payload) {
+  private extractProfileUser(raw: unknown): AuthSessionUser | null {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return null;
     }
 
-    const userId =
-      typeof payload.sub === 'string'
-        ? payload.sub
-        : typeof payload.userId === 'string'
-          ? payload.userId
-          : null;
-    const tenantId = typeof payload.tenantId === 'string' ? payload.tenantId : null;
+    const record = raw as Record<string, unknown>;
+    const payload = (
+      record['success'] === true && typeof record['data'] === 'object' && record['data'] !== null
+        ? record['data']
+        : record
+    ) as Partial<AuthProfileResponse>;
+
     const role = normalizeUserRole(payload.role);
-    const email = typeof payload.email === 'string' ? payload.email : null;
-
-    if (!userId || !tenantId || !role || !email) {
+    if (
+      typeof payload.userId !== 'string' ||
+      typeof payload.tenantId !== 'string' ||
+      typeof payload.email !== 'string' ||
+      role === null
+    ) {
       return null;
     }
 
-    return { userId, tenantId, role, email };
+    return {
+      userId: payload.userId,
+      tenantId: payload.tenantId,
+      email: payload.email,
+      role,
+      fullName: typeof payload.fullName === 'string' ? payload.fullName : undefined,
+    };
   }
 
-  private decodeJwtPayload(token: string): DecodedJwtPayload | null {
-    const segments = token.split('.');
-    if (segments.length !== 3) {
-      return null;
-    }
-
-    try {
-      const base64 = segments[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-      const json = atob(padded);
-      const parsed: unknown = JSON.parse(json);
-      if (typeof parsed !== 'object' || parsed === null) {
-        return null;
-      }
-      return parsed as DecodedJwtPayload;
-    } catch {
-      return null;
-    }
-  }
-
-  private readStoredUser(): AuthSessionUser | null {
-    const raw = this.readStorage(SESSION_USER_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
-
-    try {
-      const parsed = JSON.parse(raw) as Partial<AuthSessionUser>;
-      const normalizedRole = normalizeUserRole(parsed.role);
-      if (
-        typeof parsed.userId === 'string' &&
-        typeof parsed.tenantId === 'string' &&
-        typeof parsed.email === 'string' &&
-        normalizedRole !== null
-      ) {
-        return {
-          userId: parsed.userId,
-          tenantId: parsed.tenantId,
-          email: parsed.email,
-          role: normalizedRole,
-          fullName: typeof parsed.fullName === 'string' ? parsed.fullName : undefined,
-        };
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
-  private readStorage(key: string): string | null {
-    try {
-      return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private writeStorage(key: string, value: string): void {
+  private purgeLegacyLocalStorage(): void {
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(key, value);
-      }
-    } catch {
-      // Ignore storage errors in restricted browser contexts.
-    }
-  }
-
-  private removeStorage(key: string): void {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(key);
+        for (const key of LEGACY_STORAGE_KEYS) {
+          localStorage.removeItem(key);
+        }
       }
     } catch {
       // Ignore storage errors in restricted browser contexts.

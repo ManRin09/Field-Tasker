@@ -127,6 +127,7 @@ describe('PlansViewComponent', () => {
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
 
+    TestBed.inject(AuthService).clearSession();
     const harness = await RouterTestingHarness.create('/planes');
     const proLink = harness.routeNativeElement?.querySelector(
       'a[href="/registro?plan=pro"]',
@@ -759,6 +760,7 @@ describe('LoginViewComponent', () => {
       .replace(/=+$/g, '');
 
     const okReq = httpMock.expectOne(`${apiBaseUrl}/auth/login`);
+    expect(okReq.request.withCredentials).toBe(true);
     okReq.flush({
       success: true,
       data: {
@@ -777,6 +779,7 @@ describe('LoginViewComponent', () => {
     });
     fixture.detectChanges();
 
+    expect(localStorage.length).toBe(0);
     expect(navigateSpy).toHaveBeenCalledWith('/admin');
   });
 });

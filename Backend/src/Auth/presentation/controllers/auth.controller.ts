@@ -9,9 +9,12 @@ import {
   NotFoundException,
   Patch,
   Post,
+  Req,
+  Res,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
@@ -32,6 +35,11 @@ import {
   PasswordReuseNotAllowedError,
   TenantInactiveError,
 } from '../../domain/errors/auth-domain.errors.js';
+import {
+  AUTH_SESSION_COOKIE_NAME,
+  buildAuthCookieOptions,
+  buildClearAuthCookieOptions,
+} from '../../infrastructure/security/auth-cookie.util.js';
 import { ChangePasswordRequestDto } from '../dto/change-password-request.dto.js';
 import { LoginRequestDto } from '../dto/login-request.dto.js';
 
@@ -46,12 +54,36 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() body: LoginRequestDto): Promise<LoginResponseDto> {
+  async login(
+    @Body() body: LoginRequestDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResponseDto> {
     try {
-      return await this.loginUseCase.execute(body.toApplicationDto());
+      const result = await this.loginUseCase.execute(body.toApplicationDto());
+      res.cookie(
+        AUTH_SESSION_COOKIE_NAME,
+        result.accessToken,
+        buildAuthCookieOptions(result.expiresIn, req),
+      );
+      return result;
     } catch (error) {
       this.rethrowDomainError(error);
     }
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): { readonly loggedOut: true } {
+    res.clearCookie(
+      AUTH_SESSION_COOKIE_NAME,
+      buildClearAuthCookieOptions(req),
+    );
+    return { loggedOut: true };
   }
 
   @Get('me')

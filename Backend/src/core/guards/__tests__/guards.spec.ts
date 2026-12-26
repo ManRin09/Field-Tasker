@@ -7,6 +7,11 @@ import { Reflector } from '@nestjs/core';
 import type { UserRole } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  AUTH_SESSION_COOKIE_NAME,
+  buildAuthCookieOptions,
+  parseCookieHeader,
+} from '../../../Auth/infrastructure/security/auth-cookie.util.js';
 import type { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type { AuthenticatedRequest } from '../../types/authenticated-user.type.js';
 import { JwtAuthGuard } from '../jwt-auth.guard.js';
@@ -178,6 +183,66 @@ describe('JwtAuthGuard', () => {
     await expect(
       guard.canActivate(createContext(createAuthHeaderRequest(`Bearer ${token}`))),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('authenticates requests using HttpOnly session cookie without Authorization header', async () => {
+    const reflector = {
+      getAllAndOverride: vi.fn().mockReturnValue(false),
+    } as unknown as Reflector;
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'u-cookie',
+      tenantId: 'tenant-1',
+      role: 'ADMIN' as UserRole,
+      email: 'admin@tenant1.com',
+      isActive: true,
+      tenant: { subscription: { status: 'ACTIVE' } },
+    });
+    const prisma = { user: { findUnique } } as unknown as PrismaService;
+    const guard = new JwtAuthGuard(reflector, prisma);
+
+    const cookieJwt = jwt.sign(
+      { sub: 'u-cookie', tenantId: 'tenant-1', role: 'ADMIN' },
+      TEST_JWT_SECRET,
+      { algorithm: 'HS256' },
+    );
+
+    const req: Partial<AuthenticatedRequest> = {
+      header: (name: string) =>
+        name.toLowerCase() === 'cookie'
+          ? `other=1; ${AUTH_SESSION_COOKIE_NAME}=${encodeURIComponent(cookieJwt)}`
+          : undefined,
+      body: {},
+      query: {},
+      params: {},
+    };
+
+    await expect(guard.canActivate(createContext(req))).resolves.toBe(true);
+    expect(req.user).toEqual({
+      userId: 'u-cookie',
+      tenantId: 'tenant-1',
+      role: 'ADMIN',
+      email: 'admin@tenant1.com',
+    });
+
+    expect(
+      parseCookieHeader(
+        `a=1; ${AUTH_SESSION_COOKIE_NAME}=abc123; b=2`,
+        AUTH_SESSION_COOKIE_NAME,
+      ),
+    ).toBe('abc123');
+
+    const prevNodeEnv = process.env['NODE_ENV'];
+    process.env['NODE_ENV'] = 'production';
+    try {
+      const prodOpts = buildAuthCookieOptions('8h');
+      expect(prodOpts.httpOnly).toBe(true);
+      expect(prodOpts.secure).toBe(true);
+      expect(prodOpts.sameSite).toBe('none');
+      expect(prodOpts.maxAge).toBe(8 * 60 * 60 * 1000);
+    } finally {
+      if (prevNodeEnv === undefined) delete process.env['NODE_ENV'];
+      else process.env['NODE_ENV'] = prevNodeEnv;
+    }
   });
 });
 

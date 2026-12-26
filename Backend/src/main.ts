@@ -30,6 +30,11 @@ function buildAllowedOrigins(): Set<string> {
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
+  const expressInstance = app.getHttpAdapter().getInstance() as {
+    set?: (setting: string, val: unknown) => void;
+  };
+  expressInstance.set?.('trust proxy', 1);
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
