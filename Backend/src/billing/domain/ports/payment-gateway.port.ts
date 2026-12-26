@@ -13,6 +13,7 @@ export interface CheckoutGatewayPayload {
   readonly currency: string;
   readonly signature: string;
   readonly redirectUrl: string;
+  readonly checkoutUrl?: string;
 }
 
 export interface WebhookSignatureVerificationInput {
@@ -27,6 +28,7 @@ export interface GatewayTransactionInfo {
   readonly amountInCents: number;
   readonly currency: string;
   readonly paymentMethodType: string | null;
+  readonly statusMessage?: string | null;
 }
 
 export interface PaymentGatewayPort {

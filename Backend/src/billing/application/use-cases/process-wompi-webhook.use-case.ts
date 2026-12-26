@@ -2,7 +2,10 @@ import { InvalidWebhookSignatureError } from '../../domain/entities/pending-sign
 import { Plan } from '../../domain/entities/plan.entity.js';
 import type { AccountActivationPort } from '../../domain/ports/account-activation.port.js';
 import type { PaymentGatewayPort } from '../../domain/ports/payment-gateway.port.js';
-import type { PendingSignupRepositoryPort } from '../../domain/ports/pending-signup.repository.port.js';
+import type {
+  PendingSignupRepositoryPort,
+  TerminalPaymentFailureStatus,
+} from '../../domain/ports/pending-signup.repository.port.js';
 import type { WebhookEventStorePort } from '../../domain/ports/webhook-event.store.port.js';
 import type {
   ProcessWompiWebhookInputDto,
@@ -135,6 +138,11 @@ export class ProcessWompiWebhookUseCase {
         await this.pendingSignupRepository.markFailed(
           pendingSignup.reference,
           mismatchReason,
+          {
+            wompiTransactionId: parsed.transactionId,
+            paymentStatus: 'ERROR',
+            rawPayload: input.payload,
+          },
         );
         await this.webhookEventStore.recordProcessed({
           eventId: parsed.eventId,
@@ -187,10 +195,26 @@ export class ProcessWompiWebhookUseCase {
     }
 
     if (TERMINAL_FAILURE_STATUSES.has(parsed.status)) {
-      await this.pendingSignupRepository.markFailed(
-        pendingSignup.reference,
-        `Pago ${parsed.status} (transacción ${parsed.transactionId})`,
-      );
+      const paymentStatus = parsed.status as TerminalPaymentFailureStatus;
+      const failureOptions = {
+        wompiTransactionId: parsed.transactionId,
+        paymentStatus,
+        rawPayload: input.payload,
+      };
+
+      const isExpired = pendingSignup.isExpired();
+      if (isExpired && this.pendingSignupRepository.markExpired) {
+        await this.pendingSignupRepository.markExpired(
+          pendingSignup.reference,
+          failureOptions,
+        );
+      } else {
+        await this.pendingSignupRepository.markFailed(
+          pendingSignup.reference,
+          `Pago ${parsed.status} (transacción ${parsed.transactionId})`,
+          failureOptions,
+        );
+      }
 
       await this.webhookEventStore.recordProcessed({
         eventId: parsed.eventId,
@@ -204,7 +228,31 @@ export class ProcessWompiWebhookUseCase {
       return {
         received: true,
         duplicated: false,
-        action: 'MARKED_FAILED',
+        action: isExpired ? 'MARKED_EXPIRED' : 'MARKED_FAILED',
+        reference: parsed.reference,
+        status: parsed.status,
+      };
+    }
+
+    if (pendingSignup.isExpired() && this.pendingSignupRepository.markExpired) {
+      await this.pendingSignupRepository.markExpired(pendingSignup.reference, {
+        wompiTransactionId: parsed.transactionId,
+        rawPayload: input.payload,
+      });
+
+      await this.webhookEventStore.recordProcessed({
+        eventId: parsed.eventId,
+        provider: 'WOMPI',
+        eventType: parsed.eventType,
+        reference: parsed.reference,
+        status: `EXPIRED:${parsed.status}`,
+        payload: input.payload,
+      });
+
+      return {
+        received: true,
+        duplicated: false,
+        action: 'MARKED_EXPIRED',
         reference: parsed.reference,
         status: parsed.status,
       };

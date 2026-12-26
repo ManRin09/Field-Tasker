@@ -13,12 +13,14 @@ interface WompiTransactionApiResponse {
     readonly id?: string;
     readonly reference?: string;
     readonly status?: string;
+    readonly status_message?: string | null;
     readonly amount_in_cents?: number;
     readonly currency?: string;
     readonly payment_method_type?: string | null;
   };
 }
 
+const WOMPI_WEB_CHECKOUT_URL = 'https://checkout.wompi.co/p/';
 const DEFAULT_PUBLIC_FRONTEND_URL = 'https://fieldtasker.onrender.com';
 const PAYMENT_RESULT_PATH = '/pago/exito';
 const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
@@ -79,6 +81,15 @@ export class WompiHttpGateway implements PaymentGatewayPort {
       integritySecret,
     );
 
+    const checkoutUrl =
+      `${WOMPI_WEB_CHECKOUT_URL}` +
+      `?public-key=${encodeURIComponent(publicKey)}` +
+      `&currency=${encodeURIComponent(input.currency)}` +
+      `&amount-in-cents=${input.amountInCents}` +
+      `&reference=${encodeURIComponent(input.reference)}` +
+      `&signature:integrity=${encodeURIComponent(signature)}` +
+      `&redirect-url=${encodeURIComponent(redirectUrl)}`;
+
     return {
       publicKey,
       reference: input.reference,
@@ -86,6 +97,7 @@ export class WompiHttpGateway implements PaymentGatewayPort {
       currency: input.currency,
       signature,
       redirectUrl,
+      checkoutUrl,
     };
   }
 
@@ -150,6 +162,7 @@ export class WompiHttpGateway implements PaymentGatewayPort {
       amountInCents: tx.amount_in_cents,
       currency: tx.currency,
       paymentMethodType: tx.payment_method_type ?? null,
+      statusMessage: tx.status_message ?? null,
     };
   }
 

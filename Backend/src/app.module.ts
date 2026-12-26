@@ -62,7 +62,10 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(RawBodyMiddleware)
-      .forRoutes({ path: 'webhooks/wompi', method: RequestMethod.POST });
+      .forRoutes(
+        { path: 'billing/webhooks/wompi', method: RequestMethod.POST },
+        { path: 'webhooks/wompi', method: RequestMethod.POST },
+      );
 
     consumer.apply(RequestLoggerMiddleware).forRoutes('*');
   }

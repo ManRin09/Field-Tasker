@@ -40,6 +40,13 @@ export class BillingService {
   }
 
   buildWompiCheckoutUrl(intent: CheckoutIntentResponse): string {
+    if (
+      typeof intent.checkoutUrl === 'string' &&
+      intent.checkoutUrl.trim().startsWith('https://checkout.wompi.co/')
+    ) {
+      return intent.checkoutUrl.trim();
+    }
+
     return (
       `${WOMPI_WEB_CHECKOUT_URL}` +
       `?public-key=${encodeURIComponent(intent.publicKey)}` +
@@ -113,6 +120,12 @@ export class BillingService {
       });
     }
 
+    const checkoutUrl =
+      typeof candidate['checkoutUrl'] === 'string' &&
+      candidate['checkoutUrl'].trim().length > 0
+        ? candidate['checkoutUrl'].trim()
+        : undefined;
+
     return {
       publicKey: candidate['publicKey'],
       reference: candidate['reference'],
@@ -120,6 +133,7 @@ export class BillingService {
       currency: candidate['currency'],
       signature: candidate['signature'],
       redirectUrl: candidate['redirectUrl'],
+      ...(checkoutUrl ? { checkoutUrl } : {}),
     };
   }
 
@@ -151,6 +165,8 @@ export class BillingService {
       activated: Boolean(candidate['activated']),
       tenantId: typeof candidate['tenantId'] === 'string' ? candidate['tenantId'] : null,
       userId: typeof candidate['userId'] === 'string' ? candidate['userId'] : null,
+      transactionId:
+        typeof candidate['transactionId'] === 'string' ? candidate['transactionId'] : null,
       failureReason:
         typeof candidate['failureReason'] === 'string' ? candidate['failureReason'] : null,
     };

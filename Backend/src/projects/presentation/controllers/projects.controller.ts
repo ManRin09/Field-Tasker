@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -13,16 +14,20 @@ import {
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
+import { Public } from '../../../core/decorators/public.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
 import type {
+  JoinProjectByInviteResponseDto,
   ProjectDetailDto,
+  ProjectInvitePreviewDto,
   ProjectSummaryDto,
 } from '../../application/dto/project.dto.js';
 import { CreateProjectTaskUseCase } from '../../application/use-cases/create-project-task.use-case.js';
 import { CreateProjectUseCase } from '../../application/use-cases/create-project.use-case.js';
 import { DeleteProjectUseCase } from '../../application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../../application/use-cases/get-project-detail.use-case.js';
+import { JoinProjectByInviteUseCase } from '../../application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../application/use-cases/list-projects.use-case.js';
 import { RotateProjectQrUseCase } from '../../application/use-cases/rotate-project-qr.use-case.js';
 import { UpdateProjectUseCase } from '../../application/use-cases/update-project.use-case.js';
@@ -33,14 +38,18 @@ import type {
   ProjectTaskItem,
 } from '../../domain/entities/project.entity.js';
 import {
+  InviteEmailAlreadyRegisteredError,
+  InviteTenantInactiveError,
   ProjectActaNotFoundError,
   ProjectForbiddenError,
+  ProjectInviteNotFoundError,
   ProjectNotFoundError,
   ProjectTaskNotFoundError,
 } from '../../domain/errors/project-domain.errors.js';
 import {
   CreateProjectRequestDto,
   CreateProjectTaskRequestDto,
+  JoinProjectByInviteRequestDto,
   UpdateProjectRequestDto,
   UpdateTaskStatusRequestDto,
   UploadEvidenceRequestDto,
@@ -58,7 +67,35 @@ export class ProjectsController {
     private readonly updateTaskStatusUseCase: UpdateTaskStatusUseCase,
     private readonly uploadProjectEvidenceUseCase: UploadProjectEvidenceUseCase,
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
+    private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
   ) {}
+
+  @Public()
+  @Get('invites/:code')
+  async resolveInvite(
+    @Param('code') code: string,
+  ): Promise<ProjectInvitePreviewDto> {
+    try {
+      return await this.joinProjectByInviteUseCase.resolveInvite(code);
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Public()
+  @Post('invites/join')
+  @HttpCode(HttpStatus.CREATED)
+  async joinProjectByInvite(
+    @Body() body: JoinProjectByInviteRequestDto,
+  ): Promise<JoinProjectByInviteResponseDto> {
+    try {
+      return await this.joinProjectByInviteUseCase.join(
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
 
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
   @Get()
@@ -257,13 +294,20 @@ export class ProjectsController {
   }
 
   private rethrowDomainError(error: unknown): never {
-    if (error instanceof ProjectForbiddenError) {
+    if (error instanceof InviteEmailAlreadyRegisteredError) {
+      throw new ConflictException(error.message);
+    }
+    if (
+      error instanceof ProjectForbiddenError ||
+      error instanceof InviteTenantInactiveError
+    ) {
       throw new ForbiddenException(error.message);
     }
     if (
       error instanceof ProjectNotFoundError ||
       error instanceof ProjectTaskNotFoundError ||
-      error instanceof ProjectActaNotFoundError
+      error instanceof ProjectActaNotFoundError ||
+      error instanceof ProjectInviteNotFoundError
     ) {
       throw new NotFoundException(error.message);
     }

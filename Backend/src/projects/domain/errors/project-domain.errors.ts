@@ -25,3 +25,28 @@ export class ProjectActaNotFoundError extends Error {
     this.name = 'ProjectActaNotFoundError';
   }
 }
+
+export class ProjectInviteNotFoundError extends Error {
+  constructor(code: string) {
+    super(
+      `El código de invitación o placa "${code}" no es válido o ha expirado.`,
+    );
+    this.name = 'ProjectInviteNotFoundError';
+  }
+}
+
+export class InviteEmailAlreadyRegisteredError extends Error {
+  constructor(email: string) {
+    super(`El correo "${email}" ya pertenece a una cuenta registrada.`);
+    this.name = 'InviteEmailAlreadyRegisteredError';
+  }
+}
+
+export class InviteTenantInactiveError extends Error {
+  constructor() {
+    super(
+      'La empresa propietaria de esta invitación no tiene una suscripción activa.',
+    );
+    this.name = 'InviteTenantInactiveError';
+  }
+}

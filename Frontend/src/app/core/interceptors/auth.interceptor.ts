@@ -7,7 +7,9 @@ const PUBLIC_EXCLUDED_PATHS = [
   '/auth/login',
   '/auth/refresh',
   '/billing/checkout-intents',
+  '/billing/webhooks/wompi',
   '/webhooks/wompi',
+  '/projects/invites',
 ] as const;
 
 function extractPathIfInternal(requestUrl: string, apiBaseUrl: string): string | null {

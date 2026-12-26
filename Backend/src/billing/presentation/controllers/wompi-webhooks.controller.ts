@@ -19,7 +19,7 @@ import {
 } from '../../domain/entities/pending-signup.entity.js';
 import { InvalidPlanError } from '../../domain/entities/plan.entity.js';
 
-@Controller('webhooks')
+@Controller(['billing/webhooks', 'webhooks'])
 export class WompiWebhooksController {
   constructor(
     private readonly processWompiWebhookUseCase: ProcessWompiWebhookUseCase,

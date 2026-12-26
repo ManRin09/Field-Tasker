@@ -1,6 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthHeaderComponent } from '../../../components/layout/auth-header/auth-header.component';
 import { FooterComponent } from '../../../components/layout/footer/footer.component';
 import { ApiRequestError } from '../../../core/models/auth.model';
@@ -18,6 +25,7 @@ type PaymentViewState =
 
 const POLL_INTERVAL_MS = 2500;
 const MAX_POLL_ATTEMPTS = 12;
+const LOGIN_REDIRECT_SECONDS = 5;
 
 const PLAN_LABELS: Readonly<Record<string, string>> = {
   basico: 'Básico',
@@ -26,6 +34,21 @@ const PLAN_LABELS: Readonly<Record<string, string>> = {
   'pro-plus': 'Pro Plus',
   pro_plus: 'Pro Plus',
 };
+
+const PLAN_RETRY_SLUGS: Readonly<Record<string, string>> = {
+  basico: 'basico',
+  basic: 'basico',
+  pro: 'pro',
+  'pro-plus': 'pro-plus',
+  pro_plus: 'pro-plus',
+};
+
+function sanitizeReferenceParam(raw: string | null): string {
+  if (!raw) {
+    return '';
+  }
+  return raw.split('?')[0]?.trim() ?? '';
+}
 
 @Component({
   selector: 'app-payment-result-view',
@@ -36,10 +59,12 @@ const PLAN_LABELS: Readonly<Record<string, string>> = {
 })
 export class PaymentResultViewComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly billingService = inject(BillingService);
   private readonly destroyRef = inject(DestroyRef);
 
   private pollTimerId: ReturnType<typeof setTimeout> | null = null;
+  private redirectTimerId: ReturnType<typeof setInterval> | null = null;
   private pollAttempts = 0;
 
   protected readonly viewState = signal<PaymentViewState>('LOADING');
@@ -47,6 +72,7 @@ export class PaymentResultViewComponent {
   protected readonly activeReference = signal<string | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly pollingExhausted = signal(false);
+  protected readonly redirectCountdown = signal<number | null>(null);
 
   protected readonly formattedPlanName = computed(() => {
     const planCode = this.checkoutStatus()?.planCode;
@@ -54,6 +80,14 @@ export class PaymentResultViewComponent {
       return 'Plan FieldTasker';
     }
     return PLAN_LABELS[planCode.trim().toLowerCase()] ?? planCode;
+  });
+
+  protected readonly retryPlanSlug = computed(() => {
+    const planCode = this.checkoutStatus()?.planCode;
+    if (!planCode) {
+      return 'basico';
+    }
+    return PLAN_RETRY_SLUGS[planCode.trim().toLowerCase()] ?? 'basico';
   });
 
   protected readonly formattedAmount = computed(() => {
@@ -117,15 +151,20 @@ export class PaymentResultViewComponent {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.clearPollTimer());
+    this.destroyRef.onDestroy(() => {
+      this.clearPollTimer();
+      this.clearRedirectTimer();
+    });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.clearPollTimer();
+      this.clearRedirectTimer();
       this.pollAttempts = 0;
       this.pollingExhausted.set(false);
       this.errorMessage.set(null);
+      this.redirectCountdown.set(null);
 
-      const queryReference = (params.get('reference') ?? params.get('ref') ?? '').trim();
+      const queryReference = sanitizeReferenceParam(params.get('reference') ?? params.get('ref'));
       const wompiTransactionId = (params.get('id') ?? '').trim();
       const storedReference = this.billingService.getLastCheckoutReference();
 
@@ -135,19 +174,24 @@ export class PaymentResultViewComponent {
         return;
       }
 
+      if (wompiTransactionId) {
+        this.fetchStatusByTransactionId(wompiTransactionId, storedReference);
+        return;
+      }
+
       if (storedReference) {
         this.activeReference.set(storedReference);
         this.fetchStatusByReference(storedReference);
         return;
       }
 
-      if (wompiTransactionId) {
-        this.fetchStatusByTransactionId(wompiTransactionId);
-        return;
-      }
-
       this.viewState.set('MISSING_REFERENCE');
     });
+  }
+
+  protected goToLoginNow(): void {
+    this.clearRedirectTimer();
+    void this.router.navigate(['/auth/login']);
   }
 
   protected retryStatusCheck(): void {
@@ -157,6 +201,7 @@ export class PaymentResultViewComponent {
     }
 
     this.clearPollTimer();
+    this.clearRedirectTimer();
     this.pollAttempts = 0;
     this.pollingExhausted.set(false);
     this.errorMessage.set(null);
@@ -174,7 +219,10 @@ export class PaymentResultViewComponent {
       });
   }
 
-  private fetchStatusByTransactionId(transactionId: string): void {
+  private fetchStatusByTransactionId(
+    transactionId: string,
+    fallbackReference: string | null,
+  ): void {
     this.viewState.set('LOADING');
     this.billingService
       .getCheckoutStatusByTransactionId(transactionId)
@@ -184,7 +232,14 @@ export class PaymentResultViewComponent {
           this.activeReference.set(status.reference);
           this.handleStatusResponse(status);
         },
-        error: (error: unknown) => this.handleStatusError(error),
+        error: (error: unknown) => {
+          if (fallbackReference) {
+            this.activeReference.set(fallbackReference);
+            this.fetchStatusByReference(fallbackReference);
+            return;
+          }
+          this.handleStatusError(error);
+        },
       });
   }
 
@@ -197,11 +252,13 @@ export class PaymentResultViewComponent {
       this.pollingExhausted.set(false);
       this.billingService.clearLastCheckoutReference();
       this.viewState.set('COMPLETED');
+      this.startLoginRedirectCountdown();
       return;
     }
 
     if (status.status === 'FAILED') {
       this.clearPollTimer();
+      this.clearRedirectTimer();
       this.billingService.clearLastCheckoutReference();
       this.viewState.set('FAILED');
       return;
@@ -209,6 +266,7 @@ export class PaymentResultViewComponent {
 
     if (status.status === 'EXPIRED') {
       this.clearPollTimer();
+      this.clearRedirectTimer();
       this.billingService.clearLastCheckoutReference();
       this.viewState.set('EXPIRED');
       return;
@@ -216,6 +274,22 @@ export class PaymentResultViewComponent {
 
     this.viewState.set('PENDING_PAYMENT');
     this.scheduleNextPoll(status.reference);
+  }
+
+  private startLoginRedirectCountdown(): void {
+    this.clearRedirectTimer();
+    this.redirectCountdown.set(LOGIN_REDIRECT_SECONDS);
+
+    this.redirectTimerId = setInterval(() => {
+      const remaining = (this.redirectCountdown() ?? 1) - 1;
+      if (remaining <= 0) {
+        this.clearRedirectTimer();
+        this.redirectCountdown.set(0);
+        void this.router.navigate(['/auth/login']);
+        return;
+      }
+      this.redirectCountdown.set(remaining);
+    }, 1000);
   }
 
   private scheduleNextPoll(reference: string): void {
@@ -233,6 +307,7 @@ export class PaymentResultViewComponent {
 
   private handleStatusError(error: unknown): void {
     this.clearPollTimer();
+    this.clearRedirectTimer();
     this.viewState.set('ERROR');
 
     if (error instanceof ApiRequestError) {
@@ -252,6 +327,13 @@ export class PaymentResultViewComponent {
     if (this.pollTimerId !== null) {
       clearTimeout(this.pollTimerId);
       this.pollTimerId = null;
+    }
+  }
+
+  private clearRedirectTimer(): void {
+    if (this.redirectTimerId !== null) {
+      clearInterval(this.redirectTimerId);
+      this.redirectTimerId = null;
     }
   }
 }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FooterComponent } from '../../components/layout/footer/footer.component';
 import { NavbarComponent } from '../../components/layout/navbar/navbar.component';
 import { PlanCardComponent } from '../../components/pricing/plan-card/plan-card.component';
@@ -6,7 +7,7 @@ import { PricingPlan } from '../../models/pricing-plan.model';
 
 @Component({
   selector: 'app-plans-view',
-  imports: [NavbarComponent, FooterComponent, PlanCardComponent],
+  imports: [RouterLink, NavbarComponent, FooterComponent, PlanCardComponent],
   templateUrl: './plans-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },

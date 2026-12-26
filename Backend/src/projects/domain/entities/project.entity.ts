@@ -74,6 +74,19 @@ export interface ProjectTenantContext {
   readonly subscriptionStatus: string | null;
 }
 
+export type InvitedCrewRole = 'TECH' | 'SUPERVISOR';
+
+export interface ProjectInviteMatch {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly tenantId: string;
+  readonly companyName: string;
+  readonly tenantActive: boolean;
+  readonly qrInviteCode: string;
+  readonly invitePlateCode: string;
+}
+
 export interface ProjectRecord {
   readonly id: string;
   readonly tenantId: string;
@@ -83,6 +96,7 @@ export interface ProjectRecord {
   readonly description: string;
   readonly status: ProjectStatus;
   readonly qrInviteCode: string;
+  readonly invitePlateCode?: string;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
   readonly tasks: readonly ProjectTaskItem[];

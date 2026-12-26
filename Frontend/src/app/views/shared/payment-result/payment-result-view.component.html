@@ -109,25 +109,36 @@
         @switch (viewState()) {
           @case ('COMPLETED') {
             <p class="text-sm sm:text-base text-ft-muted leading-relaxed">
-              Tu suscripción está activa y la cuenta de administrador de tu empresa quedó lista para
-              crear proyectos, sumar cuadrillas y emitir actas de entrega.
+              Tu suscripción está activa y la cuenta de administrador de tu empresa quedó lista.
+              Inicia sesión con el correo y contraseña registrados para entrar al panel.
             </p>
+            @if (redirectCountdown(); as seconds) {
+              @if (seconds > 0) {
+                <p
+                  class="mt-3 text-xs font-mono text-emerald-300 bg-ft-canvas border border-emerald-500/30 px-3 py-2 rounded-none"
+                >
+                  Redirigiendo a iniciar sesión en {{ seconds }} s...
+                </p>
+              }
+            }
           }
           @case ('FAILED') {
             <p class="text-sm sm:text-base text-ft-muted leading-relaxed">
-              La transacción fue rechazada o anulada por la pasarela de pagos. No se activó la
-              cuenta; puedes intentar nuevamente con otro medio de pago.
+              La transacción fue rechazada o anulada por la pasarela de pagos.
+              <strong class="text-ft-ink">No se creó la cuenta de administrador ni la empresa</strong>;
+              puedes reintentar el pago con otro medio de pago.
             </p>
             @if (checkoutStatus()?.failureReason; as reason) {
-              <p class="mt-3 text-xs font-mono text-red-300 bg-ft-canvas border border-red-500/30 px-3 py-2">
+              <p class="mt-3 text-xs font-mono text-red-300 bg-ft-canvas border border-red-500/30 px-3 py-2 rounded-none">
                 {{ reason }}
               </p>
             }
           }
           @case ('EXPIRED') {
             <p class="text-sm sm:text-base text-ft-muted leading-relaxed">
-              El tiempo límite de esta orden finalizó antes de completarse el pago. Selecciona tu
-              plan nuevamente para generar una nueva referencia.
+              El tiempo límite de esta orden finalizó antes de completarse el pago.
+              <strong class="text-ft-ink">No se creó la cuenta de administrador ni la empresa</strong>.
+              Reintenta el pago para generar una nueva referencia.
             </p>
           }
           @case ('MISSING_REFERENCE') {
@@ -192,10 +203,11 @@
         @switch (viewState()) {
           @case ('COMPLETED') {
             <a
-              routerLink="/login"
+              routerLink="/auth/login"
+              (click)="goToLoginNow()"
               class="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
             >
-              Iniciar sesión
+              Ir a iniciar sesión
             </a>
             <a
               routerLink="/"
@@ -206,30 +218,32 @@
           }
           @case ('FAILED') {
             <a
-              routerLink="/planes"
+              routerLink="/registro"
+              [queryParams]="{ plan: retryPlanSlug() }"
               class="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
             >
-              Intentar nuevamente
+              Reintentar pago
             </a>
             <a
-              routerLink="/"
+              routerLink="/planes"
               class="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-ft-ink border border-ft-neutral/50 hover:border-ft-ink rounded-none transition-colors"
             >
-              Volver al inicio
+              Ver planes
             </a>
           }
           @case ('EXPIRED') {
             <a
-              routerLink="/planes"
+              routerLink="/registro"
+              [queryParams]="{ plan: retryPlanSlug() }"
               class="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
             >
-              Elegir plan nuevamente
+              Reintentar pago
             </a>
             <a
-              routerLink="/"
+              routerLink="/planes"
               class="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-ft-ink border border-ft-neutral/50 hover:border-ft-ink rounded-none transition-colors"
             >
-              Volver al inicio
+              Ver planes
             </a>
           }
           @case ('ERROR') {

@@ -7,6 +7,7 @@ export interface CheckoutIntentResponseDto {
   readonly currency: string;
   readonly signature: string;
   readonly redirectUrl: string;
+  readonly checkoutUrl?: string;
 }
 
 export interface CheckoutStatusResponseDto {
@@ -19,6 +20,7 @@ export interface CheckoutStatusResponseDto {
   readonly activated: boolean;
   readonly tenantId: string | null;
   readonly userId: string | null;
+  readonly transactionId: string | null;
   readonly failureReason: string | null;
 }
 
@@ -30,7 +32,7 @@ export interface ProcessWompiWebhookInputDto {
 export interface ProcessWompiWebhookResultDto {
   readonly received: true;
   readonly duplicated: boolean;
-  readonly action: 'ACTIVATED' | 'MARKED_FAILED' | 'IGNORED';
+  readonly action: 'ACTIVATED' | 'MARKED_FAILED' | 'MARKED_EXPIRED' | 'IGNORED';
   readonly reference: string | null;
   readonly status: string;
 }

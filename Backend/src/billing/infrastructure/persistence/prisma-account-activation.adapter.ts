@@ -45,42 +45,33 @@ export class PrismaAccountActivationAdapter implements AccountActivationPort {
       }
 
       if (currentPending.status === PendingSignupStatus.COMPLETED) {
-        const [existingUser, existingTransaction] = await Promise.all([
-          tx.user.findUnique({
-            where: { email: currentPending.email },
-            select: { id: true, tenantId: true },
-          }),
-          tx.paymentTransaction.findUnique({
-            where: { reference: command.payment.reference },
-            select: { id: true },
-          }),
-        ]);
+        return this.buildAlreadyCompletedResult(
+          tx,
+          currentPending.id,
+          currentPending.email,
+          command,
+        );
+      }
 
-        const existingSubscription = existingUser
-          ? await tx.subscription.findUnique({
-              where: { tenantId: existingUser.tenantId },
-              select: { id: true },
-            })
-          : null;
-
-        await tx.webhookEvent.upsert({
-          where: { eventId: command.webhookEvent.eventId },
-          create: {
-            eventId: command.webhookEvent.eventId,
-            eventType: command.webhookEvent.eventType,
-            payload: command.webhookEvent.payload as Prisma.InputJsonValue,
+      const claimed = await tx.pendingSignup.updateMany({
+        where: {
+          id: currentPending.id,
+          status: {
+            not: PendingSignupStatus.COMPLETED,
           },
-          update: {},
-        });
+        },
+        data: {
+          status: PendingSignupStatus.COMPLETED,
+        },
+      });
 
-        return {
-          tenantId: existingUser?.tenantId ?? '',
-          userId: existingUser?.id ?? '',
-          subscriptionId: existingSubscription?.id ?? '',
-          paymentTransactionId: existingTransaction?.id ?? '',
-          pendingSignupId: currentPending.id,
-          alreadyCompleted: true,
-        };
+      if (claimed.count === 0) {
+        return this.buildAlreadyCompletedResult(
+          tx,
+          currentPending.id,
+          currentPending.email,
+          command,
+        );
       }
 
       const existingUser = await tx.user.findUnique({
@@ -148,19 +139,14 @@ export class PrismaAccountActivationAdapter implements AccountActivationPort {
         },
       });
 
-      await tx.webhookEvent.create({
-        data: {
+      await tx.webhookEvent.upsert({
+        where: { eventId: command.webhookEvent.eventId },
+        create: {
           eventId: command.webhookEvent.eventId,
           eventType: command.webhookEvent.eventType,
           payload: command.webhookEvent.payload as Prisma.InputJsonValue,
         },
-      });
-
-      await tx.pendingSignup.update({
-        where: { id: currentPending.id },
-        data: {
-          status: PendingSignupStatus.COMPLETED,
-        },
+        update: {},
       });
 
       return {
@@ -172,5 +158,49 @@ export class PrismaAccountActivationAdapter implements AccountActivationPort {
         alreadyCompleted: false,
       };
     });
+  }
+
+  private async buildAlreadyCompletedResult(
+    tx: Prisma.TransactionClient,
+    pendingSignupId: string,
+    email: string,
+    command: ActivateAccountCommand,
+  ): Promise<ActivatedAccountResult> {
+    const [existingUser, existingTransaction] = await Promise.all([
+      tx.user.findUnique({
+        where: { email },
+        select: { id: true, tenantId: true },
+      }),
+      tx.paymentTransaction.findUnique({
+        where: { reference: command.payment.reference },
+        select: { id: true },
+      }),
+    ]);
+
+    const existingSubscription = existingUser
+      ? await tx.subscription.findUnique({
+          where: { tenantId: existingUser.tenantId },
+          select: { id: true },
+        })
+      : null;
+
+    await tx.webhookEvent.upsert({
+      where: { eventId: command.webhookEvent.eventId },
+      create: {
+        eventId: command.webhookEvent.eventId,
+        eventType: command.webhookEvent.eventType,
+        payload: command.webhookEvent.payload as Prisma.InputJsonValue,
+      },
+      update: {},
+    });
+
+    return {
+      tenantId: existingUser?.tenantId ?? '',
+      userId: existingUser?.id ?? '',
+      subscriptionId: existingSubscription?.id ?? '',
+      paymentTransactionId: existingTransaction?.id ?? '',
+      pendingSignupId,
+      alreadyCompleted: true,
+    };
   }
 }

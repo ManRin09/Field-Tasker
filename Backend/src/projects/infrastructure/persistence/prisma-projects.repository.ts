@@ -1,24 +1,40 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { Prisma, SubscriptionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type {
+  InvitedCrewRole,
   ProjectActaItem,
   ProjectActivityItem,
   ProjectCrewMember,
   ProjectEvidenceItem,
+  ProjectInviteMatch,
   ProjectRecord,
   ProjectTaskItem,
   ProjectTaskStatus,
   ProjectTenantContext,
   ProjectUserRole,
 } from '../../domain/entities/project.entity.js';
+import { InviteEmailAlreadyRegisteredError } from '../../domain/errors/project-domain.errors.js';
 import type {
   CreateProjectPersistenceInput,
   CreateProjectTaskPersistenceInput,
   ProjectsRepositoryPort,
+  RegisteredInvitedMember,
+  RegisterInvitedMemberInput,
   UpdateProjectPersistenceInput,
   UploadEvidencePersistenceInput,
 } from '../../domain/ports/projects.repository.port.js';
+
+function deriveDeterministicPlateCode(seed: string): string {
+  const hash = createHash('sha256').update(seed, 'utf8').digest();
+  const num = hash.readUInt32BE(0) % 900_000;
+  return String(100_000 + num);
+}
+
+function generateRandomPlateCode(): string {
+  return String(randomInt(100_000, 1_000_000));
+}
 
 interface MutableProjectState {
   id: string;
@@ -29,6 +45,7 @@ interface MutableProjectState {
   description: string;
   status: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
   qrInviteCode: string;
+  invitePlateCode: string;
   location: {
     address: string;
     city: string;
@@ -110,6 +127,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       description: input.description,
       status: 'ACTIVE',
       qrInviteCode: `FT-QR-${shortId}-${randomBytes(2).toString('hex').toUpperCase()}`,
+      invitePlateCode: generateRandomPlateCode(),
       location: { ...input.location },
       tasks: [],
       actas: [],
@@ -325,6 +343,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     const now = new Date().toISOString();
     const nextCode = `FT-QR-${randomBytes(4).toString('hex').toUpperCase()}`;
     target.qrInviteCode = nextCode;
+    target.invitePlateCode = generateRandomPlateCode();
     target.updatedAt = now;
     target.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
@@ -335,6 +354,156 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     });
 
     return nextCode;
+  }
+
+  async findInviteByCode(rawCode: string): Promise<ProjectInviteMatch | null> {
+    const normalized = rawCode.trim().toUpperCase();
+    const digitsOnly = normalized.replace(/[^0-9]/g, '');
+
+    if (!normalized) {
+      return null;
+    }
+
+    const matchInMemory = this.findStateByCode(normalized, digitsOnly);
+    if (matchInMemory) {
+      return this.buildInviteMatch(matchInMemory.tenantId, matchInMemory.state);
+    }
+
+    const tenants = await this.prisma.tenant.findMany({
+      include: { subscription: true },
+    });
+
+    for (const tenant of tenants) {
+      const crewMembers: ProjectCrewMember[] = [];
+      const projects = this.ensureTenantProjects(tenant.id, crewMembers);
+      const found = projects.find(
+        (item) =>
+          item.qrInviteCode.toUpperCase() === normalized ||
+          (digitsOnly.length === 6 && item.invitePlateCode === digitsOnly),
+      );
+      if (found) {
+        return {
+          projectId: found.id,
+          projectCode: found.code,
+          projectName: found.name,
+          tenantId: tenant.id,
+          companyName: tenant.name,
+          tenantActive:
+            tenant.subscription?.status === SubscriptionStatus.ACTIVE,
+          qrInviteCode: found.qrInviteCode,
+          invitePlateCode: found.invitePlateCode,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  async registerInvitedMember(
+    input: RegisterInvitedMemberInput,
+  ): Promise<RegisteredInvitedMember> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new InviteEmailAlreadyRegisteredError(normalizedEmail);
+    }
+
+    const prismaRole =
+      input.role === 'SUPERVISOR' ? UserRole.SUPERVISOR : UserRole.TECH;
+
+    try {
+      const created = await this.prisma.user.create({
+        data: {
+          tenantId: input.tenantId,
+          fullName: input.fullName.trim(),
+          email: normalizedEmail,
+          phone: input.phone.trim(),
+          passwordHash: input.passwordHash,
+          role: prismaRole,
+          isActive: true,
+        },
+        select: {
+          id: true,
+          tenantId: true,
+          email: true,
+          fullName: true,
+          role: true,
+        },
+      });
+
+      const projects = this.storeByTenant.get(input.tenantId);
+      const project = projects?.find((item) => item.id === input.projectId);
+      if (project) {
+        const now = new Date().toISOString();
+        project.updatedAt = now;
+        project.activities.unshift({
+          id: `act-${randomBytes(4).toString('hex')}`,
+          type: 'CREW',
+          actorName: created.fullName,
+          summary: `Se unió al proyecto como ${created.role} mediante invitación (sin pago).`,
+          occurredAt: now,
+        });
+      }
+
+      return {
+        userId: created.id,
+        tenantId: created.tenantId,
+        email: created.email,
+        fullName: created.fullName,
+        role: created.role as InvitedCrewRole,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new InviteEmailAlreadyRegisteredError(normalizedEmail);
+      }
+      throw error;
+    }
+  }
+
+  private findStateByCode(
+    normalized: string,
+    digitsOnly: string,
+  ): { tenantId: string; state: MutableProjectState } | null {
+    for (const [tenantId, projects] of this.storeByTenant.entries()) {
+      for (const state of projects) {
+        if (
+          state.qrInviteCode.toUpperCase() === normalized ||
+          (digitsOnly.length === 6 && state.invitePlateCode === digitsOnly)
+        ) {
+          return { tenantId, state };
+        }
+      }
+    }
+    return null;
+  }
+
+  private async buildInviteMatch(
+    tenantId: string,
+    state: MutableProjectState,
+  ): Promise<ProjectInviteMatch | null> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      include: { subscription: true },
+    });
+    if (!tenant) {
+      return null;
+    }
+    return {
+      projectId: state.id,
+      projectCode: state.code,
+      projectName: state.name,
+      tenantId: tenant.id,
+      companyName: tenant.name,
+      tenantActive: tenant.subscription?.status === SubscriptionStatus.ACTIVE,
+      qrInviteCode: state.qrInviteCode,
+      invitePlateCode: state.invitePlateCode,
+    };
   }
 
   private async loadTenantData(
@@ -401,6 +570,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
           'Despliegue de nodos CCTV IP, tendido de fibra óptica troncal y certificación de tableros eléctricos en Torre Norte.',
         status: 'ACTIVE',
         qrInviteCode: `FT-TN-${tenantId.slice(-4).toUpperCase()}-4092`,
+        invitePlateCode: deriveDeterministicPlateCode(`${tenantId}:torre-norte`),
         location: {
           address: 'Calle 127 # 15-40, Torre Norte — Subestación Piso 4',
           city: 'Bogotá',

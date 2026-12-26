@@ -3,6 +3,7 @@ import { CreateProjectTaskUseCase } from './application/use-cases/create-project
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
 import { DeleteProjectUseCase } from './application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from './application/use-cases/get-project-detail.use-case.js';
+import { JoinProjectByInviteUseCase } from './application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
 import { RotateProjectQrUseCase } from './application/use-cases/rotate-project-qr.use-case.js';
 import { UpdateProjectUseCase } from './application/use-cases/update-project.use-case.js';
@@ -76,7 +77,17 @@ import { ProjectsController } from './presentation/controllers/projects.controll
         new RotateProjectQrUseCase(repo),
       inject: [PROJECTS_REPOSITORY_PORT],
     },
+    {
+      provide: JoinProjectByInviteUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new JoinProjectByInviteUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
   ],
-  exports: [ListProjectsUseCase, GetProjectDetailUseCase],
+  exports: [
+    ListProjectsUseCase,
+    GetProjectDetailUseCase,
+    JoinProjectByInviteUseCase,
+  ],
 })
 export class ProjectsModule {}

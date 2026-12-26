@@ -924,14 +924,24 @@
           </p>
 
           <div
-            class="bg-surface-container-lowest border border-surface-variant p-5 text-center mb-5"
+            class="bg-surface-container-lowest border border-surface-variant p-5 text-center mb-5 space-y-2"
           >
             <span class="material-symbols-outlined text-primary text-[64px] block mb-2"
               >qr_code_2</span
             >
-            <span class="font-mono text-base font-bold text-ft-ink tracking-wider">
+            <span class="font-mono text-base font-bold text-ft-ink tracking-wider block">
               {{ currentProject.qrInviteCode }}
             </span>
+            @if (currentProject.invitePlateCode; as plateCode) {
+              <p class="font-mono text-xs text-secondary">
+                Placa de 6 dígitos: <strong class="text-ft-ink">{{ plateCode }}</strong>
+              </p>
+            }
+            @if (currentProject.qrInviteCode) {
+              <p class="font-mono text-[11px] text-ft-muted break-all">
+                Enlace directo: /unirse/{{ currentProject.qrInviteCode }}
+              </p>
+            }
           </div>
 
           <div class="flex justify-between gap-3">

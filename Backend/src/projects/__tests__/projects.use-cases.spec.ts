@@ -3,6 +3,7 @@ import { CreateProjectTaskUseCase } from '../application/use-cases/create-projec
 import { CreateProjectUseCase } from '../application/use-cases/create-project.use-case.js';
 import { DeleteProjectUseCase } from '../application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../application/use-cases/get-project-detail.use-case.js';
+import { JoinProjectByInviteUseCase } from '../application/use-cases/join-project-by-invite.use-case.js';
 import { RotateProjectQrUseCase } from '../application/use-cases/rotate-project-qr.use-case.js';
 import { UpdateProjectUseCase } from '../application/use-cases/update-project.use-case.js';
 import { UpdateTaskStatusUseCase } from '../application/use-cases/update-task-status.use-case.js';
@@ -234,5 +235,57 @@ describe('Projects RBAC & multi-tenant enforcement', () => {
         taskId: 'tsk-1',
       }),
     ).resolves.toMatchObject({ fileName: 'rack.webp' });
+  });
+
+  it('allows TECH and invited SUPERVISOR to join via QR, 6-digit plate, or invite URL without payment', async () => {
+    const repo = createRepoMock(createSampleProject('tenant-1'));
+    const findInviteByCodeMock = vi.fn().mockResolvedValue({
+      projectId: 'torre-norte',
+      projectCode: 'PRJ-4092',
+      projectName: 'Instalación Torre Norte',
+      tenantId: 'tenant-1',
+      companyName: 'Redes Norte S.A.S.',
+      tenantActive: true,
+      qrInviteCode: 'FT-QR-4092',
+      invitePlateCode: '409218',
+    });
+    repo.findInviteByCode = findInviteByCodeMock;
+    repo.registerInvitedMember = vi.fn(async (input) => ({
+      userId: 'user-joined-1',
+      tenantId: input.tenantId,
+      email: input.email,
+      fullName: input.fullName,
+      role: input.role,
+    }));
+
+    const joinUseCase = new JoinProjectByInviteUseCase(repo);
+
+    const preview = await joinUseCase.resolveInvite(
+      'https://fieldtasker.onrender.com/unirse/409218',
+    );
+    expect(preview.requiresPayment).toBe(false);
+    expect(preview.invitePlateCode).toBe('409218');
+    expect(findInviteByCodeMock).toHaveBeenCalledWith('409218');
+
+    const techJoin = await joinUseCase.join({
+      inviteCode: '409218',
+      fullName: 'Pedro Técnico',
+      email: 'pedro@campo.co',
+      phone: '+573001112233',
+      password: 'Password123!',
+    });
+    expect(techJoin.role).toBe('TECH');
+    expect(techJoin.requiresPayment).toBe(false);
+
+    const supervisorJoin = await joinUseCase.join({
+      inviteCode: 'FT-QR-4092',
+      fullName: 'Marta Supervisora',
+      email: 'marta@campo.co',
+      phone: '+573001112244',
+      password: 'Password123!',
+      role: 'SUPERVISOR',
+    });
+    expect(supervisorJoin.role).toBe('SUPERVISOR');
+    expect(supervisorJoin.requiresPayment).toBe(false);
   });
 });

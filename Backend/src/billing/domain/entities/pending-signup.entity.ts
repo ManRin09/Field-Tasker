@@ -58,6 +58,7 @@ export interface PendingSignupProps {
   readonly failureReason: string | null;
   readonly tenantId: string | null;
   readonly userId: string | null;
+  readonly wompiTransactionId?: string | null;
   readonly createdAt?: Date;
   readonly updatedAt?: Date;
 }
@@ -143,6 +144,7 @@ export class PendingSignup {
   public readonly failureReason: string | null;
   public readonly tenantId: string | null;
   public readonly userId: string | null;
+  public readonly wompiTransactionId: string | null;
   public readonly createdAt?: Date;
   public readonly updatedAt?: Date;
 
@@ -165,6 +167,7 @@ export class PendingSignup {
     this.failureReason = props.failureReason;
     this.tenantId = props.tenantId;
     this.userId = props.userId;
+    this.wompiTransactionId = props.wompiTransactionId ?? null;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
   }

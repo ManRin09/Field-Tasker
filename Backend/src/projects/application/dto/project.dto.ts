@@ -51,6 +51,7 @@ export interface ProjectDetailDto {
   readonly signedActasCount: number;
   readonly evidencesCount: number;
   readonly qrInviteCode: string | null;
+  readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
   readonly tasks: readonly ProjectTaskItem[];
@@ -100,6 +101,37 @@ export interface UploadEvidenceInputDto {
   readonly mimeType: string;
   readonly sizeBytes: number;
   readonly taskId?: string;
+}
+
+export interface ProjectInvitePreviewDto {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly companyName: string;
+  readonly qrInviteCode: string;
+  readonly invitePlateCode: string;
+  readonly allowedRoles: readonly ('TECH' | 'SUPERVISOR')[];
+  readonly requiresPayment: false;
+}
+
+export interface JoinProjectByInviteInputDto {
+  readonly inviteCode: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly password: string;
+  readonly role?: 'TECH' | 'SUPERVISOR';
+}
+
+export interface JoinProjectByInviteResponseDto {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly companyName: string;
+  readonly email: string;
+  readonly role: 'TECH' | 'SUPERVISOR';
+  readonly requiresPayment: false;
 }
 
 export function resolveRolePermissions(
@@ -203,6 +235,9 @@ export function mapProjectDetail(
     signedActasCount: summary.signedActasCount,
     evidencesCount: summary.evidencesCount,
     qrInviteCode: permissions.canManageCrewQr ? project.qrInviteCode : null,
+    invitePlateCode: permissions.canManageCrewQr
+      ? (project.invitePlateCode ?? null)
+      : null,
     location: project.location,
     crewMembers: project.crewMembers,
     tasks: project.tasks,

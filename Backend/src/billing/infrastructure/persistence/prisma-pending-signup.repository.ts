@@ -16,7 +16,10 @@ import {
   resolveCityAndCountry,
 } from '../../domain/entities/pending-signup.entity.js';
 import type { PlanCode } from '../../domain/entities/plan.entity.js';
-import type { PendingSignupRepositoryPort } from '../../domain/ports/pending-signup.repository.port.js';
+import type {
+  PendingSignupRepositoryPort,
+  RecordPaymentFailureOptions,
+} from '../../domain/ports/pending-signup.repository.port.js';
 import type { CurrencyCode } from '../../domain/value-objects/money.vo.js';
 
 function toPrismaPlanCode(code: PlanCode): PrismaPlanCode {
@@ -56,7 +59,19 @@ function toPrismaPendingSignupStatus(
   }
 }
 
-function resolveFailurePaymentStatus(reason: string): PaymentStatus {
+function resolveFailurePaymentStatus(
+  reason: string,
+  explicit?: 'DECLINED' | 'VOIDED' | 'ERROR',
+): PaymentStatus {
+  if (explicit === 'VOIDED') {
+    return PaymentStatus.VOIDED;
+  }
+  if (explicit === 'ERROR') {
+    return PaymentStatus.ERROR;
+  }
+  if (explicit === 'DECLINED') {
+    return PaymentStatus.DECLINED;
+  }
   const upper = reason.toUpperCase();
   if (upper.includes('VOIDED')) {
     return PaymentStatus.VOIDED;
@@ -65,6 +80,56 @@ function resolveFailurePaymentStatus(reason: string): PaymentStatus {
     return PaymentStatus.ERROR;
   }
   return PaymentStatus.DECLINED;
+}
+
+function extractSafeFailureReason(
+  status: PrismaPendingSignupStatus,
+  latestTx?: {
+    readonly status: PaymentStatus;
+    readonly rawPayload: Prisma.JsonValue | null;
+  } | null,
+): string | null {
+  if (status !== PrismaPendingSignupStatus.FAILED) {
+    return null;
+  }
+
+  if (
+    latestTx?.rawPayload &&
+    typeof latestTx.rawPayload === 'object' &&
+    !Array.isArray(latestTx.rawPayload)
+  ) {
+    const payload = latestTx.rawPayload as Record<string, unknown>;
+    const data =
+      typeof payload['data'] === 'object' && payload['data'] !== null
+        ? (payload['data'] as Record<string, unknown>)
+        : null;
+    const transaction =
+      data &&
+      typeof data['transaction'] === 'object' &&
+      data['transaction'] !== null
+        ? (data['transaction'] as Record<string, unknown>)
+        : null;
+    const statusMessage =
+      typeof transaction?.['status_message'] === 'string'
+        ? transaction['status_message'].trim()
+        : typeof payload['statusMessage'] === 'string'
+          ? payload['statusMessage'].trim()
+          : '';
+    if (statusMessage.length > 0) {
+      return statusMessage;
+    }
+  }
+
+  switch (latestTx?.status) {
+    case PaymentStatus.DECLINED:
+      return 'Pago rechazado por la entidad financiera (DECLINED).';
+    case PaymentStatus.VOIDED:
+      return 'Transacción anulada antes de completarse (VOIDED).';
+    case PaymentStatus.ERROR:
+      return 'Error al procesar el pago en la pasarela (ERROR).';
+    default:
+      return 'El pago no pudo completarse.';
+  }
 }
 
 function extractUniqueTargets(meta: unknown): string[] {
@@ -207,6 +272,17 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
   async findByReference(reference: string): Promise<PendingSignup | null> {
     const record = await this.prisma.pendingSignup.findUnique({
       where: { reference },
+      include: {
+        paymentTransactions: {
+          orderBy: { updatedAt: 'desc' },
+          take: 1,
+          select: {
+            wompiTransactionId: true,
+            status: true,
+            rawPayload: true,
+          },
+        },
+      },
     });
 
     if (!record) {
@@ -227,16 +303,65 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
       }
     }
 
-    return this.toDomain(record, tenantId, userId);
+    const latestTx = record.paymentTransactions[0] ?? null;
+    const failureReason = extractSafeFailureReason(record.status, latestTx);
+
+    return this.toDomain(
+      record,
+      tenantId,
+      userId,
+      latestTx?.wompiTransactionId ?? null,
+      failureReason,
+    );
   }
 
   async markFailed(
     reference: string,
     reason: string,
+    options?: RecordPaymentFailureOptions,
+  ): Promise<PendingSignup | null> {
+    return this.transitionToNonApprovedStatus(
+      reference,
+      PrismaPendingSignupStatus.FAILED,
+      resolveFailurePaymentStatus(reason, options?.paymentStatus),
+      reason,
+      options,
+    );
+  }
+
+  async markExpired(
+    reference: string,
+    options?: RecordPaymentFailureOptions,
+  ): Promise<PendingSignup | null> {
+    const paymentStatus = options?.paymentStatus
+      ? resolveFailurePaymentStatus(options.paymentStatus, options.paymentStatus)
+      : PaymentStatus.VOIDED;
+    return this.transitionToNonApprovedStatus(
+      reference,
+      PrismaPendingSignupStatus.EXPIRED,
+      paymentStatus,
+      null,
+      options,
+    );
+  }
+
+  private async transitionToNonApprovedStatus(
+    reference: string,
+    nextStatus:
+      | typeof PrismaPendingSignupStatus.FAILED
+      | typeof PrismaPendingSignupStatus.EXPIRED,
+    failurePaymentStatus: PaymentStatus,
+    failureReason: string | null,
+    options?: RecordPaymentFailureOptions,
   ): Promise<PendingSignup | null> {
     const existing = await this.prisma.pendingSignup.findUnique({
       where: { reference },
-      select: { id: true, status: true },
+      select: {
+        id: true,
+        status: true,
+        amountCents: true,
+        currency: true,
+      },
     });
 
     if (!existing) {
@@ -247,30 +372,66 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
       return this.findByReference(reference);
     }
 
-    const failurePaymentStatus = resolveFailurePaymentStatus(reason);
+    const wompiTransactionId =
+      typeof options?.wompiTransactionId === 'string' &&
+      options.wompiTransactionId.trim().length > 0
+        ? options.wompiTransactionId.trim()
+        : undefined;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const pendingRecord = await tx.pendingSignup.update({
         where: { reference },
         data: {
-          status: PrismaPendingSignupStatus.FAILED,
+          status: nextStatus,
         },
       });
 
-      await tx.paymentTransaction.updateMany({
-        where: {
-          reference,
-          status: PaymentStatus.PENDING,
-        },
-        data: {
-          status: failurePaymentStatus,
-        },
+      const txUpdateData: Prisma.PaymentTransactionUpdateInput = {
+        status: failurePaymentStatus,
+        ...(wompiTransactionId ? { wompiTransactionId } : {}),
+        ...(options?.rawPayload
+          ? { rawPayload: options.rawPayload as Prisma.InputJsonValue }
+          : {}),
+      };
+
+      const existingTx = await tx.paymentTransaction.findUnique({
+        where: { reference },
+        select: { id: true, status: true },
       });
+
+      if (existingTx) {
+        if (existingTx.status !== PaymentStatus.APPROVED) {
+          await tx.paymentTransaction.update({
+            where: { reference },
+            data: txUpdateData,
+          });
+        }
+      } else {
+        await tx.paymentTransaction.create({
+          data: {
+            reference,
+            pendingSignupId: existing.id,
+            amountCents: existing.amountCents,
+            currency: existing.currency,
+            status: failurePaymentStatus,
+            ...(wompiTransactionId ? { wompiTransactionId } : {}),
+            ...(options?.rawPayload
+              ? { rawPayload: options.rawPayload as Prisma.InputJsonValue }
+              : {}),
+          },
+        });
+      }
 
       return pendingRecord;
     });
 
-    return this.toDomain(updated, null, null);
+    return this.toDomain(
+      updated,
+      null,
+      null,
+      wompiTransactionId ?? null,
+      nextStatus === PrismaPendingSignupStatus.FAILED ? failureReason : null,
+    );
   }
 
   private logPersistenceError(
@@ -328,6 +489,8 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
     record: PrismaPendingSignupRecord,
     tenantId: string | null,
     userId: string | null,
+    wompiTransactionId: string | null = null,
+    failureReason: string | null = null,
   ): PendingSignup {
     const { city, country, location } = resolveCityAndCountry({
       city: record.city,
@@ -350,9 +513,10 @@ export class PrismaPendingSignupRepository implements PendingSignupRepositoryPor
       currency: record.currency as CurrencyCode,
       status: record.status as PendingSignupStatus,
       expiresAt: record.expiresAt,
-      failureReason: null,
+      failureReason,
       tenantId,
       userId,
+      wompiTransactionId,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });

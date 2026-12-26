@@ -99,6 +99,7 @@ export interface ProjectDetail {
   readonly signedActasCount: number;
   readonly evidencesCount: number;
   readonly qrInviteCode: string | null;
+  readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
   readonly tasks: readonly ProjectTaskItem[];
@@ -148,4 +149,35 @@ export interface UploadEvidencePayload {
   readonly mimeType: string;
   readonly sizeBytes: number;
   readonly taskId?: string;
+}
+
+export interface ProjectInvitePreview {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly companyName: string;
+  readonly qrInviteCode: string;
+  readonly invitePlateCode: string;
+  readonly allowedRoles: readonly ('TECH' | 'SUPERVISOR')[];
+  readonly requiresPayment: false;
+}
+
+export interface JoinProjectByInvitePayload {
+  readonly inviteCode: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly password: string;
+  readonly role?: 'TECH' | 'SUPERVISOR';
+}
+
+export interface JoinProjectByInviteResponse {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly companyName: string;
+  readonly email: string;
+  readonly role: 'TECH' | 'SUPERVISOR';
+  readonly requiresPayment: false;
 }

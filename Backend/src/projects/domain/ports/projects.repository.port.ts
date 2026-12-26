@@ -1,11 +1,31 @@
 import type {
+  InvitedCrewRole,
   ProjectEvidenceItem,
+  ProjectInviteMatch,
   ProjectLocationInfo,
   ProjectRecord,
   ProjectStatus,
   ProjectTaskItem,
   ProjectTaskStatus,
 } from '../entities/project.entity.js';
+
+export interface RegisterInvitedMemberInput {
+  readonly tenantId: string;
+  readonly projectId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly passwordHash: string;
+  readonly role: InvitedCrewRole;
+}
+
+export interface RegisteredInvitedMember {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly email: string;
+  readonly fullName: string;
+  readonly role: InvitedCrewRole;
+}
 
 export const PROJECTS_REPOSITORY_PORT = Symbol('PROJECTS_REPOSITORY_PORT');
 
@@ -82,4 +102,8 @@ export interface ProjectsRepositoryPort {
     tenantId: string,
     actorName: string,
   ): Promise<string | null>;
+  findInviteByCode?(code: string): Promise<ProjectInviteMatch | null>;
+  registerInvitedMember?(
+    input: RegisterInvitedMemberInput,
+  ): Promise<RegisteredInvitedMember>;
 }

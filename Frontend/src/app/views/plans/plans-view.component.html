@@ -22,11 +22,25 @@
       }
     </section>
 
-    <p
-      class="mt-8 text-center text-sm md:text-base font-semibold text-ft-ink bg-ft-panel border border-ft-accent/40 px-5 py-3.5 max-w-2xl mx-auto rounded-md"
+    <div
+      class="mt-8 text-center bg-ft-panel border border-ft-accent/40 px-5 py-4 max-w-2xl mx-auto rounded-none space-y-2"
     >
-      <span class="text-ft-accent font-bold">*</span>Las cuentas de técnico no deben pagar
-    </p>
+      <p class="text-sm md:text-base font-semibold text-ft-ink">
+        <span class="text-ft-accent font-bold">*</span>Las cuentas de técnico no deben pagar<span
+          class="text-ft-accent font-bold"
+          >*</span
+        >
+      </p>
+      <p class="text-xs text-ft-muted">
+        ¿Eres técnico o supervisor invitado?
+        <a
+          routerLink="/unirse"
+          class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold"
+        >
+          Únete al proyecto con QR, placa de 6 dígitos o enlace de invitación
+        </a>
+      </p>
+    </div>
   </main>
 
   <app-footer />

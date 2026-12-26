@@ -17,6 +17,7 @@ export interface CheckoutIntentResponse {
   readonly currency: string;
   readonly signature: string;
   readonly redirectUrl: string;
+  readonly checkoutUrl?: string;
 }
 
 export interface CheckoutStatusResponse {
@@ -29,6 +30,7 @@ export interface CheckoutStatusResponse {
   readonly activated: boolean;
   readonly tenantId: string | null;
   readonly userId: string | null;
+  readonly transactionId?: string | null;
   readonly failureReason: string | null;
 }
 

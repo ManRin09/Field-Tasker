@@ -9,6 +9,7 @@ import { API_BASE_URL } from './core/config/api.config';
 import { apiResponseInterceptor } from './core/interceptors/api-response.interceptor';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
+import { AuthService } from './core/services/auth.service';
 import { BillingService } from './services/billing.service';
 import { HomeViewComponent } from './views/home/home-view.component';
 import { LoginViewComponent } from './views/login/login-view.component';
@@ -406,7 +407,11 @@ describe('PaymentResultViewComponent', () => {
     vi.useRealTimers();
   });
 
-  it('polls PENDING_PAYMENT briefly and displays "Pago con éxito" with login button once COMPLETED', async () => {
+  it('polls PENDING_PAYMENT briefly, displays "Pago con éxito" with /auth/login CTA, and redirects without auto-login', async () => {
+    const router = TestBed.inject(Router);
+    const authService = TestBed.inject(AuthService);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
     const harness = await RouterTestingHarness.create('/pago/exito?reference=FT-TEST-OK-1');
 
     const firstReq = httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents/FT-TEST-OK-1/status`);
@@ -423,6 +428,7 @@ describe('PaymentResultViewComponent', () => {
         activated: false,
         tenantId: null,
         userId: null,
+        transactionId: null,
         failureReason: null,
       },
       timestamp: '2026-12-25T16:10:00.000Z',
@@ -450,6 +456,7 @@ describe('PaymentResultViewComponent', () => {
         activated: true,
         tenantId: 'tenant-1',
         userId: 'user-1',
+        transactionId: 'wompi-tx-1',
         failureReason: null,
       },
       timestamp: '2026-12-25T16:10:03.000Z',
@@ -459,12 +466,17 @@ describe('PaymentResultViewComponent', () => {
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
       'Pago con éxito',
     );
-    expect(harness.routeNativeElement?.querySelector('a[href="/login"]')?.textContent).toContain(
-      'Iniciar sesión',
+    expect(harness.routeNativeElement?.querySelector('a[href="/auth/login"]')?.textContent).toContain(
+      'Ir a iniciar sesión',
     );
+    expect(authService.isSessionActive()).toBe(false);
+
+    vi.advanceTimersByTime(5000);
+    expect(navigateSpy).toHaveBeenCalledWith(['/auth/login']);
+    expect(authService.isSessionActive()).toBe(false);
   });
 
-  it('renders FAILED and EXPIRED states cleanly on /billing/result', async () => {
+  it('renders FAILED and EXPIRED states explicitly noting no account was created with retry button', async () => {
     const harness = await RouterTestingHarness.create('/billing/result?reference=FT-TEST-FAIL');
 
     httpMock
@@ -481,6 +493,7 @@ describe('PaymentResultViewComponent', () => {
           activated: false,
           tenantId: null,
           userId: null,
+          transactionId: 'wompi-tx-fail',
           failureReason: 'Pago DECLINED',
         },
         timestamp: '2026-12-25T16:11:00.000Z',
@@ -490,7 +503,13 @@ describe('PaymentResultViewComponent', () => {
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
       'No se pudo completar el pago',
     );
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'No se creó la cuenta de administrador',
+    );
     expect(harness.routeNativeElement?.textContent).toContain('Pago DECLINED');
+    expect(
+      harness.routeNativeElement?.querySelector('a[href="/registro?plan=basico"]')?.textContent,
+    ).toContain('Reintentar pago');
 
     await harness.navigateByUrl('/billing/result?reference=FT-TEST-EXP');
     httpMock
@@ -507,6 +526,7 @@ describe('PaymentResultViewComponent', () => {
           activated: false,
           tenantId: null,
           userId: null,
+          transactionId: null,
           failureReason: null,
         },
         timestamp: '2026-12-25T16:12:00.000Z',
@@ -515,6 +535,112 @@ describe('PaymentResultViewComponent', () => {
 
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
       'La orden de pago expiró',
+    );
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'No se creó la cuenta de administrador',
+    );
+    expect(
+      harness.routeNativeElement?.querySelector('a[href="/registro?plan=basico"]')?.textContent,
+    ).toContain('Reintentar pago');
+  });
+});
+
+describe('JoinInviteViewComponent (No-payment technician & supervisor flow)', () => {
+  let httpMock: HttpTestingController;
+  let apiBaseUrl: string;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withInterceptors([authInterceptor, apiResponseInterceptor, errorInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('joins technician via 6-digit plate / QR URL directly through /projects/invites without calling /billing', async () => {
+    const harness = await RouterTestingHarness.create('/unirse/409218');
+
+    const previewReq = httpMock.expectOne(`${apiBaseUrl}/projects/invites/409218`);
+    expect(previewReq.request.method).toBe('GET');
+    expect(previewReq.request.url).not.toContain('/billing');
+    previewReq.flush({
+      success: true,
+      data: {
+        projectId: 'torre-norte',
+        projectCode: 'PRJ-4092',
+        projectName: 'Instalación Torre Norte',
+        companyName: 'Redes Norte S.A.S.',
+        qrInviteCode: 'FT-TN-ABCD-4092',
+        invitePlateCode: '409218',
+        allowedRoles: ['TECH', 'SUPERVISOR'],
+        requiresPayment: false,
+      },
+      timestamp: '2026-12-26T12:00:00.000Z',
+    });
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).toContain('*Las cuentas de técnico no deben pagar*');
+    expect(el.textContent).toContain('Instalación Torre Norte');
+
+    const setVal = (selector: string, val: string): void => {
+      const input = el.querySelector(selector) as HTMLInputElement;
+      input.value = val;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    setVal('#join_full_name', 'Luis Técnico');
+    setVal('#join_email', 'luis.campo@empresa.co');
+    setVal('#join_phone', '+57 300 555 0101');
+    setVal('#join_password', 'ClaveCampo123!');
+    harness.detectChanges();
+
+    const forms = el.querySelectorAll('form');
+    forms[1].dispatchEvent(new Event('submit'));
+    harness.detectChanges();
+
+    const joinReq = httpMock.expectOne(`${apiBaseUrl}/projects/invites/join`);
+    expect(joinReq.request.method).toBe('POST');
+    expect(joinReq.request.url).not.toContain('/billing');
+    expect(joinReq.request.body).toEqual({
+      inviteCode: 'FT-TN-ABCD-4092',
+      fullName: 'Luis Técnico',
+      email: 'luis.campo@empresa.co',
+      phone: '+57 300 555 0101',
+      password: 'ClaveCampo123!',
+      role: 'TECH',
+    });
+
+    joinReq.flush({
+      success: true,
+      data: {
+        userId: 'user-tech-new',
+        tenantId: 'tenant-1',
+        projectId: 'torre-norte',
+        projectName: 'Instalación Torre Norte',
+        companyName: 'Redes Norte S.A.S.',
+        email: 'luis.campo@empresa.co',
+        role: 'TECH',
+        requiresPayment: false,
+      },
+      timestamp: '2026-12-26T12:00:05.000Z',
+    });
+    harness.detectChanges();
+
+    expect(el.textContent).toContain('Cuenta activada sin costo');
+    expect(el.querySelector('main a[href="/auth/login"]')?.textContent).toContain(
+      'Ir a iniciar sesión',
     );
   });
 });

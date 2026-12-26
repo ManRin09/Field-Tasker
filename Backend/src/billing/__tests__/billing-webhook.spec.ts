@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { CreateCheckoutIntentUseCase } from '../application/use-cases/create-checkout-intent.use-case.js';
+import { GetCheckoutStatusUseCase } from '../application/use-cases/get-checkout-status.use-case.js';
 import { ProcessWompiWebhookUseCase } from '../application/use-cases/process-wompi-webhook.use-case.js';
 import {
   EmailAlreadyRegisteredError,
@@ -312,6 +313,292 @@ describe('ProcessWompiWebhookUseCase', () => {
     expect(recordProcessed).toHaveBeenCalledTimes(1);
     expect(activateFromApprovedPayment).not.toHaveBeenCalled();
   });
+
+  it('marks PendingSignup as FAILED on VOIDED and ERROR without activating Tenant or User', async () => {
+    for (const status of ['VOIDED', 'ERROR'] as const) {
+      const { payload, checksum } = buildSignedWebhookPayload({
+        id: `tx-${status.toLowerCase()}`,
+        status,
+        amountInCents: 24000000,
+      });
+      const pending = createPendingSignup();
+      const markFailed = vi.fn().mockResolvedValue(undefined);
+      const activateFromApprovedPayment = vi.fn();
+      const recordProcessed = vi.fn().mockResolvedValue(undefined);
+      const pendingRepo: PendingSignupRepositoryPort = {
+        existsActiveUserByEmail: vi.fn(),
+        create: vi.fn(),
+        findByReference: vi.fn().mockResolvedValue(pending),
+        markFailed,
+      };
+      const activation: AccountActivationPort = {
+        activateFromApprovedPayment,
+      };
+      const eventStore: WebhookEventStorePort = {
+        hasBeenProcessed: vi.fn().mockResolvedValue(false),
+        recordProcessed,
+      };
+
+      const useCase = new ProcessWompiWebhookUseCase(
+        createGateway(),
+        pendingRepo,
+        activation,
+        eventStore,
+      );
+
+      const result = await useCase.execute({
+        payload,
+        headerChecksum: checksum,
+      });
+
+      expect(result).toEqual({
+        received: true,
+        duplicated: false,
+        action: 'MARKED_FAILED',
+        reference: 'FT-1700000000-ABCDEF',
+        status,
+      });
+      expect(markFailed).toHaveBeenCalledWith(
+        'FT-1700000000-ABCDEF',
+        expect.stringContaining(status),
+        expect.objectContaining({
+          wompiTransactionId: `tx-${status.toLowerCase()}`,
+          paymentStatus: status,
+        }),
+      );
+      expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+    }
+  });
+
+  it('marks expired PendingSignup as EXPIRED on terminal failure without creating Tenant or User', async () => {
+    const { payload, checksum } = buildSignedWebhookPayload({
+      status: 'DECLINED',
+      amountInCents: 24000000,
+    });
+    const expiredPending = PendingSignup.rehydrate({
+      reference: 'FT-1700000000-ABCDEF',
+      companyName: 'Instalaciones CCTV S.A.S.',
+      adminName: 'Carlos Mendoza',
+      email: 'carlos@cctv.co',
+      phone: '+573001112233',
+      city: 'Medellín',
+      country: 'Colombia',
+      location: 'Medellín, Colombia',
+      passwordHash: 'hashed:Secret123!',
+      planCode: 'pro',
+      amountInCents: 24000000,
+      currency: 'COP',
+      status: 'PENDING_PAYMENT',
+      expiresAt: new Date(Date.now() - 60_000),
+      failureReason: null,
+      tenantId: null,
+      userId: null,
+    });
+    const markExpired = vi.fn().mockResolvedValue(undefined);
+    const markFailed = vi.fn();
+    const activateFromApprovedPayment = vi.fn();
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference: vi.fn().mockResolvedValue(expiredPending),
+      markFailed,
+      markExpired,
+    };
+
+    const useCase = new ProcessWompiWebhookUseCase(
+      createGateway(),
+      pendingRepo,
+      { activateFromApprovedPayment },
+      {
+        hasBeenProcessed: vi.fn().mockResolvedValue(false),
+        recordProcessed: vi.fn().mockResolvedValue(undefined),
+      },
+    );
+
+    const result = await useCase.execute({ payload, headerChecksum: checksum });
+
+    expect(result).toEqual({
+      received: true,
+      duplicated: false,
+      action: 'MARKED_EXPIRED',
+      reference: 'FT-1700000000-ABCDEF',
+      status: 'DECLINED',
+    });
+    expect(markExpired).toHaveBeenCalledTimes(1);
+    expect(markFailed).not.toHaveBeenCalled();
+    expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+  });
+
+  it('returns 200 idempotent IGNORED without duplicating when PendingSignup is already COMPLETED even with a new eventId', async () => {
+    const { payload, checksum } = buildSignedWebhookPayload({
+      status: 'APPROVED',
+      timestamp: 1700000999,
+      amountInCents: 24000000,
+    });
+    const completedPending = PendingSignup.rehydrate({
+      reference: 'FT-1700000000-ABCDEF',
+      companyName: 'Instalaciones CCTV S.A.S.',
+      adminName: 'Carlos Mendoza',
+      email: 'carlos@cctv.co',
+      phone: '+573001112233',
+      city: 'Medellín',
+      country: 'Colombia',
+      location: 'Medellín, Colombia',
+      passwordHash: 'hashed:Secret123!',
+      planCode: 'pro',
+      amountInCents: 24000000,
+      currency: 'COP',
+      status: 'COMPLETED',
+      expiresAt: new Date(Date.now() + 60_000),
+      failureReason: null,
+      tenantId: 'tenant-1',
+      userId: 'user-1',
+    });
+    const activateFromApprovedPayment = vi.fn();
+    const recordProcessed = vi.fn().mockResolvedValue(undefined);
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference: vi.fn().mockResolvedValue(completedPending),
+      markFailed: vi.fn(),
+    };
+
+    const useCase = new ProcessWompiWebhookUseCase(
+      createGateway(),
+      pendingRepo,
+      { activateFromApprovedPayment },
+      {
+        hasBeenProcessed: vi.fn().mockResolvedValue(false),
+        recordProcessed,
+      },
+    );
+
+    const result = await useCase.execute({ payload, headerChecksum: checksum });
+
+    expect(result).toEqual({
+      received: true,
+      duplicated: true,
+      action: 'IGNORED',
+      reference: 'FT-1700000000-ABCDEF',
+      status: 'APPROVED',
+    });
+    expect(activateFromApprovedPayment).not.toHaveBeenCalled();
+    expect(recordProcessed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GetCheckoutStatusUseCase', () => {
+  it('returns checkout status without exposing passwordHash or personal credentials', async () => {
+    const pending = PendingSignup.rehydrate({
+      reference: 'FT-SAFE-001',
+      companyName: 'Seguridad S.A.S.',
+      adminName: 'Admin Seguro',
+      email: 'admin@seguridad.co',
+      phone: '+573001112233',
+      city: 'Bogotá',
+      country: 'Colombia',
+      location: 'Bogotá, Colombia',
+      passwordHash: '$2b$12$secretbcryptvalue',
+      planCode: 'pro',
+      amountInCents: 24000000,
+      currency: 'COP',
+      status: 'PENDING_PAYMENT',
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      failureReason: null,
+      tenantId: null,
+      userId: null,
+      wompiTransactionId: null,
+    });
+    const pendingRepo: PendingSignupRepositoryPort = {
+      existsActiveUserByEmail: vi.fn(),
+      create: vi.fn(),
+      findByReference: vi.fn().mockResolvedValue(pending),
+      markFailed: vi.fn(),
+    };
+
+    const status = await new GetCheckoutStatusUseCase(pendingRepo).execute(
+      'FT-SAFE-001',
+    );
+    const serialized = JSON.stringify(status);
+
+    expect(status.status).toBe('PENDING_PAYMENT');
+    expect(status.activated).toBe(false);
+    expect(serialized).not.toContain('passwordHash');
+    expect(serialized).not.toContain('secretbcryptvalue');
+    expect(serialized).not.toContain('admin@seguridad.co');
+  });
+
+  it('reconciles authoritative APPROVED transaction via Wompi lookup if webhook has not arrived yet', async () => {
+    const baseProps = {
+      reference: 'FT-SYNC-001',
+      companyName: 'Seguridad S.A.S.',
+      adminName: 'Admin Seguro',
+      email: 'admin@seguridad.co',
+      phone: '+573001112233',
+      city: 'Bogotá',
+      country: 'Colombia',
+      location: 'Bogotá, Colombia',
+      passwordHash: '$2b$12$hash',
+      planCode: 'basico' as const,
+      amountInCents: 8000000,
+      currency: 'COP' as const,
+      status: 'PENDING_PAYMENT' as const,
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      failureReason: null,
+      tenantId: null,
+      userId: null,
+      wompiTransactionId: null,
+    };
+    const pendingBefore = PendingSignup.rehydrate(baseProps);
+    const completedAfter = PendingSignup.rehydrate({
+      ...baseProps,
+      status: 'COMPLETED',
+      tenantId: 'tenant-sync',
+      userId: 'user-sync',
+      wompiTransactionId: 'wompi-tx-99',
+    });
+
+    const findByReference = vi
+      .fn()
+      .mockResolvedValueOnce(pendingBefore)
+      .mockResolvedValueOnce(completedAfter);
+    const activateFromApprovedPayment = vi.fn().mockResolvedValue({
+      tenantId: 'tenant-sync',
+      userId: 'user-sync',
+      subscriptionId: 'sub-sync',
+      paymentTransactionId: 'pay-sync',
+      pendingSignupId: 'ps-sync',
+      alreadyCompleted: false,
+    });
+    const gateway: PaymentGatewayPort = {
+      createCheckoutPayload: vi.fn(),
+      verifyWebhookSignature: vi.fn(),
+      fetchTransactionById: vi.fn().mockResolvedValue({
+        id: 'wompi-tx-99',
+        reference: 'FT-SYNC-001',
+        status: 'APPROVED',
+        amountInCents: 8000000,
+        currency: 'COP',
+        paymentMethodType: 'NEQUI',
+      }),
+    };
+
+    const result = await new GetCheckoutStatusUseCase(
+      {
+        existsActiveUserByEmail: vi.fn(),
+        create: vi.fn(),
+        findByReference,
+        markFailed: vi.fn(),
+      },
+      gateway,
+      { activateFromApprovedPayment },
+    ).executeByTransactionId('wompi-tx-99');
+
+    expect(activateFromApprovedPayment).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('COMPLETED');
+    expect(result.activated).toBe(true);
+    expect(result.transactionId).toBe('wompi-tx-99');
+  });
 });
 
 describe('CreateCheckoutIntentUseCase', () => {
@@ -445,5 +732,37 @@ describe('WompiHttpGateway redirectUrl resolution', () => {
     expect(gateway.resolveRedirectUrl()).toBe(
       'https://fieldtasker.onrender.com/pago/exito',
     );
+  });
+
+  it('builds a clean Wompi checkoutUrl with https redirectUrl and integrity signature', () => {
+    const prevPub = process.env['WOMPI_PUBLIC_KEY'];
+    const prevInt = process.env['WOMPI_INTEGRITY_SECRET'];
+    process.env['WOMPI_PUBLIC_KEY'] = 'pub_test_abc';
+    process.env['WOMPI_INTEGRITY_SECRET'] = TEST_INTEGRITY_SECRET;
+    process.env['WOMPI_REDIRECT_URL'] =
+      'https://fieldtasker.onrender.com/pago/exito';
+
+    try {
+      const gateway = new WompiHttpGateway(new WompiSignatureVerifier());
+      const payload = gateway.createCheckoutPayload({
+        reference: 'FT-1700000-TEST',
+        amountInCents: 8000000,
+        currency: 'COP',
+      });
+
+      expect(payload.redirectUrl).toBe(
+        'https://fieldtasker.onrender.com/pago/exito',
+      );
+      expect(payload.checkoutUrl).toContain('https://checkout.wompi.co/p/?');
+      expect(payload.checkoutUrl).toContain('reference=FT-1700000-TEST');
+      expect(payload.checkoutUrl).toContain(
+        `redirect-url=${encodeURIComponent('https://fieldtasker.onrender.com/pago/exito')}`,
+      );
+    } finally {
+      if (prevPub === undefined) delete process.env['WOMPI_PUBLIC_KEY'];
+      else process.env['WOMPI_PUBLIC_KEY'] = prevPub;
+      if (prevInt === undefined) delete process.env['WOMPI_INTEGRITY_SECRET'];
+      else process.env['WOMPI_INTEGRITY_SECRET'] = prevInt;
+    }
   });
 });

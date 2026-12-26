@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -8,10 +9,12 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 import type {
   CreateProjectInputDto,
   CreateProjectTaskInputDto,
+  JoinProjectByInviteInputDto,
   UpdateProjectInputDto,
   UpdateTaskStatusInputDto,
   UploadEvidenceInputDto,
@@ -261,6 +264,74 @@ export class UploadEvidenceRequestDto {
       mimeType: this.mimeType,
       sizeBytes: this.sizeBytes,
       taskId: this.taskId,
+    };
+  }
+}
+
+export class JoinProjectByInviteRequestDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty({
+    message:
+      'El código QR, placa de 6 dígitos o enlace de invitación es obligatorio.',
+  })
+  @MaxLength(300)
+  inviteCode: string;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty({ message: 'El nombre completo es obligatorio.' })
+  @MaxLength(160)
+  fullName: string;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsEmail({}, { message: 'Debe proporcionar un correo electrónico válido.' })
+  @MaxLength(255)
+  email: string;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty({ message: 'El teléfono de contacto es obligatorio.' })
+  @MaxLength(40)
+  phone: string;
+
+  @IsString()
+  @MinLength(8, {
+    message: 'La contraseña debe tener al menos 8 caracteres.',
+  })
+  @MaxLength(128)
+  password: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+    const normalized = value.trim().toUpperCase();
+    return normalized === 'TECHNICIAN' ? 'TECH' : normalized;
+  })
+  @IsIn(['TECH', 'SUPERVISOR'], {
+    message:
+      'Las invitaciones de proyecto solo permiten los roles TECH o SUPERVISOR.',
+  })
+  role?: 'TECH' | 'SUPERVISOR';
+
+  toApplicationDto(): JoinProjectByInviteInputDto {
+    return {
+      inviteCode: this.inviteCode,
+      fullName: this.fullName,
+      email: this.email,
+      phone: this.phone,
+      password: this.password,
+      role: this.role,
     };
   }
 }

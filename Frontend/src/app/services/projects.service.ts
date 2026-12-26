@@ -6,8 +6,11 @@ import { AuthProfileResponse } from '../core/models/auth.model';
 import {
   CreateProjectPayload,
   CreateProjectTaskPayload,
+  JoinProjectByInvitePayload,
+  JoinProjectByInviteResponse,
   ProjectDetail,
   ProjectEvidenceItem,
+  ProjectInvitePreview,
   ProjectSummary,
   ProjectTaskItem,
   ProjectTaskStatus,
@@ -60,6 +63,19 @@ export class ProjectsService {
     return this.http.post<{ readonly projectId: string; readonly qrInviteCode: string }>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/qr-invite`,
       {},
+    );
+  }
+
+  resolveInvite(code: string): Observable<ProjectInvitePreview> {
+    return this.http.get<ProjectInvitePreview>(
+      `${this.apiBaseUrl}/projects/invites/${encodeURIComponent(code.trim())}`,
+    );
+  }
+
+  joinByInvite(payload: JoinProjectByInvitePayload): Observable<JoinProjectByInviteResponse> {
+    return this.http.post<JoinProjectByInviteResponse>(
+      `${this.apiBaseUrl}/projects/invites/join`,
+      payload,
     );
   }
 

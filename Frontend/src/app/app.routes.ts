@@ -13,6 +13,11 @@ const loadPaymentResult = () =>
     (m) => m.PaymentResultViewComponent,
   );
 
+const loadJoinInvite = () =>
+  import('./views/shared/join-invite/join-invite-view.component').then(
+    (m) => m.JoinInviteViewComponent,
+  );
+
 const loadLogin = () =>
   import('./views/login/login-view.component').then((m) => m.LoginViewComponent);
 
@@ -105,6 +110,31 @@ export const routes: Routes = [
     path: 'billing/result',
     title: 'Confirmación de pago — FieldTasker',
     loadComponent: loadPaymentResult,
+  },
+  {
+    path: 'unirse',
+    title: 'Unirse al proyecto — FieldTasker',
+    loadComponent: loadJoinInvite,
+  },
+  {
+    path: 'unirse/:code',
+    title: 'Unirse al proyecto — FieldTasker',
+    loadComponent: loadJoinInvite,
+  },
+  {
+    path: 'join',
+    title: 'Unirse al proyecto — FieldTasker',
+    loadComponent: loadJoinInvite,
+  },
+  {
+    path: 'join/:code',
+    title: 'Unirse al proyecto — FieldTasker',
+    loadComponent: loadJoinInvite,
+  },
+  {
+    path: 'invitacion/:code',
+    title: 'Unirse al proyecto — FieldTasker',
+    loadComponent: loadJoinInvite,
   },
   {
     path: 'acceso-denegado',
