@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
+import { PlanUsageBarComponent } from '../../components/billing/plan-usage-bar/plan-usage-bar.component';
 import {
   ApiRequestError,
   AuthProfileResponse,
@@ -10,17 +11,19 @@ import {
 } from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
 import { ProjectSummary } from '../../models/project-detail.model';
+import { EntitlementsService } from '../../services/entitlements.service';
 import { ProjectsService } from '../../services/projects.service';
 
 @Component({
   selector: 'app-projects-list-view',
-  imports: [RouterLink, ReactiveFormsModule],
+  imports: [RouterLink, ReactiveFormsModule, PlanUsageBarComponent],
   templateUrl: './projects-list-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
 export class ProjectsListViewComponent {
   private readonly projectsService = inject(ProjectsService);
+  private readonly entitlementsService = inject(EntitlementsService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
@@ -30,6 +33,8 @@ export class ProjectsListViewComponent {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly profile = signal<AuthProfileResponse | null>(null);
   protected readonly projects = signal<readonly ProjectSummary[]>([]);
+  protected readonly entitlements = this.entitlementsService.entitlements;
+  protected readonly upgradeNotice = this.entitlementsService.upgradeNotice;
   protected readonly showCreateModal = signal(false);
   protected readonly creating = signal(false);
   protected readonly createError = signal<string | null>(null);
@@ -57,6 +62,7 @@ export class ProjectsListViewComponent {
     forkJoin({
       profile: this.projectsService.getAuthProfile(),
       projects: this.projectsService.listProjects(),
+      entitlements: this.entitlementsService.fetchEntitlements().pipe(catchError(() => of(null))),
     })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -75,6 +81,10 @@ export class ProjectsListViewComponent {
           );
         },
       });
+  }
+
+  protected dismissUpgradeNotice(): void {
+    this.entitlementsService.dismissUpgradeNotice();
   }
 
   protected openCreateModal(): void {
@@ -117,10 +127,18 @@ export class ProjectsListViewComponent {
       .subscribe({
         next: (created) => {
           this.showCreateModal.set(false);
+          this.entitlementsService.dismissUpgradeNotice();
+          this.entitlementsService.refresh();
           this.createForm.reset({ name: '', clientName: '', city: 'Bogotá', address: '', description: '' });
           void this.router.navigate(['/projects', created.id]);
         },
         error: (error: unknown) => {
+          const notice = this.entitlementsService.handleEntitlementError(error);
+          if (notice) {
+            this.showCreateModal.set(false);
+            this.createError.set(null);
+            return;
+          }
           this.createError.set(
             error instanceof ApiRequestError ? error.message : 'No fue posible crear el proyecto.',
           );
@@ -129,6 +147,7 @@ export class ProjectsListViewComponent {
   }
 
   protected logout(): void {
+    this.entitlementsService.reset();
     this.authService.clearSession();
     void this.router.navigate(['/auth/login']);
   }

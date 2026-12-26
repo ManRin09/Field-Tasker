@@ -165,6 +165,55 @@ describe('Core HTTP Interceptors', () => {
     expect(authService.isSessionActive()).toBe(true);
     expect(navigateSpy).toHaveBeenCalledWith(['/acceso-denegado']);
   });
+
+  it('should NOT redirect to /acceso-denegado on 403 PLAN_LIMIT_REACHED or FEATURE_NOT_AVAILABLE and preserve error metadata', async () => {
+    authService.setSession(buildValidToken('ADMIN'));
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const limitCall = firstValueFrom(http.post(`${apiBaseUrl}/projects`, { name: 'Obra 6' }));
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(
+      {
+        success: false,
+        statusCode: 403,
+        code: 'PLAN_LIMIT_REACHED',
+        limit: 'maxProjects',
+        message: 'Has alcanzado el límite máximo de proyectos incluidos en tu plan actual.',
+        path: '/projects',
+        requestId: 'req-limit-403',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    await expect(limitCall).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'PLAN_LIMIT_REACHED',
+      limit: 'maxProjects',
+    });
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    const featureCall = firstValueFrom(
+      http.post(`${apiBaseUrl}/projects/torre-norte/qr-invite`, {}),
+    );
+    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte/qr-invite`).flush(
+      {
+        success: false,
+        statusCode: 403,
+        code: 'FEATURE_NOT_AVAILABLE',
+        feature: 'canUseQrCheckIn',
+        message: 'El acceso por QR no está incluido en tu plan actual.',
+        path: '/projects/torre-norte/qr-invite',
+        requestId: 'req-feature-403',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    await expect(featureCall).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'FEATURE_NOT_AVAILABLE',
+      feature: 'canUseQrCheckIn',
+    });
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('Core Route Guards', () => {

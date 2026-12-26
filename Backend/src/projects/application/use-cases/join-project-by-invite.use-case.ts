@@ -43,8 +43,16 @@ function extractInviteCode(rawInput: string): string {
   return trimmed;
 }
 
+export type MemberLimitChecker = (
+  tenantId: string,
+  role: InvitedCrewRole,
+) => Promise<void>;
+
 export class JoinProjectByInviteUseCase {
-  constructor(private readonly projectsRepository: ProjectsRepositoryPort) {}
+  constructor(
+    private readonly projectsRepository: ProjectsRepositoryPort,
+    private readonly assertCanAddMember?: MemberLimitChecker,
+  ) {}
 
   async resolveInvite(rawCode: string): Promise<ProjectInvitePreviewDto> {
     const code = extractInviteCode(rawCode);
@@ -97,6 +105,12 @@ export class JoinProjectByInviteUseCase {
     // Only TECH or invited SUPERVISOR can join via project invite; ADMIN always goes through billing.
     const role: InvitedCrewRole =
       input.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECH';
+
+    // Technicians and invited supervisors never pay; limits belong to the ADMIN's tenant.
+    if (this.assertCanAddMember) {
+      await this.assertCanAddMember(match.tenantId, role);
+    }
+
     const normalizedEmail = input.email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
 

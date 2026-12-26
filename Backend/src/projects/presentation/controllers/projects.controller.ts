@@ -11,8 +11,14 @@ import {
   Param,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import { EntitlementsService } from '../../../billing/entitlements.service.js';
+import {
+  FeatureFlagGuard,
+  RequireFeature,
+} from '../../../billing/guards/feature-flag.guard.js';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
@@ -68,6 +74,7 @@ export class ProjectsController {
     private readonly uploadProjectEvidenceUseCase: UploadProjectEvidenceUseCase,
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
     private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
+    private readonly entitlementsService: EntitlementsService,
   ) {}
 
   @Public()
@@ -117,6 +124,7 @@ export class ProjectsController {
     @Body() body: CreateProjectRequestDto,
   ): Promise<ProjectDetailDto> {
     try {
+      await this.entitlementsService.assertCanCreateProject(actor.tenantId);
       return await this.createProjectUseCase.execute(
         actor,
         body.toApplicationDto(),
@@ -189,6 +197,8 @@ export class ProjectsController {
   }
 
   @Roles(UserRole.ADMIN)
+  @UseGuards(FeatureFlagGuard)
+  @RequireFeature('canUseQrCheckIn')
   @Post(':id/qr-invite')
   @HttpCode(HttpStatus.OK)
   async rotateQrInvite(
@@ -250,6 +260,7 @@ export class ProjectsController {
     @Body() body: UploadEvidenceRequestDto,
   ): Promise<ProjectEvidenceItem> {
     try {
+      await this.entitlementsService.assertCanUploadEvidence(actor.tenantId);
       return await this.uploadProjectEvidenceUseCase.execute(
         actor,
         id,
@@ -261,6 +272,8 @@ export class ProjectsController {
   }
 
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @UseGuards(FeatureFlagGuard)
+  @RequireFeature('canExportPdf')
   @Get(':id/actas/:actaId/pdf')
   async getActaPdfMeta(
     @CurrentUser() actor: AuthenticatedUser,

@@ -127,6 +127,9 @@ export interface ApiSuccessEnvelope<T> {
 export interface ApiErrorEnvelope {
   readonly success: false;
   readonly statusCode: number;
+  readonly code?: string;
+  readonly limit?: string;
+  readonly feature?: string;
   readonly message: string | string[];
   readonly path?: string;
   readonly timestamp?: string;
@@ -135,6 +138,9 @@ export interface ApiErrorEnvelope {
 
 export class ApiRequestError extends Error {
   readonly statusCode: number;
+  readonly code: string | null;
+  readonly limit: string | null;
+  readonly feature: string | null;
   readonly messages: readonly string[];
   readonly path: string | null;
   readonly requestId: string | null;
@@ -142,6 +148,9 @@ export class ApiRequestError extends Error {
 
   constructor(params: {
     statusCode: number;
+    code?: string | null;
+    limit?: string | null;
+    feature?: string | null;
     message: string;
     messages?: readonly string[];
     path?: string | null;
@@ -151,9 +160,20 @@ export class ApiRequestError extends Error {
     super(params.message);
     this.name = 'ApiRequestError';
     this.statusCode = params.statusCode;
+    this.code = params.code ?? null;
+    this.limit = params.limit ?? null;
+    this.feature = params.feature ?? null;
     this.messages = params.messages ?? [params.message];
     this.path = params.path ?? null;
     this.requestId = params.requestId ?? null;
     this.originalError = params.originalError;
   }
+}
+
+export function isEntitlementApiError(error: unknown): error is ApiRequestError {
+  return (
+    error instanceof ApiRequestError &&
+    error.statusCode === 403 &&
+    (error.code === 'PLAN_LIMIT_REACHED' || error.code === 'FEATURE_NOT_AVAILABLE')
+  );
 }

@@ -28,6 +28,10 @@ import {
   PendingSignupReferenceConflictError,
 } from '../../domain/entities/pending-signup.entity.js';
 import { InvalidPlanError } from '../../domain/entities/plan.entity.js';
+import {
+  EntitlementsService,
+  type TenantEntitlementsDto,
+} from '../../entitlements.service.js';
 import { CreateCheckoutRequestDto } from '../dto/create-checkout-request.dto.js';
 
 @Controller('billing')
@@ -35,8 +39,17 @@ export class BillingController {
   constructor(
     private readonly createCheckoutIntentUseCase: CreateCheckoutIntentUseCase,
     private readonly getCheckoutStatusUseCase: GetCheckoutStatusUseCase,
+    private readonly entitlementsService: EntitlementsService,
     private readonly prisma: PrismaService,
   ) {}
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Get('entitlements')
+  async getTenantEntitlements(
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<TenantEntitlementsDto> {
+    return this.entitlementsService.getTenantEntitlements(actor.tenantId);
+  }
 
   @Roles(UserRole.ADMIN)
   @Get('subscription')

@@ -276,8 +276,15 @@
         </div>
       </header>
 
-      <!-- Mensajes de feedback de acciones -->
+      <!-- Mensajes de feedback de acciones y avisos de límite/plan -->
       <div class="px-6 pt-4 space-y-2">
+        <app-plan-usage-bar
+          [entitlements]="entitlements()"
+          [upgradeNotice]="upgradeNotice()"
+          [canManageBilling]="permissions().canManageBilling"
+          [compact]="true"
+          (dismissNotice)="dismissUpgradeNotice()"
+        />
         @if (actionFeedback(); as feedback) {
           <div
             class="bg-emerald-950/50 border border-emerald-500/40 px-4 py-2.5 text-xs text-emerald-200 rounded-none"

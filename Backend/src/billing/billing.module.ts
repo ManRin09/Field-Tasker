@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
+import { ProjectsModule } from '../projects/projects.module.js';
 import { CreateCheckoutIntentUseCase } from './application/use-cases/create-checkout-intent.use-case.js';
 import { GetCheckoutStatusUseCase } from './application/use-cases/get-checkout-status.use-case.js';
 import { ProcessWompiWebhookUseCase } from './application/use-cases/process-wompi-webhook.use-case.js';
@@ -18,6 +19,8 @@ import {
   WEBHOOK_EVENT_STORE_PORT,
   type WebhookEventStorePort,
 } from './domain/ports/webhook-event.store.port.js';
+import { EntitlementsService } from './entitlements.service.js';
+import { FeatureFlagGuard } from './guards/feature-flag.guard.js';
 import { WompiHttpGateway } from './infrastructure/gateways/wompi-http.gateway.js';
 import { WompiSignatureVerifier } from './infrastructure/gateways/wompi-signature.verifier.js';
 import { PrismaAccountActivationAdapter } from './infrastructure/persistence/prisma-account-activation.adapter.js';
@@ -27,9 +30,12 @@ import { BillingController } from './presentation/controllers/billing.controller
 import { WompiWebhooksController } from './presentation/controllers/wompi-webhooks.controller.js';
 
 @Module({
+  imports: [forwardRef(() => ProjectsModule)],
   controllers: [BillingController, WompiWebhooksController],
   providers: [
     WompiSignatureVerifier,
+    EntitlementsService,
+    FeatureFlagGuard,
     {
       provide: PENDING_SIGNUP_REPOSITORY_PORT,
       useClass: PrismaPendingSignupRepository,
@@ -102,6 +108,8 @@ import { WompiWebhooksController } from './presentation/controllers/wompi-webhoo
     CreateCheckoutIntentUseCase,
     ProcessWompiWebhookUseCase,
     GetCheckoutStatusUseCase,
+    EntitlementsService,
+    FeatureFlagGuard,
   ],
 })
 export class BillingModule {}

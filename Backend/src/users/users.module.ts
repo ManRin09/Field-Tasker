@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BillingModule } from '../billing/billing.module.js';
 import { CreateUserUseCase } from './application/use-cases/create-user.use-case.js';
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case.js';
 import { GetUserByIdUseCase } from './application/use-cases/get-user-by-id.use-case.js';
@@ -17,6 +18,7 @@ import { BcryptPasswordHasherAdapter } from './infrastructure/security/bcrypt-pa
 import { UsersController } from './presentation/controllers/users.controller.js';
 
 @Module({
+  imports: [BillingModule],
   controllers: [UsersController],
   providers: [
     {

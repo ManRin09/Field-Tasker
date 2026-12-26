@@ -9,7 +9,8 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
-import { combineLatest, filter, finalize, forkJoin, startWith } from 'rxjs';
+import { catchError, combineLatest, filter, finalize, forkJoin, of, startWith } from 'rxjs';
+import { PlanUsageBarComponent } from '../../../components/billing/plan-usage-bar/plan-usage-bar.component';
 import {
   ApiRequestError,
   AuthProfileResponse,
@@ -25,6 +26,7 @@ import {
   ProjectTaskItem,
   ProjectTaskStatus,
 } from '../../../models/project-detail.model';
+import { EntitlementsService } from '../../../services/entitlements.service';
 import { ProjectsService } from '../../../services/projects.service';
 
 export type ProjectSectionKey =
@@ -61,7 +63,7 @@ const PLAN_NAMES: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'app-project-detail-view',
-  imports: [RouterLink, ReactiveFormsModule],
+  imports: [RouterLink, ReactiveFormsModule, PlanUsageBarComponent],
   templateUrl: './project-detail-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -71,6 +73,7 @@ export class ProjectDetailViewComponent {
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly projectsService = inject(ProjectsService);
+  private readonly entitlementsService = inject(EntitlementsService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -81,6 +84,8 @@ export class ProjectDetailViewComponent {
 
   protected readonly profile = signal<AuthProfileResponse | null>(null);
   protected readonly project = signal<ProjectDetail | null>(null);
+  protected readonly entitlements = this.entitlementsService.entitlements;
+  protected readonly upgradeNotice = this.entitlementsService.upgradeNotice;
   protected readonly activeSection = signal<ProjectSectionKey>('resumen');
   protected readonly sidebarCollapsed = signal(false);
   protected readonly quickActionsOpen = signal(false);
@@ -193,6 +198,10 @@ export class ProjectDetailViewComponent {
           this.loadAuthenticatedProject(projectId);
         }
       });
+  }
+
+  protected dismissUpgradeNotice(): void {
+    this.entitlementsService.dismissUpgradeNotice();
   }
 
   protected reloadProject(): void {
@@ -379,10 +388,16 @@ export class ProjectDetailViewComponent {
             sizeBytes: 245_000,
             taskId: '',
           });
+          this.entitlementsService.dismissUpgradeNotice();
           this.actionFeedback.set(`Evidencia "${evidence.title}" cargada correctamente.`);
           this.refreshProjectOnly(current.id);
+          this.entitlementsService.refresh();
         },
         error: (error: unknown) => {
+          const notice = this.entitlementsService.handleEntitlementError(error);
+          if (notice) {
+            return;
+          }
           this.actionError.set(
             error instanceof ApiRequestError
               ? error.message
@@ -407,9 +422,15 @@ export class ProjectDetailViewComponent {
       .subscribe({
         next: ({ qrInviteCode }) => {
           this.project.update((prev) => (prev ? { ...prev, qrInviteCode } : prev));
+          this.entitlementsService.dismissUpgradeNotice();
           this.actionFeedback.set('Código QR de cuadrilla actualizado.');
         },
         error: (error: unknown) => {
+          const notice = this.entitlementsService.handleEntitlementError(error);
+          if (notice) {
+            this.qrModalOpen.set(false);
+            return;
+          }
           this.actionError.set(
             error instanceof ApiRequestError
               ? error.message
@@ -427,9 +448,14 @@ export class ProjectDetailViewComponent {
     this.clearActionBanners();
     this.projectsService.getActaPdfMeta(current.id, acta.id).subscribe({
       next: (meta) => {
+        this.entitlementsService.dismissUpgradeNotice();
         this.selectedActaPdf.set(meta);
       },
       error: (error: unknown) => {
+        const notice = this.entitlementsService.handleEntitlementError(error);
+        if (notice) {
+          return;
+        }
         this.actionError.set(
           error instanceof ApiRequestError
             ? error.message
@@ -568,6 +594,7 @@ export class ProjectDetailViewComponent {
     forkJoin({
       profile: this.projectsService.getAuthProfile(),
       project: this.projectsService.getProjectDetail(projectId),
+      entitlements: this.entitlementsService.fetchEntitlements().pipe(catchError(() => of(null))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

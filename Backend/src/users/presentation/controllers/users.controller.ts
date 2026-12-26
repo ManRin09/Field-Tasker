@@ -15,6 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import { EntitlementsService } from '../../../billing/entitlements.service.js';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
@@ -47,6 +48,7 @@ export class UsersController {
     private readonly getUserByIdUseCase: GetUserByIdUseCase,
     private readonly updateUserUseCase: UpdateUserUseCase,
     private readonly deleteUserUseCase: DeleteUserUseCase,
+    private readonly entitlementsService: EntitlementsService,
   ) {}
 
   @Post()
@@ -56,6 +58,15 @@ export class UsersController {
     @Body() body: CreateUserRequestDto,
   ): Promise<UserResponseDto> {
     try {
+      if (
+        body.role === UserRole.SUPERVISOR ||
+        body.role === UserRole.TECH
+      ) {
+        await this.entitlementsService.assertCanAddMember(
+          actor.tenantId,
+          body.role,
+        );
+      }
       return await this.createUserUseCase.execute(
         actor,
         body.toApplicationDto(),

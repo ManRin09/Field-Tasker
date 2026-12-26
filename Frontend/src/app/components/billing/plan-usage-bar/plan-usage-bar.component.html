@@ -1,0 +1,119 @@
+@if (upgradeNotice(); as notice) {
+  <div
+    class="mb-5 bg-amber-950/50 border border-ft-accent border-l-4 p-4 sm:p-5 rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+    role="alert"
+    data-testid="plan-upgrade-notice"
+  >
+    <div class="space-y-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <span
+          class="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider bg-ft-accent text-ft-canvas rounded-none"
+        >
+          {{ notice.code === 'PLAN_LIMIT_REACHED' ? 'LÍMITE ALCANZADO' : 'PLAN REQUERIDO' }}
+        </span>
+        <h3 class="text-sm font-bold text-ft-ink">{{ notice.title }}</h3>
+      </div>
+      <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
+        {{ notice.message }}
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      @if (canManageBilling()) {
+        <a
+          routerLink="/planes"
+          class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
+        >
+          Actualizar a {{ notice.recommendedPlan }}
+        </a>
+      }
+      <button
+        type="button"
+        (click)="onDismiss()"
+        aria-label="Cerrar aviso de plan"
+        class="px-3 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-ft-ink rounded-none cursor-pointer"
+      >
+        Cerrar
+      </button>
+    </div>
+  </div>
+}
+
+@if (entitlements(); as data) {
+  <section
+    class="bg-surface-container border border-surface-variant rounded-none"
+    [class.p-4]="compact()"
+    [class.p-5]="!compact()"
+    aria-label="Consumo y límites del plan"
+    data-testid="plan-usage-panel"
+  >
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-4 border-b border-surface-variant"
+    >
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">
+          Plan actual
+        </span>
+        <span
+          class="px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider bg-primary-container/20 border border-primary-container text-primary rounded-none"
+          data-testid="current-plan-badge"
+        >
+          {{ planDisplayName() }}
+        </span>
+        <span
+          class="px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 rounded-none"
+        >
+          {{ data.status }}
+        </span>
+      </div>
+
+      @if (canManageBilling()) {
+        <a
+          routerLink="/planes"
+          class="text-xs font-mono text-primary hover:text-primary-container underline underline-offset-4"
+        >
+          Ver planes y beneficios
+        </a>
+      }
+    </div>
+
+    <div
+      class="grid gap-4"
+      [class.grid-cols-2]="compact()"
+      [class.grid-cols-1]="!compact()"
+      [class.sm:grid-cols-2]="!compact()"
+      [class.lg:grid-cols-4]="!compact()"
+    >
+      @for (metric of metrics(); track metric.key) {
+        <div class="bg-surface-container-low border border-surface-variant p-3 rounded-none">
+          <div class="flex items-baseline justify-between gap-2 mb-2">
+            <span class="text-xs font-medium text-ft-muted">{{ metric.label }}</span>
+            <span
+              class="font-mono text-xs font-bold"
+              [class.text-red-400]="metric.reached"
+              [class.text-amber-300]="metric.warning"
+              [class.text-ft-ink]="!metric.reached && !metric.warning"
+            >
+              @if (metric.unlimited) {
+                {{ metric.used }} / Ilimitado
+              } @else {
+                {{ metric.used }} / {{ metric.max }}
+              }
+            </span>
+          </div>
+
+          <div class="h-1.5 w-full bg-surface-container-lowest">
+            <div
+              class="h-full transition-all"
+              [class.bg-red-500]="metric.reached"
+              [class.bg-amber-400]="metric.warning"
+              [class.bg-primary-container]="!metric.reached && !metric.warning && !metric.unlimited"
+              [class.bg-emerald-500]="metric.unlimited"
+              [style.width.%]="metric.unlimited ? 100 : metric.percent"
+            ></div>
+          </div>
+        </div>
+      }
+    </div>
+  </section>
+}

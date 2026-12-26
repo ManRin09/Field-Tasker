@@ -19,6 +19,9 @@ function parseErrorEnvelope(body: unknown): Partial<ApiErrorEnvelope> | null {
 
 function resolveErrorDetails(error: HttpErrorResponse): {
   readonly statusCode: number;
+  readonly code: string | null;
+  readonly limit: string | null;
+  readonly feature: string | null;
   readonly message: string;
   readonly messages: readonly string[];
   readonly path: string | null;
@@ -27,6 +30,18 @@ function resolveErrorDetails(error: HttpErrorResponse): {
   const envelope = parseErrorEnvelope(error.error);
   const statusCode =
     typeof envelope?.statusCode === 'number' ? envelope.statusCode : error.status || 500;
+  const code =
+    typeof envelope?.code === 'string' && envelope.code.trim().length > 0
+      ? envelope.code.trim()
+      : null;
+  const limit =
+    typeof envelope?.limit === 'string' && envelope.limit.trim().length > 0
+      ? envelope.limit.trim()
+      : null;
+  const feature =
+    typeof envelope?.feature === 'string' && envelope.feature.trim().length > 0
+      ? envelope.feature.trim()
+      : null;
   const path = typeof envelope?.path === 'string' ? envelope.path : (error.url ?? null);
   const requestId = typeof envelope?.requestId === 'string' ? envelope.requestId : null;
 
@@ -35,6 +50,9 @@ function resolveErrorDetails(error: HttpErrorResponse): {
     const messages = rawMessage.map((entry) => String(entry));
     return {
       statusCode,
+      code,
+      limit,
+      feature,
       message: messages[0],
       messages,
       path,
@@ -45,6 +63,9 @@ function resolveErrorDetails(error: HttpErrorResponse): {
   if (typeof rawMessage === 'string' && rawMessage.trim().length > 0) {
     return {
       statusCode,
+      code,
+      limit,
+      feature,
       message: rawMessage.trim(),
       messages: [rawMessage.trim()],
       path,
@@ -68,6 +89,9 @@ function resolveErrorDetails(error: HttpErrorResponse): {
 
   return {
     statusCode,
+    code,
+    limit,
+    feature,
     message,
     messages: [message],
     path,
@@ -107,7 +131,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             queryParams: isAuthPage ? undefined : { returnUrl: currentUrl },
           });
         } else if (details.statusCode === 403) {
-          if (!router.url.startsWith('/acceso-denegado')) {
+          const isPlanEntitlementError =
+            details.code === 'PLAN_LIMIT_REACHED' || details.code === 'FEATURE_NOT_AVAILABLE';
+          if (!isPlanEntitlementError && !router.url.startsWith('/acceso-denegado')) {
             void router.navigate(['/acceso-denegado']);
           }
         }
@@ -116,6 +142,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           () =>
             new ApiRequestError({
               statusCode: details.statusCode,
+              code: details.code,
+              limit: details.limit,
+              feature: details.feature,
               message: details.message,
               messages: details.messages,
               path: details.path,

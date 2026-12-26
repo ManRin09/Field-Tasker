@@ -96,6 +96,16 @@
         }
       </div>
 
+      <!-- Consumo y límites del plan + aviso de upgrade ante 403 -->
+      <div class="mb-8">
+        <app-plan-usage-bar
+          [entitlements]="entitlements()"
+          [upgradeNotice]="upgradeNotice()"
+          [canManageBilling]="permissions().canManageBilling"
+          (dismissNotice)="dismissUpgradeNotice()"
+        />
+      </div>
+
       @if (projects().length === 0) {
         <div class="bg-surface-container border border-surface-variant p-10 text-center rounded-none">
           <p class="text-base font-semibold text-ft-ink mb-2">Aún no hay proyectos registrados</p>

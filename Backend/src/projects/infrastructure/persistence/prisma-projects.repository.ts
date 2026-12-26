@@ -22,6 +22,7 @@ import type {
   ProjectsRepositoryPort,
   RegisteredInvitedMember,
   RegisterInvitedMemberInput,
+  TenantProjectUsageStats,
   UpdateProjectPersistenceInput,
   UploadEvidencePersistenceInput,
 } from '../../domain/ports/projects.repository.port.js';
@@ -74,6 +75,35 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     return projects.map((item) =>
       this.toRecord(item, crewMembers, tenantContext),
     );
+  }
+
+  async getTenantUsageStats(
+    tenantId: string,
+  ): Promise<TenantProjectUsageStats> {
+    const [, crewMembers] = await this.loadTenantData(tenantId);
+    const projects = this.ensureTenantProjects(tenantId, crewMembers);
+    const now = new Date();
+    const currentYear = now.getUTCFullYear();
+    const currentMonth = now.getUTCMonth();
+
+    let evidencesThisMonth = 0;
+    for (const project of projects) {
+      for (const evidence of project.evidences) {
+        const uploadedDate = new Date(evidence.uploadedAt);
+        if (
+          !Number.isNaN(uploadedDate.getTime()) &&
+          uploadedDate.getUTCFullYear() === currentYear &&
+          uploadedDate.getUTCMonth() === currentMonth
+        ) {
+          evidencesThisMonth += 1;
+        }
+      }
+    }
+
+    return {
+      projects: projects.length,
+      evidencesThisMonth,
+    };
   }
 
   async findByIdInTenant(

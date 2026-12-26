@@ -27,6 +27,11 @@ export interface RegisteredInvitedMember {
   readonly role: InvitedCrewRole;
 }
 
+export interface TenantProjectUsageStats {
+  readonly projects: number;
+  readonly evidencesThisMonth: number;
+}
+
 export const PROJECTS_REPOSITORY_PORT = Symbol('PROJECTS_REPOSITORY_PORT');
 
 export interface CreateProjectPersistenceInput {
@@ -106,4 +111,5 @@ export interface ProjectsRepositoryPort {
   registerInvitedMember?(
     input: RegisterInvitedMemberInput,
   ): Promise<RegisteredInvitedMember>;
+  getTenantUsageStats?(tenantId: string): Promise<TenantProjectUsageStats>;
 }

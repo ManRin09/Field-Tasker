@@ -15,6 +15,9 @@ import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
 export interface ApiErrorResponse {
   readonly success: false;
   readonly statusCode: number;
+  readonly code?: string;
+  readonly limit?: string;
+  readonly feature?: string;
   readonly message: string | string[];
   readonly path: string;
   readonly timestamp: string;
@@ -64,9 +67,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const isProduction = process.env['NODE_ENV'] === 'production';
 
     const prismaDetails = this.extractPrismaDetails(exception);
-    const { statusCode, message } = prismaDetails
+    const resolved = prismaDetails
       ? this.resolvePrismaException(prismaDetails, isProduction)
       : this.resolveNonPrismaException(exception, isProduction);
+    const { statusCode, message, code, limit, feature } = resolved;
 
     this.logException({
       exception,
@@ -80,6 +84,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const body: ApiErrorResponse = {
       success: false,
       statusCode,
+      ...(code ? { code } : {}),
+      ...(limit ? { limit } : {}),
+      ...(feature ? { feature } : {}),
       message,
       path,
       timestamp: new Date().toISOString(),
@@ -227,7 +234,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private resolvePrismaException(
     details: PrismaErrorDetails,
     isProduction: boolean,
-  ): { statusCode: number; message: string } {
+  ): {
+    statusCode: number;
+    message: string;
+    code?: string;
+    limit?: string;
+    feature?: string;
+  } {
     if (details.code === 'P2002') {
       const target = this.formatUniqueTarget(details.meta);
       return {
@@ -266,7 +279,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private resolveNonPrismaException(
     exception: unknown,
     isProduction: boolean,
-  ): { statusCode: number; message: string | string[] } {
+  ): {
+    statusCode: number;
+    message: string | string[];
+    code?: string;
+    limit?: string;
+    feature?: string;
+  } {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const exceptionResponse = exception.getResponse();
@@ -278,14 +297,40 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
         const record = exceptionResponse as Record<string, unknown>;
         const rawMessage = record['message'];
+        const code =
+          typeof record['code'] === 'string' && record['code'].trim().length > 0
+            ? record['code'].trim()
+            : undefined;
+        const limit =
+          typeof record['limit'] === 'string' &&
+          record['limit'].trim().length > 0
+            ? record['limit'].trim()
+            : undefined;
+        const feature =
+          typeof record['feature'] === 'string' &&
+          record['feature'].trim().length > 0
+            ? record['feature'].trim()
+            : undefined;
+
         if (typeof rawMessage === 'string' || Array.isArray(rawMessage)) {
           return {
             statusCode,
+            ...(code ? { code } : {}),
+            ...(limit ? { limit } : {}),
+            ...(feature ? { feature } : {}),
             message: Array.isArray(rawMessage)
               ? rawMessage.map((item) => String(item))
               : rawMessage,
           };
         }
+
+        return {
+          statusCode,
+          ...(code ? { code } : {}),
+          ...(limit ? { limit } : {}),
+          ...(feature ? { feature } : {}),
+          message: exception.message,
+        };
       }
 
       return { statusCode, message: exception.message };

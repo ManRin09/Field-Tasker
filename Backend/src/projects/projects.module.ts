@@ -1,4 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
+import { BillingModule } from '../billing/billing.module.js';
+import { EntitlementsService } from '../billing/entitlements.service.js';
 import { CreateProjectTaskUseCase } from './application/use-cases/create-project-task.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
 import { DeleteProjectUseCase } from './application/use-cases/delete-project.use-case.js';
@@ -17,6 +19,7 @@ import { PrismaProjectsRepository } from './infrastructure/persistence/prisma-pr
 import { ProjectsController } from './presentation/controllers/projects.controller.js';
 
 @Module({
+  imports: [forwardRef(() => BillingModule)],
   controllers: [ProjectsController],
   providers: [
     {
@@ -79,12 +82,18 @@ import { ProjectsController } from './presentation/controllers/projects.controll
     },
     {
       provide: JoinProjectByInviteUseCase,
-      useFactory: (repo: ProjectsRepositoryPort) =>
-        new JoinProjectByInviteUseCase(repo),
-      inject: [PROJECTS_REPOSITORY_PORT],
+      useFactory: (
+        repo: ProjectsRepositoryPort,
+        entitlementsService: EntitlementsService,
+      ) =>
+        new JoinProjectByInviteUseCase(repo, (tenantId, role) =>
+          entitlementsService.assertCanAddMember(tenantId, role),
+        ),
+      inject: [PROJECTS_REPOSITORY_PORT, EntitlementsService],
     },
   ],
   exports: [
+    PROJECTS_REPOSITORY_PORT,
     ListProjectsUseCase,
     GetProjectDetailUseCase,
     JoinProjectByInviteUseCase,

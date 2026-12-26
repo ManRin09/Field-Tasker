@@ -9,6 +9,39 @@ import { apiResponseInterceptor } from '../../../core/interceptors/api-response.
 import { authInterceptor } from '../../../core/interceptors/auth.interceptor';
 import { errorInterceptor } from '../../../core/interceptors/error.interceptor';
 import { AuthService } from '../../../core/services/auth.service';
+import { EntitlementsService } from '../../../services/entitlements.service';
+
+function buildEntitlementsResponse(plan: 'BASIC' | 'PRO' | 'PRO_PLUS' = 'PRO') {
+  const isBasic = plan === 'BASIC';
+  const isPlus = plan === 'PRO_PLUS';
+  return {
+    success: true,
+    data: {
+      plan,
+      planName: isPlus ? 'PRO PLUS' : plan,
+      status: 'ACTIVE',
+      limits: {
+        maxProjects: isPlus ? null : isBasic ? 5 : 25,
+        maxSupervisors: isPlus ? null : isBasic ? 1 : 5,
+        maxTechnicians: isPlus ? null : isBasic ? 5 : 20,
+        maxEvidencesPerMonth: isPlus ? null : isBasic ? 200 : 2000,
+      },
+      usage: {
+        projects: 3,
+        supervisors: 1,
+        technicians: 4,
+        evidencesThisMonth: 19,
+      },
+      features: {
+        canExportPdf: true,
+        canUseQrCheckIn: !isBasic,
+        canConnectGoogleDrive: !isBasic,
+        customBranding: isPlus,
+      },
+    },
+    timestamp: '2026-12-26T13:10:00.000Z',
+  };
+}
 
 function buildJwt(payload: Record<string, unknown>): string {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
@@ -148,6 +181,7 @@ function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenan
 describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
   let httpMock: HttpTestingController;
   let authService: AuthService;
+  let entitlementsService: EntitlementsService;
   let router: Router;
   let apiBaseUrl: string;
 
@@ -165,12 +199,14 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     httpMock = TestBed.inject(HttpTestingController);
     authService = TestBed.inject(AuthService);
+    entitlementsService = TestBed.inject(EntitlementsService);
     router = TestBed.inject(Router);
     apiBaseUrl = TestBed.inject(API_BASE_URL);
   });
 
   afterEach(() => {
     httpMock.verify();
+    entitlementsService.reset();
     authService.clearSession();
     localStorage.clear();
   });
@@ -197,9 +233,12 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(meReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
     const projectReq = httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`);
     expect(projectReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    const entitlementsReq = httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`);
+    expect(entitlementsReq.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
 
     meReq.flush(buildProfileResponse('ADMIN'));
     projectReq.flush(buildProjectDetailResponse('ADMIN'));
+    entitlementsReq.flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
     const el = harness.routeNativeElement as HTMLElement;
@@ -215,6 +254,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.textContent).toContain('Actividad en campo');
     expect(el.textContent).toContain('Configuración');
     expect(el.textContent).toContain('Plan Pro');
+    expect(el.querySelector('[data-testid="current-plan-badge"]')?.textContent?.trim()).toBe('PRO');
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('3 / 25');
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('4 / 20');
 
     const qrBtn = el.querySelector('#btn-invite-qr') as HTMLButtonElement;
     expect(qrBtn).not.toBeNull();
@@ -231,6 +273,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     httpMock
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('SUPERVISOR'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
     const el = harness.routeNativeElement as HTMLElement;
@@ -252,6 +297,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     httpMock
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('TECH'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
     const el = harness.routeNativeElement as HTMLElement;
@@ -278,10 +326,60 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     httpMock
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN', 'tenant-999'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('Acceso denegado');
     expect(el.textContent).not.toContain('Instalación Torre Norte');
+  });
+
+  it('shows inline plan upgrade notice on 403 FEATURE_NOT_AVAILABLE without breaking navigation', async () => {
+    authService.setSession(buildRoleToken('ADMIN'));
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .flush(buildEntitlementsResponse('BASIC'));
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="current-plan-badge"]')?.textContent?.trim()).toBe(
+      'BASIC',
+    );
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('3 / 5');
+
+    (el.querySelector('#btn-invite-qr') as HTMLButtonElement).click();
+    harness.detectChanges();
+    const rotateBtn = Array.from(el.querySelectorAll('#qr-panel button')).find((btn) =>
+      btn.textContent?.includes('Regenerar QR'),
+    ) as HTMLButtonElement;
+    rotateBtn.click();
+    harness.detectChanges();
+
+    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte/qr-invite`).flush(
+      {
+        success: false,
+        statusCode: 403,
+        code: 'FEATURE_NOT_AVAILABLE',
+        feature: 'canUseQrCheckIn',
+        message: 'El acceso por código QR no está incluido en tu plan BASIC.',
+        path: '/projects/torre-norte/qr-invite',
+        requestId: 'req-qr-basic',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    harness.detectChanges();
+
+    expect(router.url).toBe('/projects/torre-norte');
+    const notice = el.querySelector('[data-testid="plan-upgrade-notice"]');
+    expect(notice?.textContent).toContain('Función no incluida en tu plan actual');
+    expect(notice?.textContent).toContain('Actualizar a PRO');
   });
 });
