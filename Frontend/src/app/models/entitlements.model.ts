@@ -45,7 +45,7 @@ export interface TenantEntitlements {
 }
 
 export interface PlanUpgradeNotice {
-  readonly code: 'PLAN_LIMIT_REACHED' | 'FEATURE_NOT_AVAILABLE';
+  readonly code: 'PLAN_LIMIT_REACHED' | 'FEATURE_NOT_AVAILABLE' | 'PLAN_QR_NOT_ALLOWED';
   readonly title: string;
   readonly message: string;
   readonly limit: string | null;
@@ -85,7 +85,10 @@ export function buildPlanUpgradeNotice(error: unknown): PlanUpgradeNotice | null
   }
 
   const err = error as ApiRequestError;
-  const code = err.code as 'PLAN_LIMIT_REACHED' | 'FEATURE_NOT_AVAILABLE';
+  const code = err.code as
+    | 'PLAN_LIMIT_REACHED'
+    | 'FEATURE_NOT_AVAILABLE'
+    | 'PLAN_QR_NOT_ALLOWED';
 
   const recommendedPlan: 'PRO' | 'PRO PLUS' =
     err.feature === 'customBranding' ? 'PRO PLUS' : 'PRO';
@@ -93,7 +96,9 @@ export function buildPlanUpgradeNotice(error: unknown): PlanUpgradeNotice | null
   const title =
     code === 'PLAN_LIMIT_REACHED'
       ? 'Límite de tu plan alcanzado'
-      : 'Función no incluida en tu plan actual';
+      : code === 'PLAN_QR_NOT_ALLOWED'
+        ? 'Código QR no disponible en tu plan'
+        : 'Función no incluida en tu plan actual';
 
   return {
     code,

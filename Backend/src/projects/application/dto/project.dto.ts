@@ -60,6 +60,8 @@ export interface ProjectDetailDto {
   readonly signedActasCount: number;
   readonly evidencesCount: number;
   readonly qrInviteCode: string | null;
+  readonly qrJoinUrl?: string | null;
+  readonly qrDataUrl?: string | null;
   readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];

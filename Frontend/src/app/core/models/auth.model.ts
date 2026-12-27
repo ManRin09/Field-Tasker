@@ -198,6 +198,8 @@ export function isEntitlementApiError(error: unknown): error is ApiRequestError 
   return (
     error instanceof ApiRequestError &&
     error.statusCode === 403 &&
-    (error.code === 'PLAN_LIMIT_REACHED' || error.code === 'FEATURE_NOT_AVAILABLE')
+    (error.code === 'PLAN_LIMIT_REACHED' ||
+      error.code === 'FEATURE_NOT_AVAILABLE' ||
+      error.code === 'PLAN_QR_NOT_ALLOWED')
   );
 }

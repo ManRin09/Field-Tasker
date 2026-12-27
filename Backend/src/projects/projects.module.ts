@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { BillingModule } from '../billing/billing.module.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
+import { ProjectInvitesModule } from '../project-invites/project-invites.module.js';
 import { CreateProjectTaskUseCase } from './application/use-cases/create-project-task.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
 import { DeleteProjectTaskUseCase } from './application/use-cases/delete-project-task.use-case.js';
@@ -23,7 +24,10 @@ import { ProjectsController } from './presentation/controllers/projects.controll
 import { TasksController } from './presentation/controllers/tasks.controller.js';
 
 @Module({
-  imports: [forwardRef(() => BillingModule)],
+  imports: [
+    forwardRef(() => BillingModule),
+    forwardRef(() => ProjectInvitesModule),
+  ],
   controllers: [ProjectsController, TasksController],
   providers: [
     {

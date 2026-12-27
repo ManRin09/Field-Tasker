@@ -13,10 +13,12 @@ import {
   ProjectDetail,
   ProjectEvidenceItem,
   ProjectInvitePreview,
+  ProjectInviteQrJsonResponse,
   ProjectSummary,
   ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
+  RotateQrInviteResponse,
   SubmitTaskFormResponsePayload,
   UpdateProjectSettingsPayload,
   UploadEvidencePayload,
@@ -86,12 +88,36 @@ export class ProjectsService {
     );
   }
 
-  rotateQrInvite(
-    projectId: string,
-  ): Observable<{ readonly projectId: string; readonly qrInviteCode: string }> {
-    return this.http.post<{ readonly projectId: string; readonly qrInviteCode: string }>(
+  rotateQrInvite(projectId: string): Observable<RotateQrInviteResponse> {
+    return this.http.post<RotateQrInviteResponse>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/qr-invite`,
       {},
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  getProjectInviteQrBlob(projectId: string, inviteId: string): Observable<Blob> {
+    return this.http.get(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/invites/${encodeURIComponent(inviteId)}/qr`,
+      {
+        responseType: 'blob',
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  getProjectInviteQrJson(
+    projectId: string,
+    inviteId: string,
+  ): Observable<ProjectInviteQrJsonResponse> {
+    return this.http.get<ProjectInviteQrJsonResponse>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/invites/${encodeURIComponent(inviteId)}/qr`,
+      {
+        params: new HttpParams().set('format', 'json'),
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
     );
   }
 

@@ -122,6 +122,8 @@ export interface ProjectDetail {
   readonly signedActasCount: number;
   readonly evidencesCount: number;
   readonly qrInviteCode: string | null;
+  readonly qrJoinUrl?: string | null;
+  readonly qrDataUrl?: string | null;
   readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
@@ -186,6 +188,23 @@ export interface SubmitTaskFormResponsePayload {
   readonly formName?: string;
   readonly answers: Readonly<Record<string, TaskFormAnswerValue>>;
   readonly notes?: string;
+}
+
+export interface RotateQrInviteResponse {
+  readonly projectId: string;
+  readonly qrInviteCode: string;
+  readonly qrJoinUrl?: string;
+  readonly qrDataUrl?: string;
+}
+
+export interface ProjectInviteQrJsonResponse {
+  readonly inviteId: string;
+  readonly projectId: string;
+  readonly code: string;
+  readonly joinUrl: string;
+  readonly mimeType: 'image/png';
+  readonly qrDataUrl: string;
+  readonly qrBase64: string;
 }
 
 export interface ProjectInvitePreview {

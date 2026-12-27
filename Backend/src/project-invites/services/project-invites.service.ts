@@ -71,6 +71,7 @@ export interface InviteQrJsonResponseDto {
   readonly code: string;
   readonly joinUrl: string;
   readonly mimeType: 'image/png';
+  readonly qrDataUrl: string;
   readonly qrBase64: string;
 }
 
@@ -227,6 +228,7 @@ export class ProjectInvitesService {
 
     const joinUrl = buildInviteJoinUrl(invite.code);
     const pngBuffer = await this.qrCodeService.generatePngBuffer(joinUrl);
+    const dataUrl = `data:image/png;base64,${pngBuffer.toString('base64')}`;
 
     return {
       pngBuffer,
@@ -236,7 +238,8 @@ export class ProjectInvitesService {
         code: invite.code,
         joinUrl,
         mimeType: 'image/png',
-        qrBase64: `data:image/png;base64,${pngBuffer.toString('base64')}`,
+        qrDataUrl: dataUrl,
+        qrBase64: dataUrl,
       },
     };
   }

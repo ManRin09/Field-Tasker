@@ -94,6 +94,11 @@ function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenan
       signedActasCount: 2,
       evidencesCount: 19,
       qrInviteCode: role === 'ADMIN' ? 'FT-TN-4092' : null,
+      qrJoinUrl: role === 'ADMIN' ? 'https://fieldtasker.app/join?code=FT-TN-4092' : null,
+      qrDataUrl:
+        role === 'ADMIN'
+          ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+          : null,
       location: {
         address: 'Calle 127 #15-40',
         city: 'Bogotá',
@@ -257,6 +262,37 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     qrBtn.click();
     harness.detectChanges();
     expect(el.querySelector('#qr-panel')?.textContent).toContain('FT-TN-4092');
+    const qrImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
+    expect(qrImg).not.toBeNull();
+    expect(qrImg.getAttribute('src')).toContain('data:image/png;base64,');
+    const downloadBtn = el.querySelector('[data-testid="btn-download-qr"]') as HTMLButtonElement;
+    expect(downloadBtn.disabled).toBe(false);
+
+    // Regenerating QR updates both code and rendered <img src> immediately
+    const rotatedDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9QzwAEjDAGACSVAQTj9n1qAAAAAElFTkSuQmCC';
+    const rotateBtn = Array.from(el.querySelectorAll('#qr-panel button')).find((btn) =>
+      btn.textContent?.includes('Regenerar QR'),
+    ) as HTMLButtonElement;
+    rotateBtn.click();
+    harness.detectChanges();
+    expect(el.querySelector('[data-testid="qr-loading"]')).not.toBeNull();
+
+    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte/qr-invite`).flush({
+      success: true,
+      data: {
+        projectId: 'torre-norte',
+        qrInviteCode: 'FT-TN-9999',
+        qrJoinUrl: 'https://fieldtasker.app/join?code=FT-TN-9999',
+        qrDataUrl: rotatedDataUrl,
+      },
+      timestamp: '2026-12-26T21:00:00.000Z',
+    });
+    harness.detectChanges();
+
+    expect(el.querySelector('#qr-panel')?.textContent).toContain('FT-TN-9999');
+    const updatedImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
+    expect(updatedImg.getAttribute('src')).toBe(rotatedDataUrl);
   });
 
   it('enforces SUPERVISOR permissions: hides Configuración/QR/billing/task-delete, allows task create & respond, blocks /configuracion route', async () => {
@@ -402,9 +438,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       {
         success: false,
         statusCode: 403,
-        code: 'FEATURE_NOT_AVAILABLE',
+        code: 'PLAN_QR_NOT_ALLOWED',
         feature: 'canUseQrCheckIn',
-        message: 'El acceso por código QR no está incluido en tu plan BASIC.',
+        message: 'La generación y descarga de códigos QR está disponible únicamente en los planes PRO y PRO PLUS.',
         path: '/projects/torre-norte/qr-invite',
         requestId: 'req-qr-basic',
       },
@@ -414,7 +450,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     expect(router.url).toBe('/projects/torre-norte');
     const notice = el.querySelector('[data-testid="plan-upgrade-notice"]');
-    expect(notice?.textContent).toContain('Función no incluida en tu plan actual');
+    expect(notice?.textContent).toContain('Código QR no disponible en tu plan');
     expect(notice?.textContent).toContain('Actualizar a PRO');
   });
 });

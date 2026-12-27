@@ -99,7 +99,10 @@ export class ProjectDetailViewComponent {
   protected readonly qrModalOpen = signal(false);
 
   protected readonly rotatingQr = signal(false);
+  protected readonly qrImageUrl = signal<string | null>(null);
+  protected readonly qrError = signal<string | null>(null);
   protected readonly creatingTask = signal(false);
+  private activeBlobUrl: string | null = null;
   protected readonly updatingTaskId = signal<string | null>(null);
   protected readonly deletingTaskId = signal<string | null>(null);
   protected readonly formModalTask = signal<ProjectTaskItem | null>(null);
@@ -217,6 +220,8 @@ export class ProjectDetailViewComponent {
       window.addEventListener('resize', onResize, { passive: true });
       this.destroyRef.onDestroy(() => window.removeEventListener('resize', onResize));
     }
+
+    this.destroyRef.onDestroy(() => this.revokeActiveBlobUrl());
 
     const navEvents$ = this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -558,16 +563,34 @@ export class ProjectDetailViewComponent {
     }
 
     this.rotatingQr.set(true);
+    this.qrError.set(null);
     this.clearActionBanners();
 
     this.projectsService
       .rotateQrInvite(current.id)
       .pipe(finalize(() => this.rotatingQr.set(false)))
       .subscribe({
-        next: ({ qrInviteCode }) => {
-          this.project.update((prev) => (prev ? { ...prev, qrInviteCode } : prev));
-          this.entitlementsService.dismissUpgradeNotice();
-          this.actionFeedback.set('Código QR de cuadrilla actualizado.');
+        next: (res) => {
+          this.project.update((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  qrInviteCode: res.qrInviteCode,
+                  qrJoinUrl: res.qrJoinUrl ?? prev.qrJoinUrl ?? null,
+                  qrDataUrl: res.qrDataUrl ?? null,
+                }
+              : prev,
+          );
+          const nextQrUrl = this.sanitizeQrImageSource(res.qrDataUrl);
+          this.setQrImageUrl(nextQrUrl);
+          if (!nextQrUrl) {
+            this.qrError.set(
+              'El servidor actualizó el código, pero no devolvió la imagen QR.',
+            );
+          } else {
+            this.entitlementsService.dismissUpgradeNotice();
+            this.actionFeedback.set('Código QR de cuadrilla actualizado.');
+          }
         },
         error: (error: unknown) => {
           const notice = this.entitlementsService.handleEntitlementError(error);
@@ -575,13 +598,41 @@ export class ProjectDetailViewComponent {
             this.qrModalOpen.set(false);
             return;
           }
-          this.actionError.set(
+          const message =
             error instanceof ApiRequestError
               ? error.message
-              : 'No fue posible regenerar el código QR.',
-          );
+              : 'No fue posible regenerar el código QR.';
+          this.qrError.set(message);
+          this.actionError.set(message);
         },
       });
+  }
+
+  protected downloadQrImage(): void {
+    const current = this.project();
+    const src = this.qrImageUrl();
+    if (!current || !src || typeof document === 'undefined') {
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = src;
+    anchor.download = `qr-${current.qrInviteCode ?? current.code}.png`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  }
+
+  protected copyQrJoinUrl(): void {
+    const current = this.project();
+    const url =
+      current?.qrJoinUrl ??
+      (current?.qrInviteCode ? `/unirse/${current.qrInviteCode}` : null);
+    if (!url || typeof navigator === 'undefined' || !navigator.clipboard) {
+      return;
+    }
+    void navigator.clipboard.writeText(url).then(() => {
+      this.actionFeedback.set('Enlace de invitación copiado al portapapeles.');
+    });
   }
 
   protected openActaPdf(acta: ProjectActaItem): void {
@@ -776,6 +827,8 @@ export class ProjectDetailViewComponent {
 
           this.profile.set(profile);
           this.project.set(project);
+          this.setQrImageUrl(this.sanitizeQrImageSource(project.qrDataUrl));
+          this.qrError.set(null);
           this.patchSettingsForm(project);
           this.viewState.set('READY');
         },
@@ -803,6 +856,7 @@ export class ProjectDetailViewComponent {
       .subscribe({
         next: (updated) => {
           this.project.set(updated);
+          this.setQrImageUrl(this.sanitizeQrImageSource(updated.qrDataUrl));
           this.patchSettingsForm(updated);
         },
       });
@@ -819,6 +873,37 @@ export class ProjectDetailViewComponent {
       country: project.location.country,
       referenceNotes: project.location.referenceNotes,
     });
+  }
+
+  private sanitizeQrImageSource(raw: string | null | undefined): string | null {
+    if (typeof raw !== 'string') {
+      return null;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return null;
+    }
+    if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) {
+      return trimmed;
+    }
+    return null;
+  }
+
+  private setQrImageUrl(nextUrl: string | null): void {
+    if (this.activeBlobUrl && this.activeBlobUrl !== nextUrl) {
+      this.revokeActiveBlobUrl();
+    }
+    if (nextUrl?.startsWith('blob:')) {
+      this.activeBlobUrl = nextUrl;
+    }
+    this.qrImageUrl.set(nextUrl);
+  }
+
+  private revokeActiveBlobUrl(): void {
+    if (this.activeBlobUrl && typeof URL !== 'undefined') {
+      URL.revokeObjectURL(this.activeBlobUrl);
+      this.activeBlobUrl = null;
+    }
   }
 
   private clearActionBanners(): void {

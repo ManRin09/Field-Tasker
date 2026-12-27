@@ -666,31 +666,75 @@
             <section class="space-y-6">
               @if (permissions().canManageCrewQr) {
                 <div
-                  id="qr-panel"
+                  id="qr-panel-section"
                   class="bg-surface-container border border-primary-container/50 p-6 rounded-lg flex flex-col md:flex-row md:items-center justify-between gap-6"
                 >
-                  <div>
-                    <h2 class="text-lg font-bold text-ft-ink mb-1">
-                      Acceso rápido por código QR
-                    </h2>
-                    <p class="text-sm text-ft-muted max-w-xl">
-                      Comparte este código con tus técnicos para unirlos directamente a
-                      {{ currentProject.name }} sin configuraciones manuales.
-                    </p>
-                    <p
-                      class="mt-4 inline-block px-4 py-2 font-mono text-base font-bold text-primary bg-surface-container-lowest border border-surface-variant rounded-[6px]"
-                    >
-                      {{ currentProject.qrInviteCode }}
-                    </p>
+                  <div class="space-y-3">
+                    <div>
+                      <h2 class="text-lg font-bold text-ft-ink mb-1">
+                        Acceso rápido por código QR
+                      </h2>
+                      <p class="text-sm text-ft-muted max-w-xl">
+                        Comparte este código con tus técnicos para unirlos directamente a
+                        {{ currentProject.name }} sin configuraciones manuales.
+                      </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <p
+                        class="inline-block px-4 py-2 font-mono text-base font-bold text-primary bg-surface-container-lowest border border-surface-variant rounded-[6px]"
+                      >
+                        {{ currentProject.qrInviteCode }}
+                      </p>
+                      <button
+                        type="button"
+                        (click)="rotateQrInvite()"
+                        [disabled]="rotatingQr()"
+                        class="ft-btn-tactile px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
+                      >
+                        {{ rotatingQr() ? 'Regenerando...' : 'Regenerar código QR' }}
+                      </button>
+                      <button
+                        type="button"
+                        (click)="downloadQrImage()"
+                        [disabled]="!qrImageUrl() || rotatingQr()"
+                        class="ft-btn-tactile px-4 py-2.5 text-xs font-semibold uppercase tracking-wider border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer disabled:opacity-50"
+                      >
+                        Descargar QR
+                      </button>
+                    </div>
+                    @if (qrError(); as err) {
+                      <p class="text-xs text-red-300" role="alert">{{ err }}</p>
+                    }
                   </div>
-                  <button
-                    type="button"
-                    (click)="rotateQrInvite()"
-                    [disabled]="rotatingQr()"
-                    class="ft-btn-tactile px-5 py-3 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60 shrink-0"
-                  >
-                    {{ rotatingQr() ? 'Regenerando...' : 'Regenerar código QR' }}
-                  </button>
+
+                  <div class="shrink-0 flex flex-col items-center gap-2">
+                    @if (rotatingQr()) {
+                      <div
+                        class="ft-skeleton w-44 h-44 rounded-[6px] border border-surface-variant"
+                        role="status"
+                        aria-label="Generando código QR"
+                      ></div>
+                    } @else if (qrImageUrl(); as qrSrc) {
+                      <img
+                        [src]="qrSrc"
+                        [alt]="'Código QR de invitación para ' + currentProject.name"
+                        width="176"
+                        height="176"
+                        class="w-44 h-44 bg-white p-2 rounded-[6px] border border-surface-variant object-contain block"
+                      />
+                    } @else {
+                      <div
+                        class="w-44 h-44 bg-surface-container-lowest border border-dashed border-surface-variant rounded-[6px] flex flex-col items-center justify-center p-4 text-center gap-2"
+                      >
+                        <span class="material-symbols-outlined text-[36px] text-outline">
+                          qr_code_2
+                        </span>
+                        <span class="text-[11px] text-ft-muted leading-snug">
+                          Imagen QR disponible en planes PRO y PRO PLUS
+                        </span>
+                      </div>
+                    }
+                  </div>
                 </div>
               }
 
@@ -1051,11 +1095,41 @@
           </p>
 
           <div
-            class="bg-surface-container-lowest border border-surface-variant p-5 text-center mb-5 space-y-2 rounded-[6px]"
+            class="bg-surface-container-lowest border border-surface-variant p-5 text-center mb-5 space-y-3 rounded-[6px]"
           >
-            <span class="material-symbols-outlined text-primary text-[64px] block mb-2"
-              >qr_code_2</span
-            >
+            @if (rotatingQr()) {
+              <div
+                class="ft-skeleton w-48 h-48 mx-auto rounded-[6px] border border-surface-variant"
+                role="status"
+                data-testid="qr-loading"
+              >
+                <span class="sr-only">Generando código QR...</span>
+              </div>
+            } @else if (qrImageUrl(); as qrSrc) {
+              <img
+                [src]="qrSrc"
+                [alt]="'Código QR de invitación para ' + currentProject.name"
+                width="200"
+                height="200"
+                class="w-48 h-48 mx-auto bg-white p-2.5 rounded-[6px] border border-surface-variant object-contain block"
+                data-testid="qr-code-image"
+              />
+            } @else {
+              <div
+                class="w-48 h-48 mx-auto bg-surface-container border border-dashed border-surface-variant rounded-[6px] flex flex-col items-center justify-center p-4 gap-2"
+                data-testid="qr-unavailable"
+              >
+                <span class="material-symbols-outlined text-outline text-[40px]">qr_code_2</span>
+                <p class="text-[11px] text-ft-muted leading-snug">
+                  La imagen QR requiere plan PRO o PRO PLUS. El código alfanumérico sigue activo.
+                </p>
+              </div>
+            }
+
+            @if (qrError(); as err) {
+              <p class="text-xs text-red-300" role="alert">{{ err }}</p>
+            }
+
             <span class="font-mono text-base font-bold text-ft-ink tracking-wider block">
               {{ currentProject.qrInviteCode }}
             </span>
@@ -1064,26 +1138,46 @@
                 Placa de 6 dígitos: <strong class="text-ft-ink">{{ plateCode }}</strong>
               </p>
             }
-            @if (currentProject.qrInviteCode) {
-              <p class="font-mono text-[11px] text-ft-muted break-all">
-                Enlace directo: /unirse/{{ currentProject.qrInviteCode }}
-              </p>
+            @if (currentProject.qrJoinUrl || currentProject.qrInviteCode) {
+              <div class="flex items-center justify-center gap-2">
+                <p class="font-mono text-[11px] text-ft-muted break-all">
+                  {{ currentProject.qrJoinUrl ?? '/unirse/' + currentProject.qrInviteCode }}
+                </p>
+                <button
+                  type="button"
+                  (click)="copyQrJoinUrl()"
+                  title="Copiar enlace"
+                  class="ft-btn-tactile p-1 text-ft-muted hover:text-primary cursor-pointer shrink-0"
+                >
+                  <span class="material-symbols-outlined text-[16px]">content_copy</span>
+                </button>
+              </div>
             }
           </div>
 
-          <div class="flex justify-between gap-3">
+          <div class="flex flex-wrap justify-between gap-2">
             <button
               type="button"
               (click)="rotateQrInvite()"
               [disabled]="rotatingQr()"
-              class="ft-btn-tactile px-4 py-2 text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
+              class="ft-btn-tactile px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
             >
               {{ rotatingQr() ? 'Regenerando...' : 'Regenerar QR' }}
             </button>
             <button
               type="button"
+              (click)="downloadQrImage()"
+              [disabled]="!qrImageUrl() || rotatingQr()"
+              data-testid="btn-download-qr"
+              class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer disabled:opacity-50"
+            >
+              <span class="material-symbols-outlined text-[15px]">download</span>
+              <span>Descargar QR</span>
+            </button>
+            <button
+              type="button"
               (click)="closeQrPanel()"
-              class="ft-btn-tactile px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer"
+              class="ft-btn-tactile px-3.5 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer"
             >
               Cerrar
             </button>

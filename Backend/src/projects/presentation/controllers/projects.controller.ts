@@ -22,6 +22,8 @@ import { CurrentUser } from '../../../core/decorators/current-user.decorator.js'
 import { Public } from '../../../core/decorators/public.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
+import { QrCodeService } from '../../../project-invites/services/qr-code.service.js';
+import { buildInviteJoinUrl } from '../../../project-invites/utils/invite-code.util.js';
 import type {
   JoinProjectByInviteResponseDto,
   ProjectDetailDto,
@@ -74,6 +76,7 @@ export class ProjectsController {
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
     private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
     private readonly entitlementsService: EntitlementsService,
+    private readonly qrCodeService: QrCodeService,
   ) {}
 
   @Public()
@@ -144,7 +147,24 @@ export class ProjectsController {
     @Param('id') id: string,
   ): Promise<ProjectDetailDto> {
     try {
-      return await this.getProjectDetailUseCase.execute(actor, id);
+      const detail = await this.getProjectDetailUseCase.execute(actor, id);
+      if (!detail.qrInviteCode) {
+        return detail;
+      }
+      const qrJoinUrl = buildInviteJoinUrl(detail.qrInviteCode);
+      const entitlements = await this.entitlementsService.getTenantEntitlements(
+        actor.tenantId,
+      );
+      const qrDataUrl =
+        entitlements.status === 'ACTIVE' &&
+        entitlements.features.canUseQrCheckIn
+          ? await this.qrCodeService.generatePngDataUrl(qrJoinUrl)
+          : null;
+      return {
+        ...detail,
+        qrJoinUrl,
+        qrDataUrl,
+      };
     } catch (error) {
       this.rethrowDomainError(error);
     }
@@ -225,9 +245,22 @@ export class ProjectsController {
   async rotateQrInvite(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
-  ): Promise<{ readonly projectId: string; readonly qrInviteCode: string }> {
+  ): Promise<{
+    readonly projectId: string;
+    readonly qrInviteCode: string;
+    readonly qrJoinUrl: string;
+    readonly qrDataUrl: string;
+  }> {
     try {
-      return await this.rotateProjectQrUseCase.execute(actor, id);
+      const rotated = await this.rotateProjectQrUseCase.execute(actor, id);
+      const qrJoinUrl = buildInviteJoinUrl(rotated.qrInviteCode);
+      const qrDataUrl = await this.qrCodeService.generatePngDataUrl(qrJoinUrl);
+      return {
+        projectId: rotated.projectId,
+        qrInviteCode: rotated.qrInviteCode,
+        qrJoinUrl,
+        qrDataUrl,
+      };
     } catch (error) {
       this.rethrowDomainError(error);
     }

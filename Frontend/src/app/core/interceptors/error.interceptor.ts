@@ -136,7 +136,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         } else if (details.statusCode === 403) {
           const handleForbiddenInline = req.context.get(HANDLE_FORBIDDEN_INLINE);
           const isPlanEntitlementError =
-            details.code === 'PLAN_LIMIT_REACHED' || details.code === 'FEATURE_NOT_AVAILABLE';
+            details.code === 'PLAN_LIMIT_REACHED' ||
+            details.code === 'FEATURE_NOT_AVAILABLE' ||
+            details.code === 'PLAN_QR_NOT_ALLOWED';
           if (
             !handleForbiddenInline &&
             !isPlanEntitlementError &&
