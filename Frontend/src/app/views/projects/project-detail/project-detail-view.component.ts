@@ -65,6 +65,40 @@ const PLAN_NAMES: Readonly<Record<string, string>> = {
   PRO_PLUS: 'Plan Pro Plus',
 };
 
+const DEFAULT_PUBLIC_INVITE_BASE_URL = 'https://fieldtasker.onrender.com';
+
+const DISALLOWED_LOCAL_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '0.0.0.0',
+  '::1',
+  '127.0.0.1',
+]);
+
+function isLocalOrInvalidInviteUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /\s/.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return true;
+    }
+    const host = parsed.hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+    return (
+      !host ||
+      DISALLOWED_LOCAL_HOSTS.has(host) ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.localdomain') ||
+      /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+      !host.includes('.')
+    );
+  } catch {
+    return true;
+  }
+}
+
 @Component({
   selector: 'app-project-detail-view',
   imports: [RouterLink, ReactiveFormsModule, PlanUsageBarComponent, HasRoleDirective],
@@ -159,18 +193,15 @@ export class ProjectDetailViewComponent {
 
   protected readonly displayQrJoinUrl = computed<string | null>(() => {
     const current = this.project();
-    const backendUrl = current?.qrJoinUrl?.trim();
-    if (backendUrl) {
+    const backendUrl = current?.qrJoinUrl?.trim() ?? '';
+    if (backendUrl && !isLocalOrInvalidInviteUrl(backendUrl)) {
       return backendUrl;
     }
     const code = this.displayQrCode();
     if (!code) {
       return null;
     }
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      return `${window.location.origin}/join?code=${encodeURIComponent(code)}`;
-    }
-    return `/join?code=${encodeURIComponent(code)}`;
+    return `${DEFAULT_PUBLIC_INVITE_BASE_URL}/join?code=${encodeURIComponent(code)}`;
   });
 
   protected readonly roleDisplayName = computed(() => {

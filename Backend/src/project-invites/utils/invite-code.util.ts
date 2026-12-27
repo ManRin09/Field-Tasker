@@ -4,8 +4,60 @@ import { createHash, randomBytes } from 'node:crypto';
  * Unambiguous uppercase alphanumeric alphabet (excludes 0, O, 1, I, L).
  */
 const INVITE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const DEFAULT_DEV_FRONTEND_URL = 'http://localhost:4200';
+export const DEFAULT_PUBLIC_FRONTEND_URL = 'https://fieldtasker.onrender.com';
 const DEFAULT_PREFIX = 'FT';
+
+const DISALLOWED_LOCAL_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '0.0.0.0',
+  '::1',
+  '127.0.0.1',
+]);
+
+function stripWrappingQuotes(value: string): string {
+  return value.trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function isLocalOrDisallowedHostname(rawHostname: string): boolean {
+  const host = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) {
+    return true;
+  }
+  if (
+    DISALLOWED_LOCAL_HOSTS.has(host) ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.localdomain') ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    !host.includes('.')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizePublicBaseUrl(raw: string): string | null {
+  const cleaned = stripWrappingQuotes(raw);
+  if (!cleaned || /\s/.test(cleaned)) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(cleaned);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      isLocalOrDisallowedHostname(parsed.hostname)
+    ) {
+      return null;
+    }
+
+    const collapsedPath = parsed.pathname.replace(/\/{2,}/g, '/');
+    const cleanPath = collapsedPath.replace(/\/+$/, '');
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return null;
+  }
+}
 
 function sanitizePrefix(prefix?: string): string {
   const cleaned = (prefix ?? '')
@@ -87,23 +139,16 @@ export function resolveFrontendBaseUrl(): string {
     ...(process.env['FRONTEND_URL'] ?? '').split(','),
     ...(process.env['APP_URL'] ?? '').split(','),
     ...(process.env['APP_FRONTEND_URL'] ?? '').split(','),
-  ]
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+  ];
 
   for (const candidate of candidates) {
-    try {
-      const parsed = new URL(candidate);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        const cleanPath = parsed.pathname.replace(/\/+$/, '');
-        return `${parsed.origin}${cleanPath}`;
-      }
-    } catch {
-      // Skip malformed URL candidates
+    const sanitized = sanitizePublicBaseUrl(candidate);
+    if (sanitized) {
+      return sanitized;
     }
   }
 
-  return DEFAULT_DEV_FRONTEND_URL;
+  return DEFAULT_PUBLIC_FRONTEND_URL;
 }
 
 export function buildInviteJoinUrl(code: string): string {

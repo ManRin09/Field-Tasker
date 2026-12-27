@@ -94,7 +94,7 @@ function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenan
       signedActasCount: 2,
       evidencesCount: 19,
       qrInviteCode: role === 'ADMIN' ? 'FTTN4092' : null,
-      qrJoinUrl: role === 'ADMIN' ? 'http://localhost:4200/join?code=FTTN4092' : null,
+      qrJoinUrl: role === 'ADMIN' ? 'https://fieldtasker.onrender.com/join?code=FTTN4092' : null,
       qrDataUrl:
         role === 'ADMIN'
           ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -264,7 +264,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.querySelector('#qr-panel')?.textContent).toContain('FTTN4092');
     expect(el.querySelector('#qr-panel')?.textContent).not.toContain('FT-TN-4092');
     const joinUrlEl = el.querySelector('[data-testid="qr-join-url"]') as HTMLElement;
-    expect(joinUrlEl.textContent?.trim()).toBe('http://localhost:4200/join?code=FTTN4092');
+    expect(joinUrlEl.textContent?.trim()).toBe(
+      'https://fieldtasker.onrender.com/join?code=FTTN4092',
+    );
     expect(joinUrlEl.classList.contains('whitespace-nowrap')).toBe(true);
     expect(joinUrlEl.classList.contains('truncate')).toBe(true);
     const qrImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
@@ -288,7 +290,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       data: {
         projectId: 'torre-norte',
         qrInviteCode: 'FTTN9999',
-        qrJoinUrl: 'http://localhost:4200/join?code=FTTN9999',
+        qrJoinUrl: 'https://fieldtasker.onrender.com/join?code=FTTN9999',
         qrDataUrl: rotatedDataUrl,
       },
       timestamp: '2026-12-26T21:00:00.000Z',
@@ -297,7 +299,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     expect(el.querySelector('#qr-panel')?.textContent).toContain('FTTN9999');
     expect(el.querySelector('[data-testid="qr-join-url"]')?.textContent?.trim()).toBe(
-      'http://localhost:4200/join?code=FTTN9999',
+      'https://fieldtasker.onrender.com/join?code=FTTN9999',
     );
     const updatedImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
     expect(updatedImg.getAttribute('src')).toBe(rotatedDataUrl);
@@ -461,4 +463,40 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(notice?.textContent).toContain('Código QR no disponible en tu plan');
     expect(notice?.textContent).toContain('Actualizar a PRO');
   });
+
+  it.each([
+    'http://localhost:4200/join?code=FTTN4092',
+    'http://127.0.0.1:4200/join?code=FTTN4092',
+    'http://0.0.0.0:4200/join?code=FTTN4092',
+    'http://equipo.local/join?code=FTTN4092',
+    null,
+  ])(
+    'replaces empty or local qrJoinUrl (%s) with https://fieldtasker.onrender.com in the QR modal',
+    async (badUrl) => {
+      authService.setSession(buildSessionUser('ADMIN'));
+      const harness = await RouterTestingHarness.create('/projects/torre-norte');
+
+      httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN'));
+      const detail = buildProjectDetailResponse('ADMIN');
+      httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`).flush({
+        ...detail,
+        data: { ...detail.data, qrJoinUrl: badUrl },
+      });
+      httpMock
+        .expectOne(`${apiBaseUrl}/billing/entitlements`)
+        .flush(buildEntitlementsResponse('PRO'));
+      harness.detectChanges();
+
+      const el = harness.routeNativeElement as HTMLElement;
+      (el.querySelector('#btn-invite-qr') as HTMLButtonElement).click();
+      harness.detectChanges();
+
+      const joinUrlEl = el.querySelector('[data-testid="qr-join-url"]') as HTMLElement;
+      expect(joinUrlEl.textContent?.trim()).toBe(
+        'https://fieldtasker.onrender.com/join?code=FTTN4092',
+      );
+      expect(joinUrlEl.classList.contains('whitespace-nowrap')).toBe(true);
+      expect(joinUrlEl.classList.contains('truncate')).toBe(true);
+    },
+  );
 });

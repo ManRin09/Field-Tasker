@@ -203,7 +203,7 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
     email: 'admin@company2.com',
   };
 
-  it('generates unambiguous hyphen-free codes, normalizes hyphens, and builds env-driven join URLs without hardcoded fieldtasker.app', () => {
+  it('generates unambiguous hyphen-free codes, rejects local/invalid env URLs, and falls back to https://fieldtasker.onrender.com', () => {
     const prevFrontend = process.env['FRONTEND_URL'];
     const prevApp = process.env['APP_URL'];
     const prevAppFrontend = process.env['APP_FRONTEND_URL'];
@@ -217,15 +217,39 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
       expect(code).toMatch(/^OBRA[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/);
       expect(code).not.toContain('-');
 
-      const devUrl = buildInviteJoinUrl(code);
-      expect(devUrl).toBe(`http://localhost:4200/join?code=${code}`);
-      expect(devUrl).not.toContain('fieldtasker.app');
-      expect(normalizeInviteCode(devUrl)).toBe(code);
+      const fallbackUrl = buildInviteJoinUrl(code);
+      expect(fallbackUrl).toBe(
+        `https://fieldtasker.onrender.com/join?code=${code}`,
+      );
+      expect(fallbackUrl).not.toContain('localhost');
+      expect(fallbackUrl).not.toContain('fieldtasker.app');
+      expect(normalizeInviteCode(fallbackUrl)).toBe(code);
       expect(normalizeInviteCode('FT-QR-B5002A-F291')).toBe('FTQRB5002AF291');
       expect(hashInviteCode(code)).toBe(
         hashInviteCode(`  ${code.toLowerCase()} `),
       );
 
+      for (const localOrInvalid of [
+        'http://localhost:4200',
+        'http://127.0.0.1:4200',
+        'http://0.0.0.0:4200',
+        'http://mi-equipo.local',
+        'http://[::1]:4200',
+        'not-a-valid-url',
+      ]) {
+        process.env['FRONTEND_URL'] = localOrInvalid;
+        expect(buildInviteJoinUrl(code)).toBe(
+          `https://fieldtasker.onrender.com/join?code=${code}`,
+        );
+      }
+
+      process.env['FRONTEND_URL'] =
+        'http://localhost:4200, https://portal.fieldtasker.co///';
+      expect(buildInviteJoinUrl('FT-QR-B5002A-F291')).toBe(
+        'https://portal.fieldtasker.co/join?code=FTQRB5002AF291',
+      );
+
+      delete process.env['FRONTEND_URL'];
       process.env['APP_URL'] = 'https://portal.fieldtasker.co///';
       expect(buildInviteJoinUrl('FT-QR-B5002A-F291')).toBe(
         'https://portal.fieldtasker.co/join?code=FTQRB5002AF291',
