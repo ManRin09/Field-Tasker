@@ -2,16 +2,32 @@ import {
   BadRequestException,
   type ExecutionContext,
   ForbiddenException,
+  ValidationPipe,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import type { ProjectMemberStatus, UserRole } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { EntitlementsService } from '../../billing/entitlements.service.js';
+import { JwtTokenStrategy } from '../../Auth/infrastructure/security/jwt-token.strategy.js';
+import { EntitlementsService } from '../../billing/entitlements.service.js';
 import { RolesGuard } from '../../core/guards/roles.guard.js';
 import type {
   AuthenticatedRequest,
   AuthenticatedUser,
 } from '../../core/types/authenticated-user.type.js';
+import { CreateProjectTaskUseCase } from '../../projects/application/use-cases/create-project-task.use-case.js';
+import { CreateProjectUseCase } from '../../projects/application/use-cases/create-project.use-case.js';
+import { DeleteProjectTaskUseCase } from '../../projects/application/use-cases/delete-project-task.use-case.js';
+import { DeleteProjectUseCase } from '../../projects/application/use-cases/delete-project.use-case.js';
+import { GetProjectDetailUseCase } from '../../projects/application/use-cases/get-project-detail.use-case.js';
+import { JoinProjectByInviteUseCase } from '../../projects/application/use-cases/join-project-by-invite.use-case.js';
+import { ListProjectsUseCase } from '../../projects/application/use-cases/list-projects.use-case.js';
+import { RotateProjectQrUseCase } from '../../projects/application/use-cases/rotate-project-qr.use-case.js';
+import { SubmitTaskFormResponseUseCase } from '../../projects/application/use-cases/submit-task-form-response.use-case.js';
+import { UpdateProjectUseCase } from '../../projects/application/use-cases/update-project.use-case.js';
+import { UpdateTaskStatusUseCase } from '../../projects/application/use-cases/update-task-status.use-case.js';
+import { UploadProjectEvidenceUseCase } from '../../projects/application/use-cases/upload-project-evidence.use-case.js';
+import { ProjectsController } from '../../projects/presentation/controllers/projects.controller.js';
 import { ProjectInvitesController } from '../controllers/project-invites.controller.js';
 import { QrPlanGuard } from '../guards/qr-plan.guard.js';
 import type {
@@ -587,5 +603,110 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
       code: '409218',
     });
     expect(plateRedeemed.membershipStatus).toBe('PENDING');
+  });
+
+  it('routes GET /projects/invites/preview?code=... and /api/projects/invites/preview?code=... to previewInvite even when ProjectsController is registered first', async () => {
+    const { repo, invites } = createRepoFixture();
+    const code = 'FTQRB5002AD0E2';
+    const now = new Date();
+    invites.push({
+      id: 'inv-preview-route',
+      tenantId: 'company-1',
+      projectId: 'prj-company-1',
+      code,
+      codeHash: hashInviteCode(code),
+      roleAssigned: 'TECH',
+      expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
+      maxUses: 10,
+      usesCount: 0,
+      revokedAt: null,
+      createdById: 'admin-1',
+      createdAt: now,
+      updatedAt: now,
+      project: {
+        code: 'PRJ-A01',
+        name: 'Subestación Norte',
+        invitePlateCode: '409218',
+        tenant: {
+          name: 'Empresa Demo S.A.S.',
+          subscription: { status: 'ACTIVE' },
+        },
+      },
+    });
+
+    const entitlements = createEntitlementsStub('PRO');
+    const qrService = new QrCodeService();
+    const invitesService = new ProjectInvitesService(
+      repo,
+      entitlements,
+      qrService,
+    );
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [ProjectsController, ProjectInvitesController],
+      providers: [
+        { provide: ProjectInvitesService, useValue: invitesService },
+        { provide: EntitlementsService, useValue: entitlements },
+        { provide: QrCodeService, useValue: qrService },
+        { provide: JwtTokenStrategy, useValue: {} },
+        { provide: ListProjectsUseCase, useValue: {} },
+        { provide: GetProjectDetailUseCase, useValue: {} },
+        { provide: CreateProjectUseCase, useValue: {} },
+        { provide: UpdateProjectUseCase, useValue: {} },
+        { provide: DeleteProjectUseCase, useValue: {} },
+        { provide: CreateProjectTaskUseCase, useValue: {} },
+        { provide: UpdateTaskStatusUseCase, useValue: {} },
+        { provide: SubmitTaskFormResponseUseCase, useValue: {} },
+        { provide: DeleteProjectTaskUseCase, useValue: {} },
+        { provide: UploadProjectEvidenceUseCase, useValue: {} },
+        { provide: RotateProjectQrUseCase, useValue: {} },
+        { provide: JoinProjectByInviteUseCase, useValue: {} },
+      ],
+    }).compile();
+
+    const app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.listen(0);
+
+    try {
+      const address = app.getHttpServer().address() as { port: number };
+      const base = `http://127.0.0.1:${address.port}`;
+
+      for (const path of [
+        `/projects/invites/preview?code=${code}`,
+        `/api/projects/invites/preview?code=${code}`,
+      ]) {
+        const res = await fetch(`${base}${path}`);
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body).toEqual({
+          valid: true,
+          code,
+          plate: '409218',
+          companyName: 'Empresa Demo S.A.S.',
+          projectName: 'Subestación Norte',
+          roleAssigned: 'TECH',
+          requiresPayment: false,
+        });
+      }
+
+      const legacyRes = await fetch(`${base}/projects/invites/409218`);
+      expect(legacyRes.status).toBe(200);
+      const legacyBody = (await legacyRes.json()) as Record<string, unknown>;
+      expect(legacyBody).toMatchObject({
+        projectId: 'prj-company-1',
+        projectName: 'Subestación Norte',
+        companyName: 'Empresa Demo S.A.S.',
+        invitePlateCode: '409218',
+      });
+    } finally {
+      await app.close();
+    }
   });
 });

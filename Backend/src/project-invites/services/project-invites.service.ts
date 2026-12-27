@@ -63,6 +63,17 @@ export interface InvitePreviewResponseDto {
   readonly requiresPayment: false;
 }
 
+export interface LegacyInviteResolveDto {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly companyName: string;
+  readonly qrInviteCode: string;
+  readonly invitePlateCode: string;
+  readonly allowedRoles: readonly ('TECH' | 'SUPERVISOR')[];
+  readonly requiresPayment: false;
+}
+
 export interface RedeemInviteResponseDto {
   readonly redeemed: true;
   readonly inviteId: string;
@@ -325,6 +336,67 @@ export class ProjectInvitesService {
       companyName: project.companyName,
       projectName: project.name,
       roleAssigned: 'TECH',
+      requiresPayment: false,
+    };
+  }
+
+  async resolveInvite(rawCode: string): Promise<LegacyInviteResolveDto> {
+    const normalizedCode = normalizeInviteCode(rawCode);
+    if (!normalizedCode) {
+      throw new NotFoundException({
+        code: 'INVITE_NOT_FOUND',
+        message: `El código de invitación o placa "${rawCode}" no es válido o ha expirado.`,
+      });
+    }
+
+    const invite = await this.repository.findByCodeHash(
+      hashInviteCode(normalizedCode),
+    );
+    if (invite) {
+      this.assertInviteIsUsable(invite, new Date());
+      const subStatus = invite.project?.tenant?.subscription?.status;
+      if (subStatus && subStatus !== 'ACTIVE') {
+        throw new ForbiddenException({
+          code: 'INVITE_TENANT_INACTIVE',
+          message: 'La empresa emisora de esta invitación no se encuentra activa.',
+        });
+      }
+      return {
+        projectId: invite.projectId,
+        projectCode: invite.project?.code ?? '',
+        projectName: invite.project?.name ?? 'Proyecto FieldTasker',
+        companyName: invite.project?.tenant?.name ?? 'Empresa FieldTasker',
+        qrInviteCode: normalizeInviteCode(invite.code),
+        invitePlateCode: invite.project?.invitePlateCode ?? '',
+        allowedRoles: ['TECH', 'SUPERVISOR'],
+        requiresPayment: false,
+      };
+    }
+
+    const project =
+      await this.repository.findProjectByPublicInviteCode(normalizedCode);
+    if (!project) {
+      throw new NotFoundException({
+        code: 'INVITE_NOT_FOUND',
+        message: `El código de invitación o placa "${normalizedCode}" no es válido o ha expirado.`,
+      });
+    }
+
+    if (!project.tenantActive) {
+      throw new ForbiddenException({
+        code: 'INVITE_TENANT_INACTIVE',
+        message: 'La empresa emisora de esta invitación no se encuentra activa.',
+      });
+    }
+
+    return {
+      projectId: project.id,
+      projectCode: project.code,
+      projectName: project.name,
+      companyName: project.companyName,
+      qrInviteCode: normalizeInviteCode(project.qrInviteCode),
+      invitePlateCode: project.invitePlateCode,
+      allowedRoles: ['TECH', 'SUPERVISOR'],
       requiresPayment: false,
     };
   }

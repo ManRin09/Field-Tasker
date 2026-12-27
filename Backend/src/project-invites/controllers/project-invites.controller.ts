@@ -31,6 +31,7 @@ import {
   ProjectInvitesService,
   type InvitePreviewResponseDto,
   type InviteStatusResponseDto,
+  type LegacyInviteResolveDto,
   type ProjectInviteResponseDto,
   type RedeemInviteResponseDto,
 } from '../services/project-invites.service.js';
@@ -64,6 +65,14 @@ export class ProjectInvitesController {
     @Body() body: RedeemProjectInviteDto,
   ): Promise<RedeemInviteResponseDto> {
     return this.projectInvitesService.redeemInvite(actor, body);
+  }
+
+  @Public()
+  @Get('invites/:code')
+  async resolveInvite(
+    @Param('code') code: string,
+  ): Promise<LegacyInviteResolveDto> {
+    return this.projectInvitesService.resolveInvite(code);
   }
 
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)

@@ -26,8 +26,8 @@ import { PrismaModule } from './shared/prisma/prisma.module.js';
   imports: [
     PrismaModule,
     AuthModule,
-    BillingModule,
     ProjectInvitesModule,
+    BillingModule,
     ProjectsModule,
     UsersModule,
   ],

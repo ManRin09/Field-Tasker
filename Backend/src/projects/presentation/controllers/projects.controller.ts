@@ -38,7 +38,6 @@ import {
 import type {
   JoinProjectByInviteResponseDto,
   ProjectDetailDto,
-  ProjectInvitePreviewDto,
   ProjectSummaryDto,
 } from '../../application/dto/project.dto.js';
 import { CreateProjectTaskUseCase } from '../../application/use-cases/create-project-task.use-case.js';
@@ -90,18 +89,6 @@ export class ProjectsController {
     private readonly qrCodeService: QrCodeService,
     private readonly jwtTokenStrategy: JwtTokenStrategy,
   ) {}
-
-  @Public()
-  @Get('invites/:code')
-  async resolveInvite(
-    @Param('code') code: string,
-  ): Promise<ProjectInvitePreviewDto> {
-    try {
-      return await this.joinProjectByInviteUseCase.resolveInvite(code);
-    } catch (error) {
-      this.rethrowDomainError(error);
-    }
-  }
 
   @Public()
   @Post('invites/join')
