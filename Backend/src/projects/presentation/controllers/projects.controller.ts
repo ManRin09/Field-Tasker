@@ -10,9 +10,17 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import type { Request, Response } from 'express';
+import {
+  AUTH_SESSION_COOKIE_NAME,
+  buildAuthCookieOptions,
+} from '../../../Auth/infrastructure/security/auth-cookie.util.js';
+import { JwtTokenStrategy } from '../../../Auth/infrastructure/security/jwt-token.strategy.js';
 import { EntitlementsService } from '../../../billing/entitlements.service.js';
 import {
   FeatureFlagGuard,
@@ -80,6 +88,7 @@ export class ProjectsController {
     private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
     private readonly entitlementsService: EntitlementsService,
     private readonly qrCodeService: QrCodeService,
+    private readonly jwtTokenStrategy: JwtTokenStrategy,
   ) {}
 
   @Public()
@@ -99,11 +108,34 @@ export class ProjectsController {
   @HttpCode(HttpStatus.CREATED)
   async joinProjectByInvite(
     @Body() body: JoinProjectByInviteRequestDto,
-  ): Promise<JoinProjectByInviteResponseDto> {
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<
+    JoinProjectByInviteResponseDto & {
+      readonly accessToken: string;
+      readonly expiresIn: string;
+    }
+  > {
     try {
-      return await this.joinProjectByInviteUseCase.join(
+      const joined = await this.joinProjectByInviteUseCase.join(
         body.toApplicationDto(),
       );
+      const signed = this.jwtTokenStrategy.signAccessToken({
+        sub: joined.userId,
+        email: joined.email,
+        tenantId: joined.tenantId,
+        role: joined.role,
+      });
+      res.cookie(
+        AUTH_SESSION_COOKIE_NAME,
+        signed.accessToken,
+        buildAuthCookieOptions(signed.expiresIn, req),
+      );
+      return {
+        ...joined,
+        accessToken: signed.accessToken,
+        expiresIn: signed.expiresIn,
+      };
     } catch (error) {
       this.rethrowDomainError(error);
     }

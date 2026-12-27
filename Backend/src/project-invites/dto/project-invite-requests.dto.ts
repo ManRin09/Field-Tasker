@@ -83,6 +83,34 @@ export class RedeemProjectInviteDto {
   code: string;
 }
 
+export class PreviewProjectInviteQueryDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @IsNotEmpty({ message: 'El código de invitación es obligatorio.' })
+  @MaxLength(300)
+  code: string;
+}
+
+export class GetInviteStatusQueryDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsString()
+  @MaxLength(300)
+  code?: string;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsString()
+  @MaxLength(64)
+  projectId?: string;
+}
+
 export class GetInviteQrQueryDto {
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>

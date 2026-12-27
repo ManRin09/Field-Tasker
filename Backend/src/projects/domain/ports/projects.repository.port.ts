@@ -19,6 +19,8 @@ export interface RegisterInvitedMemberInput {
   readonly phone: string;
   readonly passwordHash: string;
   readonly role: InvitedCrewRole;
+  readonly inviteId?: string;
+  readonly membershipStatus?: 'PENDING' | 'APPROVED';
 }
 
 export interface RegisteredInvitedMember {

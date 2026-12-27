@@ -1,8 +1,9 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   Prisma,
   type Project as PrismaProjectModel,
+  ProjectMemberStatus,
   ProjectStatus as PrismaProjectStatus,
   SubscriptionStatus,
   UserRole,
@@ -104,6 +105,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         where,
         include: {
           members: {
+            where: { status: ProjectMemberStatus.APPROVED },
             select: { userId: true },
           },
         },
@@ -161,6 +163,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         },
         include: {
           members: {
+            where: { status: ProjectMemberStatus.APPROVED },
             select: { userId: true },
           },
         },
@@ -664,10 +667,15 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       },
     });
 
+    let inviteId: string | undefined;
+    let assignedRole: InvitedCrewRole | undefined;
+
     if (!found) {
       const inviteRow = await this.prisma.projectInvite.findUnique({
         where: { codeHash: hashInviteCode(compact) },
         select: {
+          id: true,
+          roleAssigned: true,
           revokedAt: true,
           expiresAt: true,
           usesCount: true,
@@ -690,6 +698,11 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         inviteRow.usesCount < inviteRow.maxUses
       ) {
         found = inviteRow.project;
+        inviteId = inviteRow.id;
+        assignedRole =
+          inviteRow.roleAssigned === UserRole.SUPERVISOR
+            ? 'SUPERVISOR'
+            : 'TECH';
       }
     }
 
@@ -707,6 +720,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         found.tenant.subscription?.status === SubscriptionStatus.ACTIVE,
       qrInviteCode: normalizeInviteCode(found.qrInviteCode),
       invitePlateCode: found.invitePlateCode,
+      ...(inviteId ? { inviteId, assignedRole } : {}),
     };
   }
 
@@ -726,7 +740,45 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       input.role === 'SUPERVISOR' ? UserRole.SUPERVISOR : UserRole.TECH;
 
     try {
+      const targetMembershipStatus =
+        input.membershipStatus === 'APPROVED'
+          ? ProjectMemberStatus.APPROVED
+          : ProjectMemberStatus.PENDING;
+
       const created = await this.prisma.$transaction(async (tx) => {
+        if (input.inviteId) {
+          const updatedInvite = await tx.projectInvite.updateMany({
+            where: {
+              id: input.inviteId,
+              tenantId: input.tenantId,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+            data: { usesCount: { increment: 1 } },
+          });
+          if (updatedInvite.count !== 1) {
+            throw new BadRequestException({
+              code: 'INVITE_EXHAUSTED',
+              message:
+                'El código de invitación ya no es válido o alcanzó el límite de usos.',
+            });
+          }
+          const refreshedInvite = await tx.projectInvite.findUnique({
+            where: { id: input.inviteId },
+            select: { usesCount: true, maxUses: true },
+          });
+          if (
+            refreshedInvite &&
+            refreshedInvite.usesCount > refreshedInvite.maxUses
+          ) {
+            throw new BadRequestException({
+              code: 'INVITE_EXHAUSTED',
+              message:
+                'El código de invitación alcanzó el máximo de usos permitidos.',
+            });
+          }
+        }
+
         const user = await tx.user.create({
           data: {
             tenantId: input.tenantId,
@@ -756,8 +808,11 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
           create: {
             projectId: input.projectId,
             userId: user.id,
+            status: targetMembershipStatus,
           },
-          update: {},
+          update: {
+            status: targetMembershipStatus,
+          },
         });
 
         return user;

@@ -19,6 +19,11 @@ const loadJoinInvite = () =>
     (m) => m.JoinInviteViewComponent,
   );
 
+const loadJoinWaitingRoom = () =>
+  import('./views/shared/join-waiting/join-waiting-view.component').then(
+    (m) => m.JoinWaitingViewComponent,
+  );
+
 const loadLogin = () =>
   import('./views/login/login-view.component').then((m) => m.LoginViewComponent);
 
@@ -113,6 +118,12 @@ export const routes: Routes = [
     loadComponent: loadPaymentResult,
   },
   {
+    path: 'unirse/espera',
+    title: 'Sala de espera — FieldTasker',
+    canActivate: [authGuard],
+    loadComponent: loadJoinWaitingRoom,
+  },
+  {
     path: 'unirse',
     title: 'Unirse al proyecto — FieldTasker',
     loadComponent: loadJoinInvite,
@@ -121,6 +132,12 @@ export const routes: Routes = [
     path: 'unirse/:code',
     title: 'Unirse al proyecto — FieldTasker',
     loadComponent: loadJoinInvite,
+  },
+  {
+    path: 'join/espera',
+    title: 'Sala de espera — FieldTasker',
+    canActivate: [authGuard],
+    loadComponent: loadJoinWaitingRoom,
   },
   {
     path: 'join',

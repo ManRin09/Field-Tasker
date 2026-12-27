@@ -161,8 +161,10 @@ export interface JoinProjectByInviteResponseDto {
   readonly projectId: string;
   readonly projectName: string;
   readonly companyName: string;
+  readonly plate: string;
   readonly email: string;
   readonly role: 'TECH' | 'SUPERVISOR';
+  readonly membershipStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   readonly requiresPayment: false;
 }
 

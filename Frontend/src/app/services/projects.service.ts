@@ -7,6 +7,8 @@ import { AuthProfileResponse } from '../core/models/auth.model';
 import {
   CreateProjectPayload,
   CreateProjectTaskPayload,
+  InvitePreviewResponse,
+  InviteStatusResponse,
   JoinProjectByInvitePayload,
   JoinProjectByInviteResponse,
   ListProjectsQuery,
@@ -18,6 +20,7 @@ import {
   ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
+  RedeemInviteResponse,
   RotateQrInviteResponse,
   SubmitTaskFormResponsePayload,
   UpdateProjectSettingsPayload,
@@ -121,6 +124,34 @@ export class ProjectsService {
     );
   }
 
+  previewInvite(code: string): Observable<InvitePreviewResponse> {
+    return this.http.get<InvitePreviewResponse>(`${this.apiBaseUrl}/projects/invites/preview`, {
+      params: new HttpParams().set('code', code.trim()),
+    });
+  }
+
+  redeemInvite(code: string): Observable<RedeemInviteResponse> {
+    return this.http.post<RedeemInviteResponse>(
+      `${this.apiBaseUrl}/projects/invites/redeem`,
+      { code: code.trim() },
+      {
+        withCredentials: true,
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  getInviteStatus(code?: string): Observable<InviteStatusResponse> {
+    let params = new HttpParams();
+    if (code?.trim()) {
+      params = params.set('code', code.trim());
+    }
+    return this.http.get<InviteStatusResponse>(`${this.apiBaseUrl}/projects/invites/status`, {
+      params,
+      withCredentials: true,
+    });
+  }
+
   resolveInvite(code: string): Observable<ProjectInvitePreview> {
     return this.http.get<ProjectInvitePreview>(
       `${this.apiBaseUrl}/projects/invites/${encodeURIComponent(code.trim())}`,
@@ -131,6 +162,7 @@ export class ProjectsService {
     return this.http.post<JoinProjectByInviteResponse>(
       `${this.apiBaseUrl}/projects/invites/join`,
       payload,
+      { withCredentials: true },
     );
   }
 

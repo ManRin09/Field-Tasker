@@ -1,0 +1,162 @@
+<div class="min-h-screen flex flex-col bg-ft-canvas text-ft-ink">
+  <app-auth-header ctaLabel="Cambiar código" ctaRoute="/join" />
+
+  <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-12">
+    <section
+      class="ft-page-enter w-full max-w-xl bg-ft-panel border border-ft-neutral/40 border-t-4 border-t-ft-accent rounded-lg overflow-hidden"
+    >
+      <div class="p-6 sm:p-8 border-b border-ft-neutral/30 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span
+            class="inline-block px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider border border-ft-accent/50 bg-ft-accent/10 text-ft-accent rounded-md"
+          >
+            Sala de espera
+          </span>
+
+          <ol class="flex items-center gap-2 font-mono text-[11px]" aria-label="Pasos de ingreso">
+            <li class="px-2 py-0.5 rounded-md border border-ft-neutral/30 text-ft-muted">
+              1. Invitación
+            </li>
+            <li class="text-ft-neutral">·</li>
+            <li class="px-2 py-0.5 rounded-md border border-ft-neutral/30 text-ft-muted">
+              2. Acceso
+            </li>
+            <li class="text-ft-neutral">·</li>
+            <li
+              class="px-2 py-0.5 rounded-md border border-ft-accent text-ft-accent bg-ft-accent/10 font-semibold"
+            >
+              3. Espera
+            </li>
+          </ol>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <div
+            class="w-12 h-12 rounded-full bg-ft-canvas border border-ft-accent/60 text-ft-accent font-mono text-sm font-bold flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            {{ companyInitials() }}
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-xl sm:text-2xl font-bold text-ft-ink tracking-tight truncate">
+              {{ projectName() }}
+            </h1>
+            <p class="text-sm text-ft-muted truncate">{{ companyName() }}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-6 sm:p-8 space-y-5">
+        @if (membershipStatus() === 'APPROVED') {
+          <div
+            data-testid="waiting-status-approved"
+            class="border border-emerald-500/50 border-l-4 border-l-emerald-400 bg-emerald-950/30 p-5 rounded-md space-y-3"
+            role="status"
+          >
+            <p class="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              Acceso aprobado
+            </p>
+            <p class="text-sm text-ft-ink leading-relaxed">
+              Tu ingreso al proyecto <strong>{{ projectName() }}</strong> de
+              <strong>{{ companyName() }}</strong> fue aprobado. Ya puedes ingresar al panel
+              operativo.
+            </p>
+            @if (statusData()?.projectId; as projectId) {
+              <a
+                [routerLink]="['/projects', projectId]"
+                class="ft-btn-tactile inline-flex items-center justify-center px-5 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-md"
+              >
+                Ir al proyecto
+              </a>
+            }
+          </div>
+        } @else if (membershipStatus() === 'REJECTED') {
+          <div
+            data-testid="waiting-status-rejected"
+            class="border border-red-400/50 border-l-4 border-l-red-400 bg-red-950/30 p-5 rounded-md space-y-2"
+            role="alert"
+          >
+            <p class="font-mono text-xs font-semibold uppercase tracking-wider text-red-300">
+              Solicitud rechazada
+            </p>
+            <p class="text-sm text-ft-muted leading-relaxed">
+              El administrador de <strong class="text-ft-ink">{{ companyName() }}</strong> rechazó
+              tu solicitud para <strong>{{ projectName() }}</strong>. Comunícate con tu supervisor o
+              ingresa un nuevo código de invitación.
+            </p>
+          </div>
+        } @else {
+          <div
+            data-testid="waiting-status-pending"
+            class="border border-ft-accent/50 border-l-4 border-l-ft-accent bg-ft-canvas p-5 rounded-md space-y-2"
+            role="status"
+          >
+            <p class="font-mono text-xs font-semibold uppercase tracking-wider text-ft-accent">
+              Pendiente de aprobación
+            </p>
+            <p class="text-sm text-ft-muted leading-relaxed">
+              Tu solicitud para unirte al proyecto
+              <strong class="text-ft-ink">{{ projectName() }}</strong> de
+              <strong class="text-ft-ink">{{ companyName() }}</strong> quedó registrada. Cuando el
+              administrador o supervisor la apruebe, podrás acceder al tablero operativo.
+            </p>
+          </div>
+        }
+
+        <div
+          class="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs text-ft-muted bg-ft-canvas border border-ft-neutral/30 p-4 rounded-md"
+        >
+          <div>
+            <span class="block text-[10px] uppercase">Empresa</span>
+            <strong class="text-ft-ink">{{ companyName() }}</strong>
+          </div>
+          <div>
+            <span class="block text-[10px] uppercase">Placa / Código</span>
+            <strong class="text-ft-ink">{{ plateCode() || inviteCode() || '—' }}</strong>
+          </div>
+        </div>
+
+        @if (errorMessage(); as err) {
+          <div
+            class="ft-toast-enter border border-red-400/60 border-l-4 border-l-red-400 bg-red-950/40 px-4 py-3 text-xs text-red-200 rounded-md"
+            role="alert"
+          >
+            {{ err }}
+          </div>
+        }
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <button
+            type="button"
+            data-testid="btn-refresh-status"
+            [disabled]="isLoading()"
+            (click)="refreshStatus()"
+            class="ft-btn-tactile inline-flex items-center gap-2 px-5 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-md cursor-pointer disabled:opacity-60"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+            <span>{{ isLoading() ? 'Consultando...' : 'Actualizar estado' }}</span>
+          </button>
+
+          <div class="flex items-center gap-4">
+            <a
+              routerLink="/join"
+              class="text-xs font-mono text-ft-muted hover:text-ft-ink underline underline-offset-4"
+            >
+              Ingresar otro código
+            </a>
+            <button
+              type="button"
+              data-testid="btn-waiting-logout"
+              (click)="logout()"
+              class="text-xs font-mono text-red-300 hover:text-red-200 underline underline-offset-4 cursor-pointer"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <app-footer />
+</div>

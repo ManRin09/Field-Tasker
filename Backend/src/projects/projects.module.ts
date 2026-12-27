@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { AuthModule } from '../Auth/auth.module.js';
 import { BillingModule } from '../billing/billing.module.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
 import { ProjectInvitesModule } from '../project-invites/project-invites.module.js';
@@ -25,6 +26,7 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
 
 @Module({
   imports: [
+    AuthModule,
     forwardRef(() => BillingModule),
     forwardRef(() => ProjectInvitesModule),
   ],

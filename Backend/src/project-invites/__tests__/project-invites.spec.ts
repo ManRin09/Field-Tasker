@@ -4,7 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { UserRole } from '@prisma/client';
+import type { ProjectMemberStatus, UserRole } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { EntitlementsService } from '../../billing/entitlements.service.js';
 import { RolesGuard } from '../../core/guards/roles.guard.js';
@@ -60,7 +60,7 @@ function createRepoFixture() {
     },
   ];
   const invites: ProjectInviteEntity[] = [];
-  const members = new Set<string>();
+  const members = new Map<string, { status: ProjectMemberStatus; assignedAt: Date }>();
 
   const repo: ProjectInvitesRepositoryPort = {
     findProjectInTenant: vi.fn(async (projectId, tenantId) => {
@@ -81,6 +81,7 @@ function createRepoFixture() {
     }),
     createInvite: vi.fn(async (input) => {
       const now = new Date();
+      const proj = projects.find((p) => p.id === input.projectId);
       const entity: ProjectInviteEntity = {
         id: `inv-${invites.length + 1}`,
         tenantId: input.tenantId,
@@ -95,7 +96,17 @@ function createRepoFixture() {
         createdById: input.createdById,
         createdAt: now,
         updatedAt: now,
-        project: projects.find((p) => p.id === input.projectId),
+        project: proj
+          ? {
+              code: proj.code,
+              name: proj.name,
+              invitePlateCode: '409218',
+              tenant: {
+                name: 'Empresa Demo S.A.S.',
+                subscription: { status: 'ACTIVE' },
+              },
+            }
+          : undefined,
       };
       invites.unshift(entity);
       return entity;
@@ -129,6 +140,21 @@ function createRepoFixture() {
     findByCodeHash: vi.fn(
       async (codeHash) => invites.find((i) => i.codeHash === codeHash) ?? null,
     ),
+    findProjectByPublicInviteCode: vi.fn(async (normalizedCode) => {
+      if (normalizedCode === '409218' || normalizedCode === 'FTQRPRJ4092') {
+        return {
+          id: 'prj-company-1',
+          tenantId: 'company-1',
+          code: 'PRJ-A01',
+          name: 'Subestación Norte',
+          qrInviteCode: 'FTQRPRJ4092',
+          invitePlateCode: '409218',
+          companyName: 'Empresa Demo S.A.S.',
+          tenantActive: true,
+        };
+      }
+      return null;
+    }),
     redeemInviteAtomically: vi.fn(async (input) => {
       const idx = invites.findIndex(
         (i) =>
@@ -138,10 +164,49 @@ function createRepoFixture() {
           i.expiresAt.getTime() > input.now.getTime() &&
           i.usesCount < input.maxUses,
       );
-      if (idx === -1) return false;
+      if (idx === -1) {
+        return { redeemed: false, membershipStatus: 'PENDING' as const };
+      }
       invites[idx] = { ...invites[idx], usesCount: invites[idx].usesCount + 1 };
-      members.add(`${input.projectId}:${input.userId}`);
-      return true;
+      const key = `${input.projectId}:${input.userId}`;
+      const existing = members.get(key);
+      if (!existing) {
+        members.set(key, { status: 'PENDING', assignedAt: input.now });
+        return { redeemed: true, membershipStatus: 'PENDING' as const };
+      }
+      if (existing.status === 'REJECTED') {
+        members.set(key, { status: 'PENDING', assignedAt: input.now });
+        return { redeemed: true, membershipStatus: 'PENDING' as const };
+      }
+      return { redeemed: true, membershipStatus: existing.status };
+    }),
+    upsertProjectMemberPending: vi.fn(async (input) => {
+      const key = `${input.projectId}:${input.userId}`;
+      const existing = members.get(key);
+      if (!existing || existing.status === 'REJECTED') {
+        members.set(key, { status: 'PENDING', assignedAt: new Date() });
+        return 'PENDING' as const;
+      }
+      return existing.status;
+    }),
+    findMembershipStatus: vi.fn(async (input) => {
+      const proj = projects.find(
+        (p) =>
+          p.tenantId === input.tenantId &&
+          (!input.projectId || p.id === input.projectId),
+      );
+      if (!proj) return null;
+      const entry = members.get(`${proj.id}:${input.userId}`);
+      if (!entry) return null;
+      return {
+        projectId: proj.id,
+        projectCode: proj.code,
+        projectName: proj.name,
+        companyName: 'Empresa Demo S.A.S.',
+        plate: '409218',
+        status: entry.status,
+        assignedAt: entry.assignedAt,
+      };
     }),
   };
 
@@ -353,8 +418,9 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
     });
     const redeemed = await service.redeemInvite(techC1, { code: valid.joinUrl });
     expect(redeemed.redeemed).toBe(true);
+    expect(redeemed.membershipStatus).toBe('PENDING');
     expect(redeemed.usesCount).toBe(1);
-    expect(members.has('prj-company-1:tech-1')).toBe(true);
+    expect(members.get('prj-company-1:tech-1')?.status).toBe('PENDING');
 
     // Exhausted
     await expect(
@@ -449,6 +515,77 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
       expect(
         guard.canActivate(createGuardContext('redeemInvite', role)),
       ).toBe(true);
+      expect(
+        guard.canActivate(createGuardContext('getInviteStatus', role)),
+      ).toBe(true);
     }
+  });
+
+  it('returns only non-sensitive fields from previewInvite and tracks PENDING/APPROVED status via getInviteStatus', async () => {
+    const { repo, members } = createRepoFixture();
+    const service = new ProjectInvitesService(
+      repo,
+      createEntitlementsStub('PRO'),
+      new QrCodeService(),
+    );
+
+    const invite = await service.createInvite(adminC1, 'prj-company-1', {
+      roleAssigned: 'TECH',
+      maxUses: 5,
+    });
+
+    const preview = await service.previewInvite(invite.code);
+    expect(preview).toEqual({
+      valid: true,
+      code: invite.code,
+      plate: '409218',
+      companyName: 'Empresa Demo S.A.S.',
+      projectName: 'Subestación Norte',
+      roleAssigned: 'TECH',
+      requiresPayment: false,
+    });
+    expect(Object.keys(preview)).not.toContain('tenantId');
+    expect(Object.keys(preview)).not.toContain('projectId');
+
+    const platePreview = await service.previewInvite('409218');
+    expect(platePreview.companyName).toBe('Empresa Demo S.A.S.');
+    expect(platePreview.projectName).toBe('Subestación Norte');
+    expect(platePreview.plate).toBe('409218');
+
+    const redeemed = await service.redeemInvite(techC1, { code: invite.code });
+    expect(redeemed.membershipStatus).toBe('PENDING');
+
+    const pendingStatus = await service.getInviteStatus(techC1, {
+      code: invite.code,
+    });
+    expect(pendingStatus).toMatchObject({
+      hasRequest: true,
+      status: 'PENDING',
+      projectId: 'prj-company-1',
+      projectName: 'Subestación Norte',
+      companyName: 'Empresa Demo S.A.S.',
+      plate: '409218',
+    });
+
+    // Cross-tenant status lookup is denied
+    await expect(
+      service.getInviteStatus(adminC2, { code: invite.code }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Preserves APPROVED when redeeming again if already approved
+    members.set('prj-company-1:tech-1', {
+      status: 'APPROVED',
+      assignedAt: new Date(),
+    });
+    const reRedeemed = await service.redeemInvite(techC1, {
+      code: invite.code,
+    });
+    expect(reRedeemed.membershipStatus).toBe('APPROVED');
+
+    // Supports project-level 6-digit plate redeem too
+    const plateRedeemed = await service.redeemInvite(supervisorC1, {
+      code: '409218',
+    });
+    expect(plateRedeemed.membershipStatus).toBe('PENDING');
   });
 });

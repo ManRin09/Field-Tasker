@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type ProjectMemberStatus } from '@prisma/client';
 import { EntitlementsService } from '../../billing/entitlements.service.js';
 import type { AuthenticatedUser } from '../../core/types/authenticated-user.type.js';
 import type {
@@ -53,16 +53,41 @@ export interface ProjectInviteResponseDto {
   readonly qrDataUrl?: string;
 }
 
+export interface InvitePreviewResponseDto {
+  readonly valid: true;
+  readonly code: string;
+  readonly plate: string;
+  readonly companyName: string;
+  readonly projectName: string;
+  readonly roleAssigned: 'TECH' | 'SUPERVISOR';
+  readonly requiresPayment: false;
+}
+
 export interface RedeemInviteResponseDto {
   readonly redeemed: true;
   readonly inviteId: string;
   readonly companyId: string;
+  readonly companyName: string | null;
   readonly projectId: string;
   readonly projectCode: string | null;
   readonly projectName: string | null;
+  readonly plate: string | null;
   readonly roleAssigned: 'TECH' | 'SUPERVISOR';
+  readonly membershipStatus: ProjectMemberStatus;
   readonly usesCount: number;
   readonly maxUses: number;
+}
+
+export interface InviteStatusResponseDto {
+  readonly hasRequest: boolean;
+  readonly status: ProjectMemberStatus | null;
+  readonly projectId: string | null;
+  readonly projectCode: string | null;
+  readonly projectName: string | null;
+  readonly companyName: string | null;
+  readonly plate: string | null;
+  readonly role: 'ADMIN' | 'SUPERVISOR' | 'TECH';
+  readonly requestedAt: string | null;
 }
 
 export interface InviteQrJsonResponseDto {
@@ -244,6 +269,137 @@ export class ProjectInvitesService {
     };
   }
 
+  async previewInvite(rawCode: string): Promise<InvitePreviewResponseDto> {
+    const normalizedCode = normalizeInviteCode(rawCode);
+    if (!normalizedCode) {
+      throw new BadRequestException({
+        code: 'INVITE_CODE_INVALID',
+        message: 'Debes proporcionar un código QR, placa o enlace válido.',
+      });
+    }
+
+    const invite = await this.repository.findByCodeHash(
+      hashInviteCode(normalizedCode),
+    );
+    if (invite) {
+      this.assertInviteIsUsable(invite, new Date());
+      const subStatus = invite.project?.tenant?.subscription?.status;
+      if (subStatus && subStatus !== 'ACTIVE') {
+        throw new ForbiddenException({
+          code: 'INVITE_TENANT_INACTIVE',
+          message: 'La empresa emisora de esta invitación no se encuentra activa.',
+        });
+      }
+      return {
+        valid: true,
+        code: normalizeInviteCode(invite.code),
+        plate: invite.project?.invitePlateCode ?? '',
+        companyName: invite.project?.tenant?.name ?? 'Empresa FieldTasker',
+        projectName: invite.project?.name ?? 'Proyecto FieldTasker',
+        roleAssigned:
+          invite.roleAssigned === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECH',
+        requiresPayment: false,
+      };
+    }
+
+    const project =
+      await this.repository.findProjectByPublicInviteCode(normalizedCode);
+    if (!project) {
+      throw new NotFoundException({
+        code: 'INVITE_NOT_FOUND',
+        message: 'El código de invitación o placa ingresada no existe.',
+      });
+    }
+
+    if (!project.tenantActive) {
+      throw new ForbiddenException({
+        code: 'INVITE_TENANT_INACTIVE',
+        message: 'La empresa emisora de esta invitación no se encuentra activa.',
+      });
+    }
+
+    return {
+      valid: true,
+      code: normalizeInviteCode(project.qrInviteCode),
+      plate: project.invitePlateCode,
+      companyName: project.companyName,
+      projectName: project.name,
+      roleAssigned: 'TECH',
+      requiresPayment: false,
+    };
+  }
+
+  async getInviteStatus(
+    actor: AuthenticatedUser,
+    query: { code?: string; projectId?: string },
+  ): Promise<InviteStatusResponseDto> {
+    let targetProjectId = query.projectId?.trim() || undefined;
+
+    if (!targetProjectId && query.code?.trim()) {
+      const normalizedCode = normalizeInviteCode(query.code);
+      if (normalizedCode) {
+        const invite = await this.repository.findByCodeHash(
+          hashInviteCode(normalizedCode),
+        );
+        if (invite) {
+          if (invite.tenantId !== actor.tenantId) {
+            throw new ForbiddenException({
+              code: 'INVITE_TENANT_MISMATCH',
+              message:
+                'No tienes permisos para consultar una invitación de otra empresa.',
+            });
+          }
+          targetProjectId = invite.projectId;
+        } else {
+          const project =
+            await this.repository.findProjectByPublicInviteCode(normalizedCode);
+          if (project) {
+            if (project.tenantId !== actor.tenantId) {
+              throw new ForbiddenException({
+                code: 'INVITE_TENANT_MISMATCH',
+                message:
+                  'No tienes permisos para consultar un proyecto de otra empresa.',
+              });
+            }
+            targetProjectId = project.id;
+          }
+        }
+      }
+    }
+
+    const statusRecord = await this.repository.findMembershipStatus({
+      tenantId: actor.tenantId,
+      userId: actor.userId,
+      projectId: targetProjectId,
+    });
+
+    if (!statusRecord) {
+      return {
+        hasRequest: false,
+        status: null,
+        projectId: null,
+        projectCode: null,
+        projectName: null,
+        companyName: null,
+        plate: null,
+        role: actor.role,
+        requestedAt: null,
+      };
+    }
+
+    return {
+      hasRequest: true,
+      status: statusRecord.status,
+      projectId: statusRecord.projectId,
+      projectCode: statusRecord.projectCode,
+      projectName: statusRecord.projectName,
+      companyName: statusRecord.companyName,
+      plate: statusRecord.plate,
+      role: actor.role,
+      requestedAt: statusRecord.assignedAt.toISOString(),
+    };
+  }
+
   async redeemInvite(
     actor: AuthenticatedUser,
     dto: RedeemProjectInviteDto,
@@ -258,14 +414,62 @@ export class ProjectInvitesService {
 
     const codeHash = hashInviteCode(normalizedCode);
     const invite = await this.repository.findByCodeHash(codeHash);
-    if (!invite) {
+    if (invite) {
+      if (invite.tenantId !== actor.tenantId) {
+        throw new ForbiddenException({
+          code: 'INVITE_TENANT_MISMATCH',
+          message:
+            'No puedes canjear una invitación que pertenece a otra empresa.',
+        });
+      }
+
+      const now = new Date();
+      this.assertInviteIsUsable(invite, now);
+
+      const atomicResult = await this.repository.redeemInviteAtomically({
+        inviteId: invite.id,
+        tenantId: actor.tenantId,
+        projectId: invite.projectId,
+        userId: actor.userId,
+        maxUses: invite.maxUses,
+        now,
+      });
+
+      if (!atomicResult.redeemed) {
+        throw new BadRequestException({
+          code: 'INVITE_EXHAUSTED',
+          message:
+            'El código de invitación ya alcanzó su límite de usos o venció.',
+        });
+      }
+
+      return {
+        redeemed: true,
+        inviteId: invite.id,
+        companyId: invite.tenantId,
+        companyName: invite.project?.tenant?.name ?? null,
+        projectId: invite.projectId,
+        projectCode: invite.project?.code ?? null,
+        projectName: invite.project?.name ?? null,
+        plate: invite.project?.invitePlateCode ?? null,
+        roleAssigned:
+          invite.roleAssigned === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECH',
+        membershipStatus: atomicResult.membershipStatus,
+        usesCount: invite.usesCount + 1,
+        maxUses: invite.maxUses,
+      };
+    }
+
+    const project =
+      await this.repository.findProjectByPublicInviteCode(normalizedCode);
+    if (!project) {
       throw new NotFoundException({
         code: 'INVITE_NOT_FOUND',
         message: 'El código de invitación no existe.',
       });
     }
 
-    if (invite.tenantId !== actor.tenantId) {
+    if (project.tenantId !== actor.tenantId) {
       throw new ForbiddenException({
         code: 'INVITE_TENANT_MISMATCH',
         message:
@@ -273,35 +477,31 @@ export class ProjectInvitesService {
       });
     }
 
-    const now = new Date();
-    this.assertInviteIsUsable(invite, now);
-
-    const redeemed = await this.repository.redeemInviteAtomically({
-      inviteId: invite.id,
-      tenantId: actor.tenantId,
-      projectId: invite.projectId,
-      userId: actor.userId,
-      maxUses: invite.maxUses,
-      now,
-    });
-
-    if (!redeemed) {
-      throw new BadRequestException({
-        code: 'INVITE_EXHAUSTED',
-        message: 'El código de invitación ya alcanzó su límite de usos o venció.',
+    if (!project.tenantActive) {
+      throw new ForbiddenException({
+        code: 'INVITE_TENANT_INACTIVE',
+        message: 'La empresa emisora de esta invitación no se encuentra activa.',
       });
     }
 
+    const membershipStatus = await this.repository.upsertProjectMemberPending({
+      projectId: project.id,
+      userId: actor.userId,
+    });
+
     return {
       redeemed: true,
-      inviteId: invite.id,
-      companyId: invite.tenantId,
-      projectId: invite.projectId,
-      projectCode: invite.project?.code ?? null,
-      projectName: invite.project?.name ?? null,
-      roleAssigned: invite.roleAssigned as 'TECH' | 'SUPERVISOR',
-      usesCount: invite.usesCount + 1,
-      maxUses: invite.maxUses,
+      inviteId: project.id,
+      companyId: project.tenantId,
+      companyName: project.companyName,
+      projectId: project.id,
+      projectCode: project.code,
+      projectName: project.name,
+      plate: project.invitePlateCode,
+      roleAssigned: actor.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECH',
+      membershipStatus,
+      usesCount: 1,
+      maxUses: 1,
     };
   }
 

@@ -14,18 +14,23 @@ import {
 import { UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
+import { Public } from '../../core/decorators/public.decorator.js';
 import { Roles } from '../../core/decorators/roles.decorator.js';
 import { SkipTransform } from '../../core/decorators/skip-transform.decorator.js';
 import type { AuthenticatedUser } from '../../core/types/authenticated-user.type.js';
 import {
   CreateProjectInviteDto,
   GetInviteQrQueryDto,
+  GetInviteStatusQueryDto,
   ListProjectInvitesQueryDto,
+  PreviewProjectInviteQueryDto,
   RedeemProjectInviteDto,
 } from '../dto/project-invite-requests.dto.js';
 import { QrPlanGuard } from '../guards/qr-plan.guard.js';
 import {
   ProjectInvitesService,
+  type InvitePreviewResponseDto,
+  type InviteStatusResponseDto,
   type ProjectInviteResponseDto,
   type RedeemInviteResponseDto,
 } from '../services/project-invites.service.js';
@@ -33,6 +38,23 @@ import {
 @Controller(['projects', 'api/projects'])
 export class ProjectInvitesController {
   constructor(private readonly projectInvitesService: ProjectInvitesService) {}
+
+  @Public()
+  @Get('invites/preview')
+  async previewInvite(
+    @Query() query: PreviewProjectInviteQueryDto,
+  ): Promise<InvitePreviewResponseDto> {
+    return this.projectInvitesService.previewInvite(query.code);
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Get('invites/status')
+  async getInviteStatus(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query() query: GetInviteStatusQueryDto,
+  ): Promise<InviteStatusResponseDto> {
+    return this.projectInvitesService.getInviteStatus(actor, query);
+  }
 
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
   @Post('invites/redeem')

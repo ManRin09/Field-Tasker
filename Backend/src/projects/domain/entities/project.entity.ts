@@ -104,6 +104,8 @@ export interface ProjectInviteMatch {
   readonly tenantActive: boolean;
   readonly qrInviteCode: string;
   readonly invitePlateCode: string;
+  readonly inviteId?: string;
+  readonly assignedRole?: InvitedCrewRole;
 }
 
 export interface ProjectRecord {

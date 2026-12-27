@@ -77,9 +77,15 @@ export class JoinProjectByInviteUseCase {
       throw new InviteTenantInactiveError();
     }
 
-    // Only TECH or invited SUPERVISOR can join via project invite; ADMIN always goes through billing.
-    const role: InvitedCrewRole =
-      input.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECH';
+    // If the invite row pins an assigned role, enforce it regardless of client input.
+    // On project-level codes, only TECH or invited SUPERVISOR are permitted (never ADMIN).
+    const role: InvitedCrewRole = match.assignedRole
+      ? match.assignedRole === 'SUPERVISOR'
+        ? 'SUPERVISOR'
+        : 'TECH'
+      : input.role === 'SUPERVISOR'
+        ? 'SUPERVISOR'
+        : 'TECH';
 
     // Technicians and invited supervisors never pay; limits belong to the ADMIN's tenant.
     if (this.assertCanAddMember) {
@@ -97,6 +103,8 @@ export class JoinProjectByInviteUseCase {
       phone: input.phone.trim(),
       passwordHash,
       role,
+      ...(match.inviteId ? { inviteId: match.inviteId } : {}),
+      membershipStatus: 'PENDING',
     });
 
     return {
@@ -105,8 +113,10 @@ export class JoinProjectByInviteUseCase {
       projectId: match.projectId,
       projectName: match.projectName,
       companyName: match.companyName,
+      plate: match.invitePlateCode,
       email: created.email,
       role: created.role,
+      membershipStatus: 'PENDING',
       requiresPayment: false,
     };
   }

@@ -218,6 +218,45 @@ export interface ProjectInvitePreview {
   readonly requiresPayment: false;
 }
 
+export type ProjectMemberApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface InvitePreviewResponse {
+  readonly valid: true;
+  readonly code: string;
+  readonly plate: string;
+  readonly companyName: string;
+  readonly projectName: string;
+  readonly roleAssigned: 'TECH' | 'SUPERVISOR';
+  readonly requiresPayment: false;
+}
+
+export interface RedeemInviteResponse {
+  readonly redeemed: true;
+  readonly inviteId: string;
+  readonly companyId: string;
+  readonly companyName: string | null;
+  readonly projectId: string;
+  readonly projectCode: string | null;
+  readonly projectName: string | null;
+  readonly plate: string | null;
+  readonly roleAssigned: 'TECH' | 'SUPERVISOR';
+  readonly membershipStatus: ProjectMemberApprovalStatus;
+  readonly usesCount: number;
+  readonly maxUses: number;
+}
+
+export interface InviteStatusResponse {
+  readonly hasRequest: boolean;
+  readonly status: ProjectMemberApprovalStatus | null;
+  readonly projectId: string | null;
+  readonly projectCode: string | null;
+  readonly projectName: string | null;
+  readonly companyName: string | null;
+  readonly plate: string | null;
+  readonly role: UserRole;
+  readonly requestedAt: string | null;
+}
+
 export interface JoinProjectByInvitePayload {
   readonly inviteCode: string;
   readonly fullName: string;
@@ -233,7 +272,11 @@ export interface JoinProjectByInviteResponse {
   readonly projectId: string;
   readonly projectName: string;
   readonly companyName: string;
+  readonly plate?: string;
   readonly email: string;
   readonly role: 'TECH' | 'SUPERVISOR';
+  readonly membershipStatus?: ProjectMemberApprovalStatus;
+  readonly accessToken?: string;
+  readonly expiresIn?: string;
   readonly requiresPayment: false;
 }

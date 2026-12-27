@@ -275,6 +275,8 @@ describe('Projects RBAC & multi-tenant enforcement', () => {
       password: 'Password123!',
     });
     expect(techJoin.role).toBe('TECH');
+    expect(techJoin.membershipStatus).toBe('PENDING');
+    expect(techJoin.plate).toBe('409218');
     expect(techJoin.requiresPayment).toBe(false);
 
     const supervisorJoin = await joinUseCase.join({
@@ -286,8 +288,33 @@ describe('Projects RBAC & multi-tenant enforcement', () => {
       role: 'SUPERVISOR',
     });
     expect(supervisorJoin.role).toBe('SUPERVISOR');
+    expect(supervisorJoin.membershipStatus).toBe('PENDING');
     expect(supervisorJoin.requiresPayment).toBe(false);
     expect(findInviteByCodeMock).toHaveBeenLastCalledWith('FTQR4092');
     expect(preview.qrInviteCode).toBe('FTQR4092');
+
+    // When invite pins assignedRole, client cannot elevate to SUPERVISOR or ADMIN
+    findInviteByCodeMock.mockResolvedValueOnce({
+      projectId: 'torre-norte',
+      projectCode: 'PRJ-4092',
+      projectName: 'Instalación Torre Norte',
+      tenantId: 'tenant-1',
+      companyName: 'Redes Norte S.A.S.',
+      tenantActive: true,
+      qrInviteCode: 'FTQR4092',
+      invitePlateCode: '409218',
+      inviteId: 'inv-pinned',
+      assignedRole: 'TECH',
+    });
+    const pinnedJoin = await joinUseCase.join({
+      inviteCode: 'FTQR4092',
+      fullName: 'Carlos Intento',
+      email: 'carlos@campo.co',
+      phone: '+573001112255',
+      password: 'Password123!',
+      role: 'SUPERVISOR',
+    });
+    expect(pinnedJoin.role).toBe('TECH');
+    expect(pinnedJoin.membershipStatus).toBe('PENDING');
   });
 });

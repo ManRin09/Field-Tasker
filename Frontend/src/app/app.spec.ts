@@ -696,11 +696,14 @@ describe('PaymentResultViewComponent', () => {
   });
 });
 
-describe('JoinInviteViewComponent (No-payment technician & supervisor flow)', () => {
+describe('JoinInviteViewComponent (3-step invite, JWT auth, and waiting room)', () => {
   let httpMock: HttpTestingController;
   let apiBaseUrl: string;
+  let authService: AuthService;
+  let router: Router;
 
   beforeEach(async () => {
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
@@ -713,37 +716,199 @@ describe('JoinInviteViewComponent (No-payment technician & supervisor flow)', ()
 
     httpMock = TestBed.inject(HttpTestingController);
     apiBaseUrl = TestBed.inject(API_BASE_URL);
+    authService = TestBed.inject(AuthService);
+    router = TestBed.inject(Router);
+    authService.clearSession();
   });
 
   afterEach(() => {
     httpMock.verify();
+    authService.clearSession();
+    sessionStorage.clear();
   });
 
-  it('joins technician via 6-digit plate / QR URL directly through /projects/invites without calling /billing', async () => {
-    const harness = await RouterTestingHarness.create('/unirse/409218');
+  it('Step 1 & 2 (Login): previews exact invite message without forms, then logs in and redeems to /join/espera', async () => {
+    const harness = await RouterTestingHarness.create('/join?code=FT-TN-4092');
 
-    const previewReq = httpMock.expectOne(`${apiBaseUrl}/projects/invites/409218`);
+    const previewReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/invites/preview?code=FTTN4092`,
+    );
     expect(previewReq.request.method).toBe('GET');
     expect(previewReq.request.url).not.toContain('/billing');
     previewReq.flush({
       success: true,
       data: {
-        projectId: 'torre-norte',
-        projectCode: 'PRJ-4092',
-        projectName: 'Instalación Torre Norte',
+        valid: true,
+        code: 'FTTN4092',
+        plate: '409218',
         companyName: 'Redes Norte S.A.S.',
-        qrInviteCode: 'FT-TN-ABCD-4092',
-        invitePlateCode: '409218',
-        allowedRoles: ['TECH', 'SUPERVISOR'],
+        projectName: 'Instalación Torre Norte',
+        roleAssigned: 'TECH',
         requiresPayment: false,
       },
-      timestamp: '2026-12-26T12:00:00.000Z',
+      timestamp: '2026-12-26T21:40:00.000Z',
     });
     harness.detectChanges();
 
     const el = harness.routeNativeElement as HTMLElement;
-    expect(el.textContent).toContain('*Las cuentas de técnico no deben pagar*');
-    expect(el.textContent).toContain('Instalación Torre Norte');
+    const confirmCard = el.querySelector('[data-testid="invite-confirm-card"]') as HTMLElement;
+    expect(confirmCard).not.toBeNull();
+    expect(confirmCard.textContent?.replace(/\s+/g, ' ').trim()).toContain(
+      'La empresa "Redes Norte S.A.S." te ha invitado a unirte al proyecto: Instalación Torre Norte',
+    );
+    expect(el.querySelector('[data-testid="join-login-form"]')).toBeNull();
+    expect(el.querySelector('[data-testid="join-register-form"]')).toBeNull();
+
+    // Click Continuar -> shows Login form by default
+    (el.querySelector('[data-testid="btn-invite-continue"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+
+    expect(el.querySelector('[data-testid="join-login-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="join-register-form"]')).toBeNull();
+
+    const setVal = (selector: string, val: string): void => {
+      const input = el.querySelector(selector) as HTMLInputElement;
+      input.value = val;
+      input.dispatchEvent(new Event('input'));
+    };
+    setVal('#join_login_email', 'luis.campo@empresa.co');
+    setVal('#join_login_password', 'ClaveCampo123!');
+    (el.querySelector('[data-testid="join-login-form"]') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    harness.detectChanges();
+
+    const loginReq = httpMock.expectOne(`${apiBaseUrl}/auth/login`);
+    expect(loginReq.request.method).toBe('POST');
+    expect(loginReq.request.withCredentials).toBe(true);
+    loginReq.flush({
+      success: true,
+      data: {
+        accessToken: 'jwt-tech-login',
+        expiresIn: '8h',
+        user: {
+          userId: 'user-tech-1',
+          tenantId: 'tenant-1',
+          email: 'luis.campo@empresa.co',
+          role: 'TECH',
+          fullName: 'Luis Técnico',
+        },
+      },
+      timestamp: '2026-12-26T21:40:05.000Z',
+    });
+
+    const redeemReq = httpMock.expectOne(`${apiBaseUrl}/projects/invites/redeem`);
+    expect(redeemReq.request.method).toBe('POST');
+    expect(redeemReq.request.withCredentials).toBe(true);
+    expect(redeemReq.request.body).toEqual({ code: 'FTTN4092' });
+    redeemReq.flush({
+      success: true,
+      data: {
+        redeemed: true,
+        inviteId: 'inv-1',
+        companyId: 'tenant-1',
+        companyName: 'Redes Norte S.A.S.',
+        projectId: 'torre-norte',
+        projectCode: 'PRJ-4092',
+        projectName: 'Instalación Torre Norte',
+        plate: '409218',
+        roleAssigned: 'TECH',
+        membershipStatus: 'PENDING',
+        usesCount: 1,
+        maxUses: 10,
+      },
+      timestamp: '2026-12-26T21:40:06.000Z',
+    });
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/join/espera?code=FTTN4092');
+    const statusReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/invites/status?code=FTTN4092`,
+    );
+    expect(statusReq.request.withCredentials).toBe(true);
+    statusReq.flush({
+      success: true,
+      data: {
+        hasRequest: true,
+        status: 'PENDING',
+        projectId: 'torre-norte',
+        projectCode: 'PRJ-4092',
+        projectName: 'Instalación Torre Norte',
+        companyName: 'Redes Norte S.A.S.',
+        plate: '409218',
+        role: 'TECH',
+        requestedAt: '2026-12-26T21:40:06.000Z',
+      },
+      timestamp: '2026-12-26T21:40:06.000Z',
+    });
+    harness.detectChanges();
+
+    const waitingEl = harness.routeNativeElement as HTMLElement;
+    expect(waitingEl.textContent).toContain('Pendiente de aprobación');
+    expect(waitingEl.textContent).toContain('Redes Norte S.A.S.');
+    expect(waitingEl.textContent).toContain('Instalación Torre Norte');
+
+    // Refresh status transitions to APPROVED
+    (waitingEl.querySelector('[data-testid="btn-refresh-status"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/invites/status?code=FTTN4092`)
+      .flush({
+        success: true,
+        data: {
+          hasRequest: true,
+          status: 'APPROVED',
+          projectId: 'torre-norte',
+          projectCode: 'PRJ-4092',
+          projectName: 'Instalación Torre Norte',
+          companyName: 'Redes Norte S.A.S.',
+          plate: '409218',
+          role: 'TECH',
+          requestedAt: '2026-12-26T21:40:06.000Z',
+        },
+        timestamp: '2026-12-26T21:41:00.000Z',
+      });
+    harness.detectChanges();
+
+    expect(waitingEl.textContent).toContain('Acceso aprobado');
+    expect(waitingEl.querySelector('a[href="/projects/torre-norte"]')?.textContent).toContain(
+      'Ir al proyecto',
+    );
+
+    // Logout clears session and redirects to /auth/login
+    (waitingEl.querySelector('[data-testid="btn-waiting-logout"]') as HTMLButtonElement).click();
+    httpMock.expectOne(`${apiBaseUrl}/auth/logout`).flush({ loggedOut: true });
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/auth/login');
+  });
+
+  it('Step 2 (Register): creates account without editable role or /billing, saves JWT, and navigates to /join/espera', async () => {
+    const harness = await RouterTestingHarness.create('/unirse/409218');
+
+    httpMock.expectOne(`${apiBaseUrl}/projects/invites/preview?code=409218`).flush({
+      success: true,
+      data: {
+        valid: true,
+        code: 'FTTN4092',
+        plate: '409218',
+        companyName: 'Redes Norte S.A.S.',
+        projectName: 'Instalación Torre Norte',
+        roleAssigned: 'TECH',
+        requiresPayment: false,
+      },
+      timestamp: '2026-12-26T21:40:00.000Z',
+    });
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    (el.querySelector('[data-testid="btn-invite-continue"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+
+    (el.querySelector('[data-testid="tab-join-register"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+
+    expect(el.querySelector('[data-testid="join-register-form"]')).not.toBeNull();
+    expect(el.querySelector('#join_role')).toBeNull();
 
     const setVal = (selector: string, val: string): void => {
       const input = el.querySelector(selector) as HTMLInputElement;
@@ -752,25 +917,26 @@ describe('JoinInviteViewComponent (No-payment technician & supervisor flow)', ()
     };
 
     setVal('#join_full_name', 'Luis Técnico');
-    setVal('#join_email', 'luis.campo@empresa.co');
+    setVal('#join_email', 'luis.nuevo@empresa.co');
     setVal('#join_phone', '+57 300 555 0101');
     setVal('#join_password', 'ClaveCampo123!');
     harness.detectChanges();
 
-    const forms = el.querySelectorAll('form');
-    forms[1].dispatchEvent(new Event('submit'));
+    (el.querySelector('[data-testid="join-register-form"]') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
     harness.detectChanges();
 
     const joinReq = httpMock.expectOne(`${apiBaseUrl}/projects/invites/join`);
     expect(joinReq.request.method).toBe('POST');
     expect(joinReq.request.url).not.toContain('/billing');
+    expect(joinReq.request.withCredentials).toBe(true);
     expect(joinReq.request.body).toEqual({
-      inviteCode: 'FT-TN-ABCD-4092',
+      inviteCode: 'FTTN4092',
       fullName: 'Luis Técnico',
-      email: 'luis.campo@empresa.co',
+      email: 'luis.nuevo@empresa.co',
       phone: '+57 300 555 0101',
       password: 'ClaveCampo123!',
-      role: 'TECH',
     });
 
     joinReq.flush({
@@ -781,18 +947,41 @@ describe('JoinInviteViewComponent (No-payment technician & supervisor flow)', ()
         projectId: 'torre-norte',
         projectName: 'Instalación Torre Norte',
         companyName: 'Redes Norte S.A.S.',
-        email: 'luis.campo@empresa.co',
+        plate: '409218',
+        email: 'luis.nuevo@empresa.co',
         role: 'TECH',
+        membershipStatus: 'PENDING',
+        accessToken: 'jwt-tech-new',
+        expiresIn: '8h',
         requiresPayment: false,
       },
-      timestamp: '2026-12-26T12:00:05.000Z',
+      timestamp: '2026-12-26T21:40:05.000Z',
     });
+    await harness.fixture.whenStable();
+
+    expect(authService.getAccessToken()).toBe('jwt-tech-new');
+    expect(router.url).toBe('/join/espera?code=FTTN4092');
+
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/invites/status?code=FTTN4092`)
+      .flush({
+        success: true,
+        data: {
+          hasRequest: true,
+          status: 'PENDING',
+          projectId: 'torre-norte',
+          projectCode: 'PRJ-4092',
+          projectName: 'Instalación Torre Norte',
+          companyName: 'Redes Norte S.A.S.',
+          plate: '409218',
+          role: 'TECH',
+          requestedAt: '2026-12-26T21:40:05.000Z',
+        },
+        timestamp: '2026-12-26T21:40:05.000Z',
+      });
     harness.detectChanges();
 
-    expect(el.textContent).toContain('Cuenta activada sin costo');
-    expect(el.querySelector('main a[href="/auth/login"]')?.textContent).toContain(
-      'Ir a iniciar sesión',
-    );
+    expect(harness.routeNativeElement?.textContent).toContain('Pendiente de aprobación');
   });
 });
 
