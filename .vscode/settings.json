@@ -1,0 +1,104 @@
+{
+  // Material Icon Theme (verificado con pkief.material-icon-theme 5.41.0 / 5.37.0)
+  // Claves soportadas por la extensión: activeIconPack, folders.theme,
+  // folders.associations, rootFolders.associations, files.associations y
+  // languages.associations (además de customClones).
+  // Nota sobre monorepo: Material Icon Theme evalúa nombres de carpeta y sufijos
+  // de archivo de forma global dentro de la ventana (no soporta globs por ruta).
+  // Por eso se usa activeIconPack "angular" en la raíz (los archivos compartidos
+  // *.service.ts, *.guard.ts y *.interceptor.ts muestran íconos de Angular),
+  // mientras que los sufijos propios de NestJS (incluido *.module.ts, ya que
+  // Frontend/ usa Standalone Components) se mapean explícitamente a íconos nest-*.
+  // Al abrir Backend/ como carpeta independiente, Backend/.vscode/settings.json
+  // mantiene activeIconPack "nest".
+  "workbench.iconTheme": "material-icon-theme",
+  "material-icon-theme.activeIconPack": "angular",
+  "material-icon-theme.folders.theme": "specific",
+
+  "material-icon-theme.folders.associations": {
+    // Frontend / Angular
+    "frontend": "angular",
+    "client": "angular",
+    "web": "angular",
+    "app": "angular",
+    "views": "views",
+    "components": "components",
+    "directives": "directive",
+    "models": "class",
+
+    // Backend / NestJS + arquitectura hexagonal + Prisma
+    "backend": "server",
+    "server": "server",
+    "api": "server",
+    "nest": "server",
+    "infrastructure": "server",
+    "controllers": "controller",
+    "presentation": "controller",
+    "dto": "mappings",
+    "entities": "database",
+    "persistence": "database",
+    "prisma": "prisma",
+    "domain": "core",
+    "application": "app",
+    "guards": "guard",
+    "interceptors": "interceptor",
+    "filters": "filter",
+    "decorators": "decorators",
+    "middlewares": "middleware",
+    "errors": "error",
+    "auth": "secure",
+    "projects": "project",
+    "shared": "shared",
+    "core": "core"
+  },
+
+  "material-icon-theme.files.associations": {
+    // Frontend / Angular (también compartidos con Backend: service, guard, interceptor)
+    "*.component.ts": "angular-component",
+    "*.directive.ts": "angular-directive",
+    "*.pipe.ts": "angular-pipe",
+    "*.resolver.ts": "angular-resolver",
+    "*.routes.ts": "routing",
+    "*.service.ts": "angular-service",
+    "*.guard.ts": "angular-guard",
+    "*.interceptor.ts": "angular-interceptor",
+    "*.component.html": "html",
+    "*.component.scss": "sass",
+    "*.component.css": "css",
+    "angular.json": "angular",
+
+    // Backend / NestJS (Frontend/ es Angular standalone, así que *.module.ts es 100% NestJS)
+    "*.module.ts": "nest-module",
+    "*.controller.ts": "nest-controller",
+    "*.decorator.ts": "nest-decorator",
+    "*.filter.ts": "nest-filter",
+    "*.gateway.ts": "nest-gateway",
+    "*.middleware.ts": "nest-middleware",
+    "*.dto.ts": "nest",
+    "*.entity.ts": "nest",
+    "*.use-case.ts": "nest-service",
+    "*.repository.ts": "database",
+    "*.port.ts": "typescript-def",
+    "nest-cli.json": "nest",
+    "prisma7.config.ts": "prisma"
+  },
+
+  // languages.associations aplica a nivel de editor según la gramática del lenguaje,
+  // no por carpeta; se declaran aquí los lenguajes de plantilla/estilos del frontend.
+  "material-icon-theme.languages.associations": {
+    "html": "html",
+    "scss": "sass"
+  },
+
+  // Limpieza del explorador (coherente con .gitignore; .vscode se mantiene visible)
+  "files.exclude": {
+    "**/bin": true,
+    "**/obj": true,
+    "**/venv": true,
+    "**/.venv": true,
+    "**/.angular": true,
+    "**/dist": true,
+    "**/build": true,
+    "**/*.tsbuildinfo": true
+  }
+}
