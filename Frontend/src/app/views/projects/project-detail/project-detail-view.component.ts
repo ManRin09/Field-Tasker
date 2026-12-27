@@ -3,8 +3,11 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
+  ElementRef,
   inject,
   signal,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -77,8 +80,11 @@ export class ProjectDetailViewComponent {
   private readonly entitlementsService = inject(EntitlementsService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly navLinks = viewChildren<ElementRef<HTMLAnchorElement>>('navLink');
 
   protected readonly viewState = signal<ViewLoadState>('VALIDATING');
+  protected readonly sidebarIndicatorTop = signal(0);
+  protected readonly sidebarIndicatorHeight = signal(0);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly actionFeedback = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
@@ -188,6 +194,30 @@ export class ProjectDetailViewComponent {
   private loadedProjectId: string | null = null;
 
   constructor() {
+    effect(() => {
+      const section = this.activeSection();
+      const collapsed = this.sidebarCollapsed();
+      const state = this.viewState();
+      const links = this.navLinks();
+      // Keep dependencies tracked so the active pill tracks resize/collapse/nav changes
+      void collapsed;
+      if (state === 'READY') {
+        queueMicrotask(() => this.measureSidebarIndicator(section, links));
+      } else {
+        this.sidebarIndicatorHeight.set(0);
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      const onResize = (): void => {
+        if (this.viewState() === 'READY') {
+          this.measureSidebarIndicator(this.activeSection(), this.navLinks());
+        }
+      };
+      window.addEventListener('resize', onResize, { passive: true });
+      this.destroyRef.onDestroy(() => window.removeEventListener('resize', onResize));
+    }
+
     const navEvents$ = this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       startWith(null),
@@ -794,5 +824,20 @@ export class ProjectDetailViewComponent {
   private clearActionBanners(): void {
     this.actionFeedback.set(null);
     this.actionError.set(null);
+  }
+
+  private measureSidebarIndicator(
+    section: ProjectSectionKey,
+    links: readonly ElementRef<HTMLAnchorElement>[],
+  ): void {
+    const activeEl = links.find(
+      (link) => link.nativeElement.getAttribute('data-section') === section,
+    )?.nativeElement;
+    if (!activeEl || activeEl.offsetHeight === 0) {
+      this.sidebarIndicatorHeight.set(0);
+      return;
+    }
+    this.sidebarIndicatorTop.set(activeEl.offsetTop);
+    this.sidebarIndicatorHeight.set(activeEl.offsetHeight);
   }
 }

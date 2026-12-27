@@ -111,7 +111,8 @@
    ========================================================================== */
 
 :root {
-  --ft-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ft-ease: var(--ease-out);
   --ft-ease-press: cubic-bezier(0.2, 0, 0, 1);
   --ft-dur-fast: 150ms;
   --ft-dur-base: 220ms;
@@ -218,6 +219,28 @@
   }
 }
 
+@keyframes ft-dropdown-unfold {
+  from {
+    opacity: 0;
+    transform: scaleY(0.92) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1) translateY(0);
+  }
+}
+
+@keyframes ft-activity-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 /* Entrada de vistas y aparición escalonada */
 .ft-page-enter {
   animation: ft-page-enter var(--ft-dur-slow) var(--ft-ease) both;
@@ -277,6 +300,54 @@
 
 .ft-input-field:hover:not(:focus):not(:disabled) {
   border-color: rgba(167, 139, 125, 0.65);
+}
+
+.ft-focus-ring:focus {
+  outline: none;
+  border-color: var(--color-primary-container);
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.25);
+}
+
+/* KPIs y bloques inferiores: elevación mínima y aclarado de borde 1px */
+.ft-kpi-hover {
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+.ft-kpi-hover:hover {
+  transform: translateY(-1px);
+  border-color: rgba(148, 163, 184, 0.52);
+}
+
+/* Indicador activo deslizante y rotación suave de chevron en sidebar/header */
+.ft-sidebar-indicator {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  top: 0;
+  pointer-events: none;
+  transition:
+    transform 220ms var(--ease-out),
+    height 220ms var(--ease-out),
+    opacity 150ms var(--ease-out);
+}
+
+.ft-chevron-rotate {
+  transition: transform 220ms var(--ease-out);
+}
+
+/* Despliegue suave vertical del menú de acciones rápidas */
+.ft-dropdown-unfold {
+  transform-origin: top right;
+  animation: ft-dropdown-unfold 180ms var(--ease-out) both;
+}
+
+/* Entrada lateral sutil para eventos en Actividad en campo */
+.ft-activity-item {
+  animation: ft-activity-in 220ms var(--ease-out) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 8) * 35ms);
 }
 
 /* Barra de progreso performante (crecimiento desde 0% + transición de ancho) */
@@ -400,6 +471,8 @@
   .ft-modal-backdrop,
   .ft-modal-panel,
   .ft-dropdown-panel,
+  .ft-dropdown-unfold,
+  .ft-activity-item,
   .ft-toast-enter,
   .ft-progress-fill,
   .ft-skeleton,
@@ -408,11 +481,14 @@
   }
 
   .ft-card-interactive,
+  .ft-kpi-hover,
   .ft-row-interactive,
   .ft-btn-tactile,
   .ft-input-field,
   .ft-progress-fill,
   .ft-tab-indicator,
+  .ft-sidebar-indicator,
+  .ft-chevron-rotate,
   .ft-crew-avatar,
   .ft-crew-avatar[data-tooltip]::after {
     transition-duration: 0.01ms !important;
@@ -420,6 +496,7 @@
 
   .ft-card-interactive:hover,
   .ft-card-interactive:active,
+  .ft-kpi-hover:hover,
   .ft-btn-tactile:active:not(:disabled),
   .ft-crew-avatar:hover {
     transform: none !important;

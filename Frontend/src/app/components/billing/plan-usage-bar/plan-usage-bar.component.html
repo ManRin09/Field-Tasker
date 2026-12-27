@@ -1,13 +1,13 @@
 @if (upgradeNotice(); as notice) {
   <div
-    class="ft-toast-enter mb-5 bg-amber-950/50 border border-ft-accent border-l-4 p-4 sm:p-5 rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+    class="ft-toast-enter mb-5 bg-amber-950/50 border border-ft-accent border-l-4 p-4 sm:p-5 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4"
     role="alert"
     data-testid="plan-upgrade-notice"
   >
     <div class="space-y-1">
       <div class="flex flex-wrap items-center gap-2">
         <span
-          class="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider bg-ft-accent text-ft-canvas rounded-none"
+          class="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider bg-ft-accent text-ft-canvas rounded-[4px]"
         >
           {{ notice.code === 'PLAN_LIMIT_REACHED' ? 'LÍMITE ALCANZADO' : 'PLAN REQUERIDO' }}
         </span>
@@ -22,7 +22,7 @@
       @if (canManageBilling()) {
         <a
           routerLink="/planes"
-          class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none"
+          class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-[6px]"
         >
           Actualizar a {{ notice.recommendedPlan }}
         </a>
@@ -31,7 +31,7 @@
         type="button"
         (click)="onDismiss()"
         aria-label="Cerrar aviso de plan"
-        class="ft-btn-tactile px-3 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-ft-ink rounded-none cursor-pointer"
+        class="ft-btn-tactile px-3 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-ft-ink rounded-[6px] cursor-pointer"
       >
         Cerrar
       </button>
@@ -41,7 +41,7 @@
 
 @if (entitlements(); as data) {
   <section
-    class="bg-surface-container border border-surface-variant rounded-none"
+    class="bg-surface-container border border-surface-variant rounded-lg"
     [class.p-4]="compact()"
     [class.p-5]="!compact()"
     aria-label="Consumo y límites del plan"
@@ -55,7 +55,7 @@
           Plan actual
         </span>
         <span
-          class="px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider bg-primary-container/20 border border-primary-container text-primary rounded-none"
+          class="px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider bg-primary-container/20 border border-primary-container text-primary rounded-[4px]"
           data-testid="current-plan-badge"
         >
           {{ planDisplayName() }}
@@ -65,7 +65,7 @@
       @if (canManageBilling()) {
         <a
           routerLink="/planes"
-          class="text-xs font-mono text-primary hover:text-primary-container underline underline-offset-4"
+          class="text-xs font-mono text-primary hover:text-primary-container underline underline-offset-4 transition-colors"
         >
           Ver planes y beneficios
         </a>
@@ -81,7 +81,7 @@
     >
       @for (metric of metrics(); track metric.key) {
         <div
-          class="ft-row-interactive bg-surface-container-low border border-surface-variant hover:border-outline-variant p-3 rounded-none"
+          class="ft-kpi-hover bg-surface-container-low border border-surface-variant p-3.5 rounded-lg"
         >
           <div class="flex items-baseline justify-between gap-2 mb-2">
             <span class="text-xs font-medium text-ft-muted">{{ metric.label }}</span>
@@ -99,9 +99,9 @@
             </span>
           </div>
 
-          <div class="h-1.5 w-full bg-surface-container-lowest overflow-hidden">
+          <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
             <div
-              class="ft-progress-fill h-full"
+              class="ft-progress-fill h-full rounded-[4px]"
               [class.bg-red-500]="metric.reached"
               [class.bg-amber-400]="metric.warning"
               [class.bg-primary-container]="!metric.reached && !metric.warning && !metric.unlimited"
