@@ -1,16 +1,15 @@
 import {
   Body,
-  ConflictException,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
-  NotFoundException,
   Param,
   Patch,
   Post,
+  Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
@@ -31,37 +30,35 @@ import type {
 } from '../../application/dto/project.dto.js';
 import { CreateProjectTaskUseCase } from '../../application/use-cases/create-project-task.use-case.js';
 import { CreateProjectUseCase } from '../../application/use-cases/create-project.use-case.js';
+import { DeleteProjectTaskUseCase } from '../../application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../../application/use-cases/get-project-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../application/use-cases/list-projects.use-case.js';
 import { RotateProjectQrUseCase } from '../../application/use-cases/rotate-project-qr.use-case.js';
+import { SubmitTaskFormResponseUseCase } from '../../application/use-cases/submit-task-form-response.use-case.js';
 import { UpdateProjectUseCase } from '../../application/use-cases/update-project.use-case.js';
 import { UpdateTaskStatusUseCase } from '../../application/use-cases/update-task-status.use-case.js';
 import { UploadProjectEvidenceUseCase } from '../../application/use-cases/upload-project-evidence.use-case.js';
 import type {
   ProjectEvidenceItem,
+  ProjectTaskFormResponse,
   ProjectTaskItem,
 } from '../../domain/entities/project.entity.js';
-import {
-  InviteEmailAlreadyRegisteredError,
-  InviteTenantInactiveError,
-  ProjectActaNotFoundError,
-  ProjectForbiddenError,
-  ProjectInviteNotFoundError,
-  ProjectNotFoundError,
-  ProjectTaskNotFoundError,
-} from '../../domain/errors/project-domain.errors.js';
+import { ProjectActaNotFoundError } from '../../domain/errors/project-domain.errors.js';
 import {
   CreateProjectRequestDto,
   CreateProjectTaskRequestDto,
   JoinProjectByInviteRequestDto,
+  ListProjectsQueryDto,
+  SubmitTaskFormResponseRequestDto,
   UpdateProjectRequestDto,
   UpdateTaskStatusRequestDto,
   UploadEvidenceRequestDto,
 } from '../dto/project-requests.dto.js';
+import { rethrowProjectDomainError } from './project-http-error.util.js';
 
-@Controller('projects')
+@Controller(['projects', 'api/projects'])
 export class ProjectsController {
   constructor(
     private readonly listProjectsUseCase: ListProjectsUseCase,
@@ -71,6 +68,8 @@ export class ProjectsController {
     private readonly deleteProjectUseCase: DeleteProjectUseCase,
     private readonly createProjectTaskUseCase: CreateProjectTaskUseCase,
     private readonly updateTaskStatusUseCase: UpdateTaskStatusUseCase,
+    private readonly submitTaskFormResponseUseCase: SubmitTaskFormResponseUseCase,
+    private readonly deleteProjectTaskUseCase: DeleteProjectTaskUseCase,
     private readonly uploadProjectEvidenceUseCase: UploadProjectEvidenceUseCase,
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
     private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
@@ -108,9 +107,13 @@ export class ProjectsController {
   @Get()
   async listProjects(
     @CurrentUser() actor: AuthenticatedUser,
+    @Query() query: ListProjectsQueryDto,
   ): Promise<readonly ProjectSummaryDto[]> {
     try {
-      return await this.listProjectsUseCase.execute(actor);
+      return await this.listProjectsUseCase.execute(
+        actor,
+        query.toApplicationDto(),
+      );
     } catch (error) {
       this.rethrowDomainError(error);
     }
@@ -142,6 +145,24 @@ export class ProjectsController {
   ): Promise<ProjectDetailDto> {
     try {
       return await this.getProjectDetailUseCase.execute(actor, id);
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Put(':id')
+  async replaceProject(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: UpdateProjectRequestDto,
+  ): Promise<ProjectDetailDto> {
+    try {
+      return await this.updateProjectUseCase.execute(
+        actor,
+        id,
+        body.toApplicationDto(),
+      );
     } catch (error) {
       this.rethrowDomainError(error);
     }
@@ -252,6 +273,81 @@ export class ProjectsController {
   }
 
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Put(':id/tasks/:taskId/status')
+  async replaceTaskStatus(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+    @Body() body: UpdateTaskStatusRequestDto,
+  ): Promise<ProjectTaskItem> {
+    try {
+      return await this.updateTaskStatusUseCase.execute(
+        actor,
+        id,
+        taskId,
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Post(':id/tasks/:taskId/form-responses')
+  @HttpCode(HttpStatus.CREATED)
+  async submitTaskFormResponse(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+    @Body() body: SubmitTaskFormResponseRequestDto,
+  ): Promise<ProjectTaskFormResponse> {
+    try {
+      return await this.submitTaskFormResponseUseCase.execute(
+        actor,
+        id,
+        taskId,
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Post(':id/tasks/:taskId/evidence')
+  @HttpCode(HttpStatus.CREATED)
+  async uploadTaskEvidence(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+    @Body() body: UploadEvidenceRequestDto,
+  ): Promise<ProjectEvidenceItem> {
+    try {
+      await this.entitlementsService.assertCanUploadEvidence(actor.tenantId);
+      return await this.uploadProjectEvidenceUseCase.execute(actor, id, {
+        ...body.toApplicationDto(),
+        taskId,
+      });
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Delete(':id/tasks/:taskId')
+  async deleteTask(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+  ): Promise<{ readonly deleted: true; readonly taskId: string }> {
+    try {
+      return await this.deleteProjectTaskUseCase.execute(actor, id, taskId);
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
   @Post(':id/evidences')
   @HttpCode(HttpStatus.CREATED)
   async uploadEvidence(
@@ -307,23 +403,6 @@ export class ProjectsController {
   }
 
   private rethrowDomainError(error: unknown): never {
-    if (error instanceof InviteEmailAlreadyRegisteredError) {
-      throw new ConflictException(error.message);
-    }
-    if (
-      error instanceof ProjectForbiddenError ||
-      error instanceof InviteTenantInactiveError
-    ) {
-      throw new ForbiddenException(error.message);
-    }
-    if (
-      error instanceof ProjectNotFoundError ||
-      error instanceof ProjectTaskNotFoundError ||
-      error instanceof ProjectActaNotFoundError ||
-      error instanceof ProjectInviteNotFoundError
-    ) {
-      throw new NotFoundException(error.message);
-    }
-    throw error;
+    rethrowProjectDomainError(error);
   }
 }

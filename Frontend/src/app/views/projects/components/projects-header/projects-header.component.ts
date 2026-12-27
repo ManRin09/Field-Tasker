@@ -10,14 +10,16 @@ import { RouterLink } from '@angular/router';
 })
 export class ProjectsHeaderComponent {
   readonly searchQuery = input<string>('');
-  readonly companyName = input<string>('Redes & Energía S.A.S.');
-  readonly companyInitials = input<string>('RE');
-  readonly planLabel = input<string>('Plan PRO');
-  readonly hasUnreadNotifications = input<boolean>(true);
+  readonly companyName = input<string>('');
+  readonly companyInitials = input<string>('FT');
+  readonly planLabel = input<string>('');
+  readonly canCreateProject = input<boolean>(false);
+  readonly hasUnreadNotifications = input<boolean>(false);
 
   readonly searchChange = output<string>();
   readonly createProjectClick = output<void>();
   readonly notificationsClick = output<void>();
+  readonly logoutClick = output<void>();
 
   protected onSearchInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;

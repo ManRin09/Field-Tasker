@@ -3,11 +3,14 @@ import { BillingModule } from '../billing/billing.module.js';
 import { EntitlementsService } from '../billing/entitlements.service.js';
 import { CreateProjectTaskUseCase } from './application/use-cases/create-project-task.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
+import { DeleteProjectTaskUseCase } from './application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from './application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from './application/use-cases/get-project-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from './application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
+import { ListTasksUseCase } from './application/use-cases/list-tasks.use-case.js';
 import { RotateProjectQrUseCase } from './application/use-cases/rotate-project-qr.use-case.js';
+import { SubmitTaskFormResponseUseCase } from './application/use-cases/submit-task-form-response.use-case.js';
 import { UpdateProjectUseCase } from './application/use-cases/update-project.use-case.js';
 import { UpdateTaskStatusUseCase } from './application/use-cases/update-task-status.use-case.js';
 import { UploadProjectEvidenceUseCase } from './application/use-cases/upload-project-evidence.use-case.js';
@@ -17,10 +20,11 @@ import {
 } from './domain/ports/projects.repository.port.js';
 import { PrismaProjectsRepository } from './infrastructure/persistence/prisma-projects.repository.js';
 import { ProjectsController } from './presentation/controllers/projects.controller.js';
+import { TasksController } from './presentation/controllers/tasks.controller.js';
 
 @Module({
   imports: [forwardRef(() => BillingModule)],
-  controllers: [ProjectsController],
+  controllers: [ProjectsController, TasksController],
   providers: [
     {
       provide: PROJECTS_REPOSITORY_PORT,
@@ -66,6 +70,23 @@ import { ProjectsController } from './presentation/controllers/projects.controll
       provide: UpdateTaskStatusUseCase,
       useFactory: (repo: ProjectsRepositoryPort) =>
         new UpdateTaskStatusUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: ListTasksUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) => new ListTasksUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: SubmitTaskFormResponseUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new SubmitTaskFormResponseUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: DeleteProjectTaskUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new DeleteProjectTaskUseCase(repo),
       inject: [PROJECTS_REPOSITORY_PORT],
     },
     {

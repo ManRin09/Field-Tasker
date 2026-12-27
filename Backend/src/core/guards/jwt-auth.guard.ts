@@ -14,12 +14,7 @@ import {
 import { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
-
-const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>([
-  'ADMIN',
-  'SUPERVISOR',
-  'TECH',
-]);
+import { normalizeUserRole } from '../utils/role-normalizer.util.js';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -122,6 +117,15 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractAuthToken(request: AuthenticatedRequest): string | null {
+    const authHeader = request.header('authorization');
+    if (authHeader) {
+      const [scheme, token] = authHeader.trim().split(/\s+/);
+      if (scheme && scheme.toLowerCase() === 'bearer' && token) {
+        return token;
+      }
+      return null;
+    }
+
     const cookieToken = parseCookieHeader(
       request.header('cookie'),
       AUTH_SESSION_COOKIE_NAME,
@@ -130,17 +134,7 @@ export class JwtAuthGuard implements CanActivate {
       return cookieToken;
     }
 
-    const authHeader = request.header('authorization');
-    if (!authHeader) {
-      return null;
-    }
-
-    const [scheme, token] = authHeader.trim().split(/\s+/);
-    if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) {
-      return null;
-    }
-
-    return token;
+    return null;
   }
 
   private verifyToken(token: string, secret: string): JwtPayload {
@@ -158,14 +152,16 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractSub(payload: JwtPayload): string | null {
-    if (typeof payload.sub === 'string' && payload.sub.trim().length > 0) {
-      return payload.sub.trim();
+    const rawSub = payload.sub ?? payload['userId'];
+    if (typeof rawSub === 'string' && rawSub.trim().length > 0) {
+      return rawSub.trim();
     }
     return null;
   }
 
   private extractTenantId(payload: JwtPayload): string | null {
-    const rawTenantId = payload['tenantId'];
+    const rawTenantId =
+      payload['tenantId'] ?? payload['company_id'] ?? payload['companyId'];
     if (typeof rawTenantId === 'string' && rawTenantId.trim().length > 0) {
       return rawTenantId.trim();
     }
@@ -173,12 +169,6 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractNormalizedRole(payload: JwtPayload): UserRole | null {
-    const rawRole = payload['role'];
-    if (typeof rawRole !== 'string') {
-      return null;
-    }
-    const trimmed = rawRole.trim().toUpperCase();
-    const normalized = trimmed === 'TECHNICIAN' ? 'TECH' : trimmed;
-    return VALID_ROLES.has(normalized) ? (normalized as UserRole) : null;
+    return normalizeUserRole(payload['role']);
   }
 }

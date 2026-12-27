@@ -20,15 +20,24 @@ export class CreateProjectUseCase {
       );
     }
 
+    const status = input.status ?? 'ACTIVE';
+    const defaultProgress = status === 'COMPLETED' ? 100 : 0;
+    const progressPercent =
+      typeof input.progressPercent === 'number'
+        ? Math.max(0, Math.min(100, Math.round(input.progressPercent)))
+        : defaultProgress;
+
     const created = await this.projectsRepository.createInTenant({
       tenantId: actor.tenantId,
       name: input.name.trim(),
-      clientName: input.clientName.trim(),
+      clientName: input.clientName?.trim() ?? '',
       description: input.description?.trim() ?? '',
+      status,
+      progressPercent,
       location: {
         address: input.address?.trim() ?? '',
-        city: input.city?.trim() ?? 'Bogotá',
-        country: input.country?.trim() ?? 'Colombia',
+        city: input.city?.trim() ?? '',
+        country: input.country?.trim() || 'Colombia',
         latitude: null,
         longitude: null,
         referenceNotes: input.referenceNotes?.trim() ?? '',

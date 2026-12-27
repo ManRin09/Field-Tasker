@@ -22,6 +22,7 @@ export class AuthService {
   private readonly apiBaseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
 
   private readonly userSignal = signal<AuthSessionUser | null>(null);
+  private readonly accessTokenSignal = signal<string | null>(null);
   private readonly hydratedSignal = signal<boolean>(false);
   private hydrateInFlight$: Observable<AuthSessionUser | null> | null = null;
 
@@ -41,14 +42,23 @@ export class AuthService {
     return this.userSignal();
   }
 
-  setSession(user: AuthSessionUser): void {
+  getAccessToken(): string | null {
+    return this.accessTokenSignal();
+  }
+
+  setSession(user: AuthSessionUser, accessToken?: string | null): void {
     this.purgeLegacyLocalStorage();
     this.userSignal.set(user);
+    if (typeof accessToken === 'string' && accessToken.trim().length > 0) {
+      this.accessTokenSignal.set(accessToken.trim());
+    } else if (accessToken === null) {
+      this.accessTokenSignal.set(null);
+    }
     this.hydratedSignal.set(true);
   }
 
   /**
-   * Hydrates the in-memory session from the backend HttpOnly cookie via GET /auth/me.
+   * Hydrates the in-memory session (and in-memory Bearer token) from the backend HttpOnly cookie via GET /auth/me.
    * Deduplicates concurrent calls and returns immediately once hydrated.
    */
   hydrateSession(): Observable<AuthSessionUser | null> {
@@ -67,12 +77,13 @@ export class AuthService {
         context,
       })
       .pipe(
-        map((raw) => this.extractProfileUser(raw)),
+        map((raw) => this.extractProfileSession(raw)),
         catchError(() => of(null)),
-        map((user) => {
-          this.userSignal.set(user);
+        map((session) => {
+          this.userSignal.set(session?.user ?? null);
+          this.accessTokenSignal.set(session?.accessToken ?? null);
           this.hydratedSignal.set(true);
-          return user;
+          return session?.user ?? null;
         }),
         finalize(() => {
           this.hydrateInFlight$ = null;
@@ -106,6 +117,7 @@ export class AuthService {
 
   clearSession(): void {
     this.userSignal.set(null);
+    this.accessTokenSignal.set(null);
     this.hydratedSignal.set(true);
     this.hydrateInFlight$ = null;
     this.purgeLegacyLocalStorage();
@@ -113,6 +125,7 @@ export class AuthService {
 
   resetHydrationState(): void {
     this.userSignal.set(null);
+    this.accessTokenSignal.set(null);
     this.hydratedSignal.set(false);
     this.hydrateInFlight$ = null;
   }
@@ -130,7 +143,9 @@ export class AuthService {
     }
   }
 
-  private extractProfileUser(raw: unknown): AuthSessionUser | null {
+  private extractProfileSession(
+    raw: unknown,
+  ): { readonly user: AuthSessionUser; readonly accessToken: string | null } | null {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return null;
     }
@@ -140,7 +155,7 @@ export class AuthService {
       record['success'] === true && typeof record['data'] === 'object' && record['data'] !== null
         ? record['data']
         : record
-    ) as Partial<AuthProfileResponse>;
+    ) as Partial<AuthProfileResponse> & { readonly accessToken?: unknown };
 
     const role = normalizeUserRole(payload.role);
     if (
@@ -152,12 +167,20 @@ export class AuthService {
       return null;
     }
 
+    const accessToken =
+      typeof payload.accessToken === 'string' && payload.accessToken.trim().length > 0
+        ? payload.accessToken.trim()
+        : null;
+
     return {
-      userId: payload.userId,
-      tenantId: payload.tenantId,
-      email: payload.email,
-      role,
-      fullName: typeof payload.fullName === 'string' ? payload.fullName : undefined,
+      user: {
+        userId: payload.userId,
+        tenantId: payload.tenantId,
+        email: payload.email,
+        role,
+        fullName: typeof payload.fullName === 'string' ? payload.fullName : undefined,
+      },
+      accessToken,
     };
   }
 

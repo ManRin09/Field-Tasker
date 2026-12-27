@@ -1,97 +1,357 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { routes } from '../../app.routes';
+import { API_BASE_URL } from '../../core/config/api.config';
+import { apiResponseInterceptor } from '../../core/interceptors/api-response.interceptor';
+import { authInterceptor } from '../../core/interceptors/auth.interceptor';
+import { errorInterceptor } from '../../core/interceptors/error.interceptor';
+import { AuthService } from '../../core/services/auth.service';
 import { EntitlementsService } from '../../services/entitlements.service';
 import { ProjectsListViewComponent } from './projects-list-view.component';
 
-describe('ProjectsListViewComponent (UI/layout only)', () => {
+function buildProfileEnvelope(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' = 'ADMIN') {
+  return {
+    success: true,
+    data: {
+      userId: 'user-admin',
+      tenantId: 'tenant-1',
+      fullName: 'Carlos Mendoza',
+      email: 'carlos@redesenergia.co',
+      phone: '+573001112233',
+      role,
+      isActive: true,
+      tenant: {
+        id: 'tenant-1',
+        name: 'Redes & Energía S.A.S.',
+        planCode: 'PRO',
+        subscriptionStatus: 'ACTIVE',
+      },
+      createdAt: '2026-12-20T10:00:00.000Z',
+      updatedAt: '2026-12-26T10:00:00.000Z',
+    },
+    timestamp: '2026-12-26T19:00:00.000Z',
+  };
+}
+
+function buildEntitlementsEnvelope(projectsUsed = 2) {
+  return {
+    success: true,
+    data: {
+      plan: 'PRO',
+      planName: 'PRO',
+      status: 'ACTIVE',
+      limits: {
+        maxProjects: 25,
+        maxSupervisors: 5,
+        maxTechnicians: 20,
+        maxEvidencesPerMonth: 2000,
+      },
+      usage: {
+        projects: projectsUsed,
+        supervisors: 1,
+        technicians: 4,
+        evidencesThisMonth: 12,
+      },
+      features: {
+        canExportPdf: true,
+        canUseQrCheckIn: true,
+        canConnectGoogleDrive: true,
+        customBranding: false,
+      },
+    },
+    timestamp: '2026-12-26T19:00:00.000Z',
+  };
+}
+
+function buildProjectsEnvelope() {
+  const nowIso = new Date().toISOString();
+  return {
+    success: true,
+    data: [
+      {
+        id: 'prj-1',
+        tenantId: 'tenant-1',
+        code: 'PRJ-0482',
+        name: 'Instalación Torre Norte',
+        clientName: 'Consorcio Norte',
+        description: 'Fibra óptica y CCTV perimetral',
+        status: 'ACTIVE',
+        progressPercent: 78,
+        assignedTechniciansCount: 4,
+        crewInitials: ['JM', 'CR', 'LP', 'AV'],
+        signedActasCount: 2,
+        lastActaCode: '#FT-0482',
+        evidencesCount: 10,
+        city: 'Barranquilla',
+        address: 'Zona Franca',
+        country: 'Colombia',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      {
+        id: 'prj-2',
+        tenantId: 'tenant-1',
+        code: 'PRJ-0479',
+        name: 'Subestación Sur',
+        clientName: 'Energía del Valle',
+        description: 'Mantenimiento tableros',
+        status: 'PENDING_SIGNATURE',
+        progressPercent: 95,
+        assignedTechniciansCount: 3,
+        crewInitials: ['DG', 'MS', 'KT'],
+        signedActasCount: 1,
+        lastActaCode: '#FT-0479',
+        evidencesCount: 5,
+        city: 'Medellín',
+        address: 'Sede Sur',
+        country: 'Colombia',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ],
+    timestamp: nowIso,
+  };
+}
+
+describe('ProjectsListViewComponent (Real API CRUD + JWT + Rounded UI)', () => {
   let httpMock: HttpTestingController;
+  let authService: AuthService;
   let entitlementsService: EntitlementsService;
+  let apiBaseUrl: string;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ProjectsListViewComponent],
-      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withInterceptors([authInterceptor, apiResponseInterceptor, errorInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
+    authService = TestBed.inject(AuthService);
     entitlementsService = TestBed.inject(EntitlementsService);
+    apiBaseUrl = TestBed.inject(API_BASE_URL);
+
+    authService.setSession(
+      {
+        userId: 'user-admin',
+        tenantId: 'tenant-1',
+        role: 'ADMIN',
+        email: 'carlos@redesenergia.co',
+        fullName: 'Carlos Mendoza',
+      },
+      'jwt-admin-token',
+    );
   });
 
   afterEach(() => {
-    // Strictly UI-only: must not trigger any new HTTP requests on mount or filter interactions.
     httpMock.verify();
     entitlementsService.reset();
+    authService.clearSession();
   });
 
-  it('renders header, admin badge, filter tabs, 4 mock cards with unified CUADRILLA label, and dashed create card', () => {
+  it('loads real projects, company profile, and entitlements with Bearer JWT + applies rounded UI, circular avatars, and clean footer', () => {
     const fixture = TestBed.createComponent(ProjectsListViewComponent);
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Mis proyectos');
-    expect(el.querySelector('#project-count')?.textContent?.trim()).toBe('4 proyectos');
-    expect(el.querySelector('#project-search')).not.toBeNull();
-    expect(el.querySelector('#project-search-mobile')).not.toBeNull();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="projects-loading"]')).not.toBeNull();
+
+    const meReq = httpMock.expectOne(`${apiBaseUrl}/auth/me`);
+    expect(meReq.request.headers.get('Authorization')).toBe('Bearer jwt-admin-token');
+    expect(meReq.request.withCredentials).toBe(true);
+
+    const listReq = httpMock.expectOne(`${apiBaseUrl}/projects`);
+    expect(listReq.request.headers.get('Authorization')).toBe('Bearer jwt-admin-token');
+
+    const entReq = httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`);
+    expect(entReq.request.headers.get('Authorization')).toBe('Bearer jwt-admin-token');
+
+    meReq.flush(buildProfileEnvelope('ADMIN'));
+    listReq.flush(buildProjectsEnvelope());
+    entReq.flush(buildEntitlementsEnvelope(2));
+    fixture.detectChanges();
+
+    expect(el.querySelector('#project-count')?.textContent?.trim()).toBe('2 proyectos');
     expect(el.textContent).toContain('Redes & Energía S.A.S.');
     expect(el.textContent).toContain('Plan PRO');
 
-    const tabs = Array.from(el.querySelectorAll('.filter-tab')).map((btn) =>
-      btn.textContent?.trim(),
+    // Footer must NOT include the removed left tagline
+    const footer = el.querySelector('footer');
+    expect(footer?.textContent).not.toContain('FIELDTASKER · CONTROL DE OPERACIONES EN CAMPO');
+    expect(footer?.textContent).toContain('Redes & Energía S.A.S.');
+
+    // Circular avatars in header & crew
+    expect(el.querySelector('#header-company-avatar')?.classList.contains('rounded-full')).toBe(
+      true,
     );
-    expect(tabs).toEqual(['Todos', 'En ejecución', 'Por firmar', 'Cerrados']);
+    const crewAvatars = el.querySelectorAll('.crew-avatar');
+    expect(crewAvatars.length).toBe(7);
+    crewAvatars.forEach((avatar) => expect(avatar.classList.contains('rounded-full')).toBe(true));
 
-    const cards = el.querySelectorAll('.project-card');
-    expect(cards.length).toBe(4);
-    cards.forEach((card) => {
-      expect(card.textContent).toContain('CUADRILLA');
-      expect(card.textContent).toContain('AVANCE DE OBRA');
-      expect(card.textContent).toContain('Última acta:');
-      expect(card.classList.contains('rounded-none')).toBe(true);
-    });
-
-    expect(el.querySelector('#card-create-project')?.textContent).toContain('Crear nuevo proyecto');
+    // Subtle rounded corners on cards, header buttons, filter tabs, and search bar
+    expect(el.querySelector('#project-search')?.classList.contains('rounded-md')).toBe(true);
+    expect(el.querySelector('#btn-new-project-header')?.classList.contains('rounded-md')).toBe(
+      true,
+    );
+    expect(el.querySelector('#card-create-project')?.classList.contains('rounded-lg')).toBe(true);
+    el.querySelectorAll('.filter-tab').forEach((tab) =>
+      expect(tab.classList.contains('rounded-md')).toBe(true),
+    );
+    el.querySelectorAll('.project-card').forEach((card) =>
+      expect(card.classList.contains('rounded-lg')).toBe(true),
+    );
   });
 
-  it('filters cards by status tab and synchronizes desktop & mobile search via Signals', () => {
+  it('queries backend API on status filter tab click and handles Create, Edit, and Delete project CRUD', () => {
     const fixture = TestBed.createComponent(ProjectsListViewComponent);
     fixture.detectChanges();
+
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileEnvelope('ADMIN'));
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(buildProjectsEnvelope());
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(2));
+    fixture.detectChanges();
+
     const el = fixture.nativeElement as HTMLElement;
 
-    const porFirmarTab = el.querySelector('[data-filter="por-firmar"]') as HTMLButtonElement;
-    porFirmarTab.click();
+    // 1. Filter by "Por firmar" -> queries GET /projects?status=PENDING_SIGNATURE
+    (el.querySelector('[data-filter="por-firmar"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const filterReq = httpMock.expectOne(`${apiBaseUrl}/projects?status=PENDING_SIGNATURE`);
+    expect(filterReq.request.method).toBe('GET');
+    filterReq.flush({
+      success: true,
+      data: [buildProjectsEnvelope().data[1]],
+      timestamp: new Date().toISOString(),
+    });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.project-card').length).toBe(1);
+
+    // 2. Create project via modal -> POST /projects
+    (el.querySelector('#card-create-project') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="project-crud-modal"]')).not.toBeNull();
+
+    const setVal = (selector: string, value: string): void => {
+      const input = el.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    setVal('#prj_name', 'Planta Solar Caribe');
+    setVal('#prj_city', 'Cartagena');
+    setVal('#prj_scope', 'Instalación inversores y tableros');
     fixture.detectChanges();
 
-    expect(el.querySelectorAll('.project-card').length).toBe(1);
-    expect(el.querySelector('#project-count')?.textContent?.trim()).toBe('1 proyecto');
-    expect(el.querySelector('.project-card')?.textContent).toContain(
-      'Mantenimiento Subestación Sur',
+    (el.querySelector('[data-testid="project-crud-modal"] form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
     );
-
-    const allTab = el.querySelector('[data-filter="all"]') as HTMLButtonElement;
-    allTab.click();
-    fixture.detectChanges();
-    expect(el.querySelectorAll('.project-card').length).toBe(4);
-
-    const desktopSearch = el.querySelector('#project-search') as HTMLInputElement;
-    const mobileSearch = el.querySelector('#project-search-mobile') as HTMLInputElement;
-
-    desktopSearch.value = 'Medellín';
-    desktopSearch.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    expect(mobileSearch.value).toBe('Medellín');
-    expect(el.querySelectorAll('.project-card').length).toBe(1);
-    expect(el.querySelector('#project-count')?.textContent?.trim()).toBe('1 proyecto');
+    const createReq = httpMock.expectOne(`${apiBaseUrl}/projects`);
+    expect(createReq.request.method).toBe('POST');
+    expect(createReq.request.headers.get('Authorization')).toBe('Bearer jwt-admin-token');
+    expect(createReq.request.body).toMatchObject({
+      name: 'Planta Solar Caribe',
+      city: 'Cartagena',
+      description: 'Instalación inversores y tableros',
+      status: 'ACTIVE',
+    });
+    createReq.flush({
+      success: true,
+      data: { id: 'prj-3', name: 'Planta Solar Caribe' },
+      timestamp: new Date().toISOString(),
+    });
 
-    mobileSearch.value = 'sin-coincidencias';
-    mobileSearch.dispatchEvent(new Event('input'));
+    // Refresh calls after create
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects?status=PENDING_SIGNATURE`)
+      .flush({ success: true, data: [buildProjectsEnvelope().data[1]], timestamp: new Date().toISOString() });
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(3));
     fixture.detectChanges();
 
-    expect(desktopSearch.value).toBe('sin-coincidencias');
+    // 3. Edit project -> PATCH /projects/prj-2
+    (el.querySelector('[data-testid="btn-edit-project"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    setVal('#prj_name', 'Subestación Sur Fase 2');
+    (el.querySelector('[data-testid="project-crud-modal"] form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    fixture.detectChanges();
+
+    const editReq = httpMock.expectOne(`${apiBaseUrl}/projects/prj-2`);
+    expect(editReq.request.method).toBe('PATCH');
+    expect(editReq.request.body).toMatchObject({ name: 'Subestación Sur Fase 2' });
+    editReq.flush({
+      success: true,
+      data: { id: 'prj-2', name: 'Subestación Sur Fase 2' },
+      timestamp: new Date().toISOString(),
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects?status=PENDING_SIGNATURE`)
+      .flush({ success: true, data: [buildProjectsEnvelope().data[1]], timestamp: new Date().toISOString() });
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(3));
+    fixture.detectChanges();
+
+    // 4. Delete project -> DELETE /projects/prj-2
+    (el.querySelector('[data-testid="btn-delete-project"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="project-delete-modal"]')).not.toBeNull();
+    (el.querySelector('[data-testid="btn-confirm-delete-project"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const delReq = httpMock.expectOne(`${apiBaseUrl}/projects/prj-2`);
+    expect(delReq.request.method).toBe('DELETE');
+    expect(delReq.request.headers.get('Authorization')).toBe('Bearer jwt-admin-token');
+    delReq.flush({
+      success: true,
+      data: { deleted: true, projectId: 'prj-2' },
+      timestamp: new Date().toISOString(),
+    });
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(2));
+    fixture.detectChanges();
+
     expect(el.querySelectorAll('.project-card').length).toBe(0);
     expect(el.querySelector('[data-testid="projects-empty-state"]')).not.toBeNull();
+  });
+
+  it('hides create, edit, and delete project controls for SUPERVISOR and TECH roles', () => {
+    for (const role of ['SUPERVISOR', 'TECH'] as const) {
+      authService.setSession(
+        {
+          userId: `user-${role.toLowerCase()}`,
+          tenantId: 'tenant-1',
+          role,
+          email: `${role.toLowerCase()}@redesenergia.co`,
+          fullName: `Usuario ${role}`,
+        },
+        `jwt-${role.toLowerCase()}-token`,
+      );
+
+      const fixture = TestBed.createComponent(ProjectsListViewComponent);
+      fixture.detectChanges();
+
+      httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileEnvelope(role));
+      httpMock.expectOne(`${apiBaseUrl}/projects`).flush(buildProjectsEnvelope());
+      httpMock
+        .expectOne(`${apiBaseUrl}/billing/entitlements`)
+        .flush(buildEntitlementsEnvelope(2));
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelectorAll('.project-card').length).toBe(2);
+      expect(el.querySelector('#btn-new-project-header')).toBeNull();
+      expect(el.querySelector('#card-create-project')).toBeNull();
+      expect(el.querySelector('[data-testid="btn-edit-project"]')).toBeNull();
+      expect(el.querySelector('[data-testid="btn-delete-project"]')).toBeNull();
+
+      fixture.destroy();
+    }
   });
 });

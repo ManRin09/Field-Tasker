@@ -2,7 +2,9 @@
   class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 mb-6 border-b border-outline-variant"
 >
   <div class="flex items-baseline gap-3">
-    <h1 class="font-sans text-2xl md:text-[32px] md:leading-[40px] font-bold tracking-tight text-on-surface">
+    <h1
+      class="font-sans text-2xl md:text-[32px] md:leading-[40px] font-bold tracking-tight text-on-surface"
+    >
       Mis proyectos
     </h1>
     <span
@@ -25,7 +27,7 @@
         [attr.aria-selected]="activeFilter() === tab.value"
         [attr.data-filter]="tab.value"
         (click)="filterChange.emit(tab.value)"
-        class="filter-tab px-3.5 py-2 font-mono text-xs tracking-wider border rounded-none transition-colors cursor-pointer"
+        class="filter-tab px-3.5 py-2 font-mono text-xs tracking-wider border rounded-md transition-colors cursor-pointer"
         [class.bg-primary-container]="activeFilter() === tab.value"
         [class.text-surface-container-lowest]="activeFilter() === tab.value"
         [class.border-primary-container]="activeFilter() === tab.value"

@@ -1,15 +1,22 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { firstValueFrom } from 'rxjs';
 import { routes } from '../app.routes';
 import { API_BASE_URL } from './config/api.config';
+import { HasRoleDirective } from './directives/has-role.directive';
 import { apiResponseInterceptor } from './interceptors/api-response.interceptor';
 import { authInterceptor } from './interceptors/auth.interceptor';
 import { errorInterceptor } from './interceptors/error.interceptor';
-import { ApiRequestError, AuthSessionUser, UserRole } from './models/auth.model';
+import {
+  ApiRequestError,
+  AuthSessionUser,
+  normalizeUserRole,
+  UserRole,
+} from './models/auth.model';
 import { AuthService } from './services/auth.service';
 
 function buildSessionUser(role: UserRole): AuthSessionUser {
@@ -54,14 +61,14 @@ describe('Core HTTP Interceptors (HttpOnly Cookie Auth)', () => {
     localStorage.clear();
   });
 
-  it('should send HttpOnly cookie via withCredentials on internal endpoints, never write to localStorage, and unwrap API envelope', async () => {
-    authService.setSession(buildSessionUser('ADMIN'));
+  it('should send HttpOnly cookie and in-memory Bearer JWT on internal endpoints, never write to localStorage, and unwrap API envelope', async () => {
+    authService.setSession(buildSessionUser('ADMIN'), 'in-memory-jwt-123');
     expect(localStorage.length).toBe(0);
 
     const protectedPromise = firstValueFrom(http.get<{ ok: boolean }>(`${apiBaseUrl}/projects`));
     const protectedReq = httpMock.expectOne(`${apiBaseUrl}/projects`);
     expect(protectedReq.request.withCredentials).toBe(true);
-    expect(protectedReq.request.headers.has('Authorization')).toBe(false);
+    expect(protectedReq.request.headers.get('Authorization')).toBe('Bearer in-memory-jwt-123');
     protectedReq.flush({
       success: true,
       data: { ok: true },
@@ -311,5 +318,67 @@ describe('Core Route Guards', () => {
 
     await harness.navigateByUrl('/facturacion');
     expect(router.url).toBe('/acceso-denegado');
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [HasRoleDirective],
+  template: `
+    <div *appHasRole="'Administrador'" data-testid="admin-only">Solo Admin</div>
+    <div *appHasRole="['ADMIN', 'Supervisor']" data-testid="task-creators">Crear tarea</div>
+    <div *appHasRole="['Administrador', 'Supervisor', 'Técnico']" data-testid="task-responders">
+      Responder tarea
+    </div>
+  `,
+})
+class RoleDirectiveHostComponent {}
+
+describe('HasRoleDirective & role normalization', () => {
+  let authService: AuthService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [RoleDirectiveHostComponent],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    authService = TestBed.inject(AuthService);
+  });
+
+  afterEach(() => {
+    authService.clearSession();
+  });
+
+  it('normalizes Spanish and English role aliases cleanly', () => {
+    expect(normalizeUserRole('Administrador')).toBe('ADMIN');
+    expect(normalizeUserRole('admin')).toBe('ADMIN');
+    expect(normalizeUserRole('Supervisor')).toBe('SUPERVISOR');
+    expect(normalizeUserRole('Técnico')).toBe('TECH');
+    expect(normalizeUserRole('Tecnico')).toBe('TECH');
+    expect(normalizeUserRole('Technician')).toBe('TECH');
+    expect(normalizeUserRole('unknown')).toBeNull();
+  });
+
+  it('reactively shows/hides elements by JWT role claim', () => {
+    const fixture = TestBed.createComponent(RoleDirectiveHostComponent);
+    const el = fixture.nativeElement as HTMLElement;
+
+    authService.setSession(buildSessionUser('TECH'));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="admin-only"]')).toBeNull();
+    expect(el.querySelector('[data-testid="task-creators"]')).toBeNull();
+    expect(el.querySelector('[data-testid="task-responders"]')).not.toBeNull();
+
+    authService.setSession(buildSessionUser('SUPERVISOR'));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="admin-only"]')).toBeNull();
+    expect(el.querySelector('[data-testid="task-creators"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="task-responders"]')).not.toBeNull();
+
+    authService.setSession(buildSessionUser('ADMIN'));
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="admin-only"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="task-creators"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="task-responders"]')).not.toBeNull();
   });
 });

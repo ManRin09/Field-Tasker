@@ -1,6 +1,6 @@
 import { UserRole } from '../core/models/auth.model';
 
-export type ProjectStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+export type ProjectStatus = 'ACTIVE' | 'PENDING_SIGNATURE' | 'PAUSED' | 'COMPLETED';
 export type ProjectTaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 
 export interface ProjectSummary {
@@ -9,12 +9,18 @@ export interface ProjectSummary {
   readonly code: string;
   readonly name: string;
   readonly clientName: string;
+  readonly description: string;
   readonly status: ProjectStatus;
   readonly progressPercent: number;
   readonly assignedTechniciansCount: number;
+  readonly crewInitials: readonly string[];
   readonly signedActasCount: number;
+  readonly lastActaCode: string | null;
   readonly evidencesCount: number;
   readonly city: string;
+  readonly address: string;
+  readonly country: string;
+  readonly createdAt: string;
   readonly updatedAt: string;
 }
 
@@ -27,13 +33,28 @@ export interface ProjectCrewMember {
   readonly isActive: boolean;
 }
 
+export type TaskFormAnswerValue = string | number | boolean;
+
+export interface ProjectTaskFormResponse {
+  readonly id: string;
+  readonly taskId: string;
+  readonly formName: string;
+  readonly answers: Readonly<Record<string, TaskFormAnswerValue>>;
+  readonly notes: string;
+  readonly submittedByUserId: string;
+  readonly submittedByName: string;
+  readonly submittedAt: string;
+}
+
 export interface ProjectTaskItem {
   readonly id: string;
+  readonly projectId?: string;
   readonly title: string;
   readonly description: string;
   readonly status: ProjectTaskStatus;
   readonly assignedToUserId: string | null;
   readonly assignedToName: string | null;
+  readonly formResponses?: readonly ProjectTaskFormResponse[];
   readonly updatedAt: string;
 }
 
@@ -82,6 +103,8 @@ export interface ProjectDetailPermissions {
   readonly canManageCrewQr: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
+  readonly canDeleteTask?: boolean;
+  readonly canRespondToTasks?: boolean;
   readonly canUpdateAssignedTaskStatus: boolean;
   readonly canUploadEvidence: boolean;
 }
@@ -117,10 +140,17 @@ export interface ProjectDetail {
   readonly updatedAt: string;
 }
 
+export interface ListProjectsQuery {
+  readonly search?: string;
+  readonly status?: ProjectStatus;
+}
+
 export interface CreateProjectPayload {
   readonly name: string;
-  readonly clientName: string;
+  readonly clientName?: string;
   readonly description?: string;
+  readonly status?: ProjectStatus;
+  readonly progressPercent?: number;
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
@@ -131,6 +161,7 @@ export interface UpdateProjectSettingsPayload {
   readonly clientName?: string;
   readonly description?: string;
   readonly status?: ProjectStatus;
+  readonly progressPercent?: number;
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
@@ -149,6 +180,12 @@ export interface UploadEvidencePayload {
   readonly mimeType: string;
   readonly sizeBytes: number;
   readonly taskId?: string;
+}
+
+export interface SubmitTaskFormResponsePayload {
+  readonly formName?: string;
+  readonly answers: Readonly<Record<string, TaskFormAnswerValue>>;
+  readonly notes?: string;
 }
 
 export interface ProjectInvitePreview {

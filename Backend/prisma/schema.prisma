@@ -42,6 +42,13 @@ enum PaymentStatus {
   ERROR
 }
 
+enum ProjectStatus {
+  ACTIVE
+  PENDING_SIGNATURE
+  PAUSED
+  COMPLETED
+}
+
 model Tenant {
   id                  String               @id @default(cuid())
   name                String
@@ -53,8 +60,49 @@ model Tenant {
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   users               User[]
+  projects            Project[]
   subscription        Subscription?
   paymentTransactions PaymentTransaction[]
+}
+
+model Project {
+  id              String        @id @default(cuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code            String
+  name            String
+  clientName      String        @default("")
+  description     String        @default("")
+  status          ProjectStatus @default(ACTIVE)
+  progressPercent Int           @default(0)
+  address         String        @default("")
+  city            String        @default("")
+  country         String        @default("Colombia")
+  latitude        Float?
+  longitude       Float?
+  referenceNotes  String        @default("")
+  qrInviteCode    String        @unique
+  invitePlateCode String        @unique
+  lastActaCode    String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  members         ProjectMember[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+model ProjectMember {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@unique([projectId, userId])
+  @@index([userId])
 }
 
 model User {
@@ -66,9 +114,10 @@ model User {
   phone        String
   passwordHash String
   role         UserRole
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  isActive           Boolean         @default(true)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  projectMemberships ProjectMember[]
 
   @@index([tenantId])
 }

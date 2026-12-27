@@ -1,8 +1,12 @@
-import type {
-  ProjectActor,
-  ProjectTaskItem,
+import {
+  canTechRespondToTask,
+  isValidTaskStatusTransition,
+  type ProjectActor,
+  type ProjectRecord,
+  type ProjectTaskItem,
 } from '../../domain/entities/project.entity.js';
 import {
+  InvalidTaskStatusTransitionError,
   ProjectForbiddenError,
   ProjectNotFoundError,
   ProjectTaskNotFoundError,
@@ -27,6 +31,15 @@ export class UpdateTaskStatusUseCase {
       actor.tenantId,
     );
     if (!project) {
+      const existsOutside = await this.projectsRepository.existsOutsideTenant(
+        normalizedProjectId,
+        actor.tenantId,
+      );
+      if (existsOutside) {
+        throw new ProjectForbiddenError(
+          'No tienes permisos para operar sobre tareas de otra empresa.',
+        );
+      }
       throw new ProjectNotFoundError(normalizedProjectId);
     }
 
@@ -35,26 +48,66 @@ export class UpdateTaskStatusUseCase {
       throw new ProjectTaskNotFoundError(normalizedTaskId);
     }
 
+    return this.applyStatusChange(actor, project, task, input);
+  }
+
+  async executeByTaskId(
+    actor: ProjectActor,
+    taskId: string,
+    input: UpdateTaskStatusInputDto,
+  ): Promise<ProjectTaskItem> {
+    const normalizedTaskId = taskId.trim();
+    const found = await this.projectsRepository.findTaskByIdInTenant?.(
+      normalizedTaskId,
+      actor.tenantId,
+    );
+
+    if (!found) {
+      const existsOutside =
+        await this.projectsRepository.existsTaskOutsideTenant?.(
+          normalizedTaskId,
+          actor.tenantId,
+        );
+      if (existsOutside) {
+        throw new ProjectForbiddenError(
+          'No tienes permisos para operar sobre tareas de otra empresa.',
+        );
+      }
+      throw new ProjectTaskNotFoundError(normalizedTaskId);
+    }
+
+    return this.applyStatusChange(actor, found.project, found.task, input);
+  }
+
+  private async applyStatusChange(
+    actor: ProjectActor,
+    project: ProjectRecord,
+    task: ProjectTaskItem,
+    input: UpdateTaskStatusInputDto,
+  ): Promise<ProjectTaskItem> {
     if (
       actor.role === 'TECH' &&
-      task.assignedToUserId !== null &&
-      task.assignedToUserId !== actor.userId
+      !canTechRespondToTask(project, task, actor.userId)
     ) {
       throw new ProjectForbiddenError(
         'Un técnico solo puede cambiar el estado de sus propias tareas asignadas.',
       );
     }
 
+    if (!isValidTaskStatusTransition(task.status, input.status)) {
+      throw new InvalidTaskStatusTransitionError(task.status, input.status);
+    }
+
     const updated = await this.projectsRepository.updateTaskStatusInTenant(
-      normalizedProjectId,
+      project.id,
       actor.tenantId,
-      normalizedTaskId,
+      task.id,
       input.status,
       actor.email,
     );
 
     if (!updated) {
-      throw new ProjectTaskNotFoundError(normalizedTaskId);
+      throw new ProjectTaskNotFoundError(task.id);
     }
 
     return updated;

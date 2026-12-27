@@ -6,104 +6,399 @@
     [companyName]="companyName()"
     [companyInitials]="companyInitials()"
     [planLabel]="planLabel()"
+    [canCreateProject]="permissions().canCreateProject"
     [hasUnreadNotifications]="hasUnreadNotifications()"
     (searchChange)="onSearchChange($event)"
-    (createProjectClick)="onCreateProjectPreview()"
+    (createProjectClick)="openCreateModal()"
     (notificationsClick)="onNotificationsClick()"
+    (logoutClick)="logout()"
   />
 
   <main class="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-6 py-6 md:py-8">
-    @if (uiNotice(); as message) {
+    @if (loading()) {
       <div
-        class="mb-6 bg-surface-container border border-primary-container border-l-4 px-4 py-3 flex items-center justify-between gap-4 rounded-none"
+        class="bg-surface-container border border-outline-variant p-8 rounded-lg"
         role="status"
+        data-testid="projects-loading"
       >
-        <p class="font-sans text-xs sm:text-sm text-on-surface">{{ message }}</p>
-        <button
-          type="button"
-          (click)="dismissUiNotice()"
-          class="font-mono text-xs uppercase tracking-wider text-on-surface-variant hover:text-on-surface border border-outline-variant px-2.5 py-1 rounded-none cursor-pointer shrink-0"
-        >
-          Cerrar
-        </button>
+        <p class="font-mono text-xs uppercase tracking-wider text-secondary mb-3">
+          Cargando proyectos de tu empresa...
+        </p>
+        <div class="h-2 w-full bg-surface-container-lowest border border-outline-variant overflow-hidden">
+          <div class="h-full w-1/2 bg-primary-container animate-pulse"></div>
+        </div>
       </div>
-    }
-
-    <!-- Barra existente de consumo y límites del plan (solo lectura) -->
-    @if (entitlements() || upgradeNotice()) {
-      <div class="mb-6">
-        <app-plan-usage-bar
-          [entitlements]="entitlements()"
-          [upgradeNotice]="upgradeNotice()"
-          [canManageBilling]="permissions().canManageBilling"
-          (dismissNotice)="dismissUpgradeNotice()"
-        />
-      </div>
-    }
-
-    <app-projects-subheader
-      [activeFilter]="activeFilter()"
-      [visibleCount]="visibleCount()"
-      (filterChange)="onFilterChange($event)"
-    />
-
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="projects-grid">
-      @for (project of filteredProjects(); track project.id) {
-        <app-project-card [project]="project" />
-      } @empty {
+    } @else {
+      <!-- Banners de feedback / error de permisos -->
+      @if (actionFeedback(); as feedback) {
         <div
-          class="md:col-span-2 lg:col-span-2 bg-surface-container border border-outline-variant p-8 flex flex-col items-start justify-center gap-3 rounded-none"
-          data-testid="projects-empty-state"
+          class="mb-5 bg-emerald-950/50 border border-emerald-500/50 px-4 py-3 flex items-center justify-between gap-4 rounded-md"
+          role="status"
         >
-          <p class="font-sans text-base font-semibold text-on-surface">
-            No se encontraron proyectos con ese criterio
-          </p>
-          <p class="font-sans text-xs text-on-surface-variant">
-            Ajusta el texto de búsqueda o vuelve a seleccionar la pestaña Todos.
-          </p>
+          <p class="font-sans text-xs sm:text-sm text-emerald-200">{{ feedback }}</p>
           <button
             type="button"
-            (click)="clearFilters()"
-            class="mt-1 px-3.5 py-2 font-mono text-xs uppercase tracking-wider bg-surface-container-high border border-outline-variant hover:border-primary-container text-on-surface rounded-none cursor-pointer"
+            (click)="dismissActionFeedback()"
+            class="font-mono text-xs uppercase text-emerald-300 hover:text-on-surface cursor-pointer"
           >
-            Limpiar filtros
+            Cerrar
           </button>
         </div>
       }
 
-      <!-- Tarjeta punteada: Crear nuevo proyecto -->
-      <button
-        type="button"
-        id="card-create-project"
-        (click)="onCreateProjectPreview()"
-        class="bg-surface-container-low border-2 border-dashed border-outline-variant hover:border-primary-container p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[220px] group rounded-none transition-colors cursor-pointer"
-      >
+      @if (actionError(); as err) {
         <div
-          class="w-11 h-11 bg-surface-container border border-outline-variant group-hover:border-primary-container group-hover:bg-primary-container flex items-center justify-center rounded-none transition-colors"
+          class="mb-5 bg-red-950/50 border border-red-500/60 px-4 py-3 flex items-center justify-between gap-4 rounded-md"
+          role="alert"
         >
-          <span
-            class="material-symbols-outlined text-[24px] text-primary-container group-hover:text-surface-container-lowest"
-            aria-hidden="true"
+          <p class="font-sans text-xs sm:text-sm text-red-200">{{ err }}</p>
+          <button
+            type="button"
+            (click)="dismissActionError()"
+            class="font-mono text-xs uppercase text-red-300 hover:text-on-surface cursor-pointer"
           >
-            add
-          </span>
+            Cerrar
+          </button>
         </div>
-        <div class="flex flex-col gap-1">
-          <span class="font-sans text-base font-semibold text-on-surface">
-            Crear nuevo proyecto
-          </span>
-          <span class="font-sans text-xs text-on-surface-variant max-w-[260px]">
-            Configura nombre, ciudad o sede operativa y alcance técnico.
-          </span>
-        </div>
-      </button>
-    </div>
+      }
 
-    <footer
-      class="mt-10 pt-4 border-t border-outline-variant flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tracking-wider text-on-surface-variant"
-    >
-      <span>FIELDTASKER · CONTROL DE OPERACIONES EN CAMPO</span>
-      <span>{{ companyName() }} · {{ planLabel() }}</span>
-    </footer>
+      <!-- Barra de uso y límites del plan + aviso de upgrade ante 403 -->
+      @if (entitlements() || upgradeNotice()) {
+        <div class="mb-6">
+          <app-plan-usage-bar
+            [entitlements]="entitlements()"
+            [upgradeNotice]="upgradeNotice()"
+            [canManageBilling]="permissions().canManageBilling"
+            (dismissNotice)="dismissUpgradeNotice()"
+          />
+        </div>
+      }
+
+      <app-projects-subheader
+        [activeFilter]="activeFilter()"
+        [visibleCount]="visibleCount()"
+        (filterChange)="onFilterChange($event)"
+      />
+
+      @if (errorMessage(); as loadErr) {
+        <div
+          class="mb-6 bg-surface-container border border-red-500/50 p-6 rounded-lg flex flex-wrap items-center justify-between gap-4"
+          role="alert"
+          data-testid="projects-error"
+        >
+          <div>
+            <h2 class="font-sans text-base font-semibold text-on-surface">
+              No se pudieron cargar los proyectos
+            </h2>
+            <p class="font-sans text-xs text-on-surface-variant mt-1">{{ loadErr }}</p>
+          </div>
+          <button
+            type="button"
+            (click)="loadInitialData()"
+            class="px-4 py-2 font-mono text-xs uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer"
+          >
+            Reintentar
+          </button>
+        </div>
+      }
+
+      <div
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+        [class.opacity-70]="filtering()"
+        id="projects-grid"
+      >
+        @for (project of projectCards(); track project.id) {
+          <app-project-card
+            [project]="project"
+            [canEdit]="permissions().canEditProject"
+            [canDelete]="permissions().canDeleteProject"
+            (editClick)="openEditModal($event)"
+            (deleteClick)="openDeleteConfirm($event)"
+          />
+        } @empty {
+          <div
+            class="md:col-span-2 lg:col-span-2 bg-surface-container border border-outline-variant p-8 flex flex-col items-start justify-center gap-3 rounded-lg"
+            data-testid="projects-empty-state"
+          >
+            @if (hasActiveFilters()) {
+              <p class="font-sans text-base font-semibold text-on-surface">
+                No se encontraron proyectos con ese criterio
+              </p>
+              <p class="font-sans text-xs text-on-surface-variant">
+                Ajusta el texto de búsqueda o vuelve a seleccionar la pestaña Todos.
+              </p>
+              <button
+                type="button"
+                (click)="clearFilters()"
+                class="mt-1 px-3.5 py-2 font-mono text-xs uppercase tracking-wider bg-surface-container-high border border-outline-variant hover:border-primary-container text-on-surface rounded-md cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            } @else {
+              <p class="font-sans text-base font-semibold text-on-surface">
+                Aún no tienes proyectos registrados
+              </p>
+              <p class="font-sans text-xs text-on-surface-variant">
+                @if (permissions().canCreateProject) {
+                  Crea tu primer proyecto para gestionar sedes operativas, cuadrillas y actas.
+                } @else {
+                  El administrador de tu empresa todavía no ha registrado proyectos activos.
+                }
+              </p>
+            }
+          </div>
+        }
+
+        <!-- Tarjeta punteada: Crear nuevo proyecto (solo ADMIN) -->
+        <button
+          *appHasRole="'ADMIN'"
+          type="button"
+          id="card-create-project"
+          (click)="openCreateModal()"
+          class="bg-surface-container-low border-2 border-dashed border-outline-variant hover:border-primary-container p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[220px] group rounded-lg transition-colors cursor-pointer"
+        >
+          <div
+            class="w-11 h-11 bg-surface-container border border-outline-variant group-hover:border-primary-container group-hover:bg-primary-container flex items-center justify-center rounded-md transition-colors"
+          >
+            <span
+              class="material-symbols-outlined text-[24px] text-primary-container group-hover:text-surface-container-lowest"
+              aria-hidden="true"
+            >
+              add
+            </span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-sans text-base font-semibold text-on-surface">
+              Crear nuevo proyecto
+            </span>
+            <span class="font-sans text-xs text-on-surface-variant max-w-[260px]">
+              Configura nombre, ciudad o sede operativa y alcance técnico.
+            </span>
+          </div>
+        </button>
+      </div>
+
+      <footer
+        class="mt-10 pt-4 border-t border-outline-variant flex items-center justify-end font-mono text-[11px] tracking-wider text-on-surface-variant"
+      >
+        <span>
+          {{ companyName() }}@if (planLabel()) { · {{ planLabel() }} }
+        </span>
+      </footer>
+    }
   </main>
+
+  <!-- Modal Crear / Editar Proyecto (exclusivo de Proyectos) -->
+  @if (modalMode(); as mode) {
+    <div
+      class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      data-testid="project-crud-modal"
+    >
+      <div
+        class="w-full max-w-lg bg-surface-container border border-primary-container/60 p-6 rounded-lg"
+      >
+        <div class="flex items-center justify-between mb-5">
+          <h2 class="font-sans text-lg font-bold text-on-surface">
+            {{ mode === 'CREATE' ? 'Crear nuevo proyecto' : 'Editar proyecto' }}
+          </h2>
+          <button
+            type="button"
+            (click)="closeProjectModal()"
+            aria-label="Cerrar modal de proyecto"
+            class="p-1 text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+
+        <form [formGroup]="projectForm" (ngSubmit)="submitProjectForm()" class="space-y-4">
+          <div>
+            <label class="block font-sans text-xs font-medium text-on-surface mb-1" for="prj_name">
+              Nombre del proyecto <span class="text-primary-container">*</span>
+            </label>
+            <input
+              id="prj_name"
+              formControlName="name"
+              type="text"
+              placeholder="Ej. Instalación Torre Norte"
+              class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                class="block font-sans text-xs font-medium text-on-surface mb-1"
+                for="prj_city"
+              >
+                Ciudad / Sede operativa <span class="text-primary-container">*</span>
+              </label>
+              <input
+                id="prj_city"
+                formControlName="city"
+                type="text"
+                placeholder="Ej. Barranquilla"
+                class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+              />
+            </div>
+
+            <div>
+              <label
+                class="block font-sans text-xs font-medium text-on-surface mb-1"
+                for="prj_status"
+              >
+                {{ mode === 'CREATE' ? 'Estado inicial' : 'Estado del proyecto' }}
+              </label>
+              <select
+                id="prj_status"
+                formControlName="status"
+                class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+              >
+                <option value="ACTIVE">En ejecución</option>
+                <option value="PENDING_SIGNATURE">Por firmar</option>
+                <option value="COMPLETED">Cerrado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                class="block font-sans text-xs font-medium text-on-surface mb-1"
+                for="prj_address"
+              >
+                Dirección / Sede (opcional)
+              </label>
+              <input
+                id="prj_address"
+                formControlName="address"
+                type="text"
+                placeholder="Ej. Zona Franca Bodega 4"
+                class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+              />
+            </div>
+
+            <div>
+              <label
+                class="block font-sans text-xs font-medium text-on-surface mb-1"
+                for="prj_client"
+              >
+                Cliente (opcional)
+              </label>
+              <input
+                id="prj_client"
+                formControlName="clientName"
+                type="text"
+                placeholder="Ej. Consorcio Norte S.A.S."
+                class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-sans text-xs font-medium text-on-surface mb-1" for="prj_scope">
+              Alcance técnico
+            </label>
+            <textarea
+              id="prj_scope"
+              formControlName="description"
+              rows="3"
+              placeholder="Ej. Tendido de fibra óptica troncal, tableros eléctricos y cámaras CCTV."
+              class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+            ></textarea>
+          </div>
+
+          @if (mode === 'EDIT') {
+            <div>
+              <label
+                class="block font-sans text-xs font-medium text-on-surface mb-1"
+                for="prj_progress"
+              >
+                Avance de obra (%)
+              </label>
+              <input
+                id="prj_progress"
+                formControlName="progressPercent"
+                type="number"
+                min="0"
+                max="100"
+                class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 font-mono text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+              />
+            </div>
+          }
+
+          @if (formError(); as err) {
+            <p
+              class="text-xs text-red-200 border border-red-500/50 bg-red-950/50 px-3 py-2 rounded-md"
+              role="alert"
+            >
+              {{ err }}
+            </p>
+          }
+
+          <div class="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              (click)="closeProjectModal()"
+              class="px-4 py-2 font-mono text-xs border border-outline-variant text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              [disabled]="savingProject()"
+              class="px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+              data-testid="btn-submit-project"
+            >
+              @if (savingProject()) {
+                Guardando...
+              } @else {
+                {{ mode === 'CREATE' ? 'Crear proyecto' : 'Guardar cambios' }}
+              }
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Modal Confirmación Eliminar Proyecto -->
+  @if (deletingTarget(); as target) {
+    <div
+      class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      data-testid="project-delete-modal"
+    >
+      <div class="w-full max-w-md bg-surface-container border border-red-500/60 p-6 rounded-lg">
+        <h2 class="font-sans text-lg font-bold text-on-surface mb-2">Eliminar proyecto</h2>
+        <p class="font-sans text-sm text-on-surface-variant leading-relaxed mb-5">
+          ¿Seguro que deseas eliminar
+          <strong class="text-on-surface">{{ target.name }}</strong>
+          ({{ target.code }})? Esta acción lo eliminará de la base de datos.
+        </p>
+
+        <div class="flex justify-end gap-3">
+          <button
+            type="button"
+            (click)="closeDeleteConfirm()"
+            class="px-4 py-2 font-mono text-xs border border-outline-variant text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            (click)="confirmDeleteProject()"
+            [disabled]="deletingInProgress()"
+            class="px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-red-600 text-white hover:bg-red-500 rounded-md cursor-pointer disabled:opacity-60"
+            data-testid="btn-confirm-delete-project"
+          >
+            {{ deletingInProgress() ? 'Eliminando...' : 'Eliminar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
 </div>

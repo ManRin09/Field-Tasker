@@ -24,6 +24,15 @@ export class DeleteProjectUseCase {
       actor.tenantId,
     );
     if (!deleted) {
+      const existsOutside = await this.projectsRepository.existsOutsideTenant(
+        normalizedId,
+        actor.tenantId,
+      );
+      if (existsOutside) {
+        throw new ProjectForbiddenError(
+          'No tienes permisos para eliminar un proyecto de otra empresa.',
+        );
+      }
       throw new ProjectNotFoundError(normalizedId);
     }
 

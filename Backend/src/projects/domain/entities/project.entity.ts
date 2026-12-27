@@ -1,6 +1,10 @@
 export type ProjectUserRole = 'ADMIN' | 'SUPERVISOR' | 'TECH';
 
-export type ProjectStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+export type ProjectStatus =
+  | 'ACTIVE'
+  | 'PENDING_SIGNATURE'
+  | 'PAUSED'
+  | 'COMPLETED';
 export type ProjectTaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 
 export interface ProjectActor {
@@ -19,13 +23,28 @@ export interface ProjectCrewMember {
   readonly isActive: boolean;
 }
 
+export type TaskFormAnswerValue = string | number | boolean;
+
+export interface ProjectTaskFormResponse {
+  readonly id: string;
+  readonly taskId: string;
+  readonly formName: string;
+  readonly answers: Readonly<Record<string, TaskFormAnswerValue>>;
+  readonly notes: string;
+  readonly submittedByUserId: string;
+  readonly submittedByName: string;
+  readonly submittedAt: string;
+}
+
 export interface ProjectTaskItem {
   readonly id: string;
+  readonly projectId?: string;
   readonly title: string;
   readonly description: string;
   readonly status: ProjectTaskStatus;
   readonly assignedToUserId: string | null;
   readonly assignedToName: string | null;
+  readonly formResponses?: readonly ProjectTaskFormResponse[];
   readonly updatedAt: string;
 }
 
@@ -95,9 +114,12 @@ export interface ProjectRecord {
   readonly clientName: string;
   readonly description: string;
   readonly status: ProjectStatus;
+  readonly progressPercent?: number;
+  readonly lastActaCode?: string | null;
   readonly qrInviteCode: string;
   readonly invitePlateCode?: string;
   readonly location: ProjectLocationInfo;
+  readonly assignedMemberIds?: readonly string[];
   readonly crewMembers: readonly ProjectCrewMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
@@ -106,4 +128,40 @@ export interface ProjectRecord {
   readonly tenantContext: ProjectTenantContext;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export function isTechAssignedToProject(
+  project: ProjectRecord,
+  userId: string,
+): boolean {
+  if (project.assignedMemberIds?.includes(userId)) {
+    return true;
+  }
+  return project.tasks.some((task) => task.assignedToUserId === userId);
+}
+
+export function canTechRespondToTask(
+  project: ProjectRecord,
+  task: ProjectTaskItem,
+  userId: string,
+): boolean {
+  if (task.assignedToUserId !== null) {
+    return task.assignedToUserId === userId;
+  }
+  return isTechAssignedToProject(project, userId);
+}
+
+const VALID_TASK_STATUS_TRANSITIONS: Readonly<
+  Record<ProjectTaskStatus, readonly ProjectTaskStatus[]>
+> = {
+  PENDING: ['PENDING', 'IN_PROGRESS', 'COMPLETED'],
+  IN_PROGRESS: ['IN_PROGRESS', 'PENDING', 'COMPLETED'],
+  COMPLETED: ['COMPLETED', 'IN_PROGRESS'],
+};
+
+export function isValidTaskStatusTransition(
+  from: ProjectTaskStatus,
+  to: ProjectTaskStatus,
+): boolean {
+  return VALID_TASK_STATUS_TRANSITIONS[from].includes(to);
 }

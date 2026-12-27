@@ -155,6 +155,48 @@ describe('JwtAuthGuard', () => {
     });
   });
 
+  it('normalizes Spanish and English role aliases (Administrador, Tecnico, Técnico, Technician) and userId/company_id claims', async () => {
+    const reflector = {
+      getAllAndOverride: vi.fn().mockReturnValue(false),
+    } as unknown as Reflector;
+
+    const cases: readonly {
+      claimRole: string;
+      dbRole: UserRole;
+      idClaim: 'sub' | 'userId';
+    }[] = [
+      { claimRole: 'Administrador', dbRole: 'ADMIN', idClaim: 'sub' },
+      { claimRole: 'Supervisor', dbRole: 'SUPERVISOR', idClaim: 'userId' },
+      { claimRole: 'Técnico', dbRole: 'TECH', idClaim: 'sub' },
+      { claimRole: 'Tecnico', dbRole: 'TECH', idClaim: 'userId' },
+      { claimRole: 'Technician', dbRole: 'TECH', idClaim: 'sub' },
+    ];
+
+    for (const item of cases) {
+      const findUnique = vi.fn().mockResolvedValue({
+        id: 'u-alias',
+        tenantId: 'company-99',
+        role: item.dbRole,
+        email: 'user@company99.com',
+        isActive: true,
+        tenant: { subscription: { status: 'ACTIVE' } },
+      });
+      const prisma = { user: { findUnique } } as unknown as PrismaService;
+      const guard = new JwtAuthGuard(reflector, prisma);
+
+      const payload =
+        item.idClaim === 'sub'
+          ? { sub: 'u-alias', company_id: 'company-99', role: item.claimRole }
+          : { userId: 'u-alias', company_id: 'company-99', role: item.claimRole };
+
+      const token = jwt.sign(payload, TEST_JWT_SECRET, { algorithm: 'HS256' });
+      const req = createAuthHeaderRequest(`Bearer ${token}`);
+      await expect(guard.canActivate(createContext(req))).resolves.toBe(true);
+      expect(req.user?.role).toBe(item.dbRole);
+      expect(req.user?.tenantId).toBe('company-99');
+    }
+  });
+
   it('rejects tokens when the tenant subscription is not ACTIVE', async () => {
     const reflector = {
       getAllAndOverride: vi.fn().mockReturnValue(false),
@@ -287,6 +329,43 @@ describe('RolesGuard', () => {
       ForbiddenException,
     );
   });
+
+  it('normalizes Spanish and English role aliases in RolesGuard checks', () => {
+    const reflector = {
+      getAllAndOverride: vi.fn((key: string) => {
+        if (key === 'isPublic') return false;
+        if (key === 'roles') return ['TECH'];
+        return undefined;
+      }),
+    } as unknown as Reflector;
+    const guard = new RolesGuard(reflector);
+
+    expect(
+      guard.canActivate(
+        createContext({
+          user: {
+            userId: 'u-tech',
+            tenantId: 't1',
+            role: 'Técnico' as unknown as UserRole,
+            email: 'tech@t1.com',
+          },
+        }),
+      ),
+    ).toBe(true);
+
+    expect(() =>
+      guard.canActivate(
+        createContext({
+          user: {
+            userId: 'u-sup',
+            tenantId: 't1',
+            role: 'Supervisor' as unknown as UserRole,
+            email: 'sup@t1.com',
+          },
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+  });
 });
 
 describe('TenantScopeGuard', () => {
@@ -342,6 +421,17 @@ describe('TenantScopeGuard', () => {
           user,
           body: {},
           query: { tenantId: ['tenant-2'] },
+          params: {},
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(() =>
+      guard.canActivate(
+        createContext({
+          user,
+          body: { company_id: 'tenant-2' },
+          query: {},
           params: {},
         }),
       ),

@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, throwError, TimeoutError } from 'rxjs';
 import { ApiErrorEnvelope, ApiRequestError } from '../models/auth.model';
 import { AuthService } from '../services/auth.service';
-import { SKIP_AUTH_REDIRECT } from './http-context.tokens';
+import { HANDLE_FORBIDDEN_INLINE, SKIP_AUTH_REDIRECT } from './http-context.tokens';
 
 function isAuthEndpointWithoutRedirect(url: string): boolean {
   const withoutQuery = url.split('?')[0] ?? url;
@@ -134,9 +134,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             queryParams: isAuthPage ? undefined : { returnUrl: currentUrl },
           });
         } else if (details.statusCode === 403) {
+          const handleForbiddenInline = req.context.get(HANDLE_FORBIDDEN_INLINE);
           const isPlanEntitlementError =
             details.code === 'PLAN_LIMIT_REACHED' || details.code === 'FEATURE_NOT_AVAILABLE';
-          if (!isPlanEntitlementError && !router.url.startsWith('/acceso-denegado')) {
+          if (
+            !handleForbiddenInline &&
+            !isPlanEntitlementError &&
+            !router.url.startsWith('/acceso-denegado')
+          ) {
             void router.navigate(['/acceso-denegado']);
           }
         }

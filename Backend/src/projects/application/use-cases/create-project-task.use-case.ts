@@ -36,6 +36,15 @@ export class CreateProjectTaskUseCase {
     );
 
     if (!task) {
+      const existsOutside = await this.projectsRepository.existsOutsideTenant(
+        normalizedId,
+        actor.tenantId,
+      );
+      if (existsOutside) {
+        throw new ProjectForbiddenError(
+          'No tienes permisos para crear tareas en un proyecto de otra empresa.',
+        );
+      }
       throw new ProjectNotFoundError(normalizedId);
     }
 

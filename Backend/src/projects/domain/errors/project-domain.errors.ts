@@ -19,6 +19,15 @@ export class ProjectTaskNotFoundError extends Error {
   }
 }
 
+export class InvalidTaskStatusTransitionError extends Error {
+  constructor(from: string, to: string) {
+    super(
+      `Transición de estado inválida: no se puede cambiar una tarea de "${from}" a "${to}".`,
+    );
+    this.name = 'InvalidTaskStatusTransitionError';
+  }
+}
+
 export class ProjectActaNotFoundError extends Error {
   constructor(actaId: string) {
     super(`El acta "${actaId}" no fue encontrada en el proyecto.`);

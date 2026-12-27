@@ -11,6 +11,8 @@ import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
 const TENANT_FIELD_KEYS: ReadonlySet<string> = new Set([
   'tenantId',
   'tenant_id',
+  'companyId',
+  'company_id',
   'empresaId',
   'empresa_id',
 ]);

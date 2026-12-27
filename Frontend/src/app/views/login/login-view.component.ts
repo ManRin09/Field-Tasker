@@ -13,6 +13,7 @@ import {
 import { AuthService } from '../../core/services/auth.service';
 
 interface LoginApiResponse {
+  readonly accessToken?: unknown;
   readonly user?: {
     readonly userId?: unknown;
     readonly tenantId?: unknown;
@@ -85,15 +86,16 @@ export class LoginViewComponent {
       .pipe(finalize(() => this.isSubmitting.set(false)))
       .subscribe({
         next: (response) => {
-          const user = this.extractLoginUser(response);
-          if (!user) {
+          const session = this.extractLoginSession(response);
+          if (!session) {
             this.apiErrorMessage.set('La respuesta de inicio de sesión llegó incompleta.');
             return;
           }
 
-          this.authService.setSession(user);
+          this.authService.setSession(session.user, session.accessToken);
           const returnUrl = this.resolveSafeReturnUrl();
-          const targetUrl = returnUrl ?? this.authService.getDefaultRouteForRole(user.role);
+          const targetUrl =
+            returnUrl ?? this.authService.getDefaultRouteForRole(session.user.role);
           void this.router.navigateByUrl(targetUrl);
         },
         error: (error: unknown) => {
@@ -118,7 +120,9 @@ export class LoginViewComponent {
     return raw;
   }
 
-  private extractLoginUser(raw: unknown): AuthSessionUser | null {
+  private extractLoginSession(
+    raw: unknown,
+  ): { readonly user: AuthSessionUser; readonly accessToken: string | null } | null {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return null;
     }
@@ -142,12 +146,20 @@ export class LoginViewComponent {
       return null;
     }
 
+    const accessToken =
+      typeof payload.accessToken === 'string' && payload.accessToken.trim().length > 0
+        ? payload.accessToken.trim()
+        : null;
+
     return {
-      userId: rawUser.userId,
-      tenantId: rawUser.tenantId,
-      email: rawUser.email,
-      role,
-      fullName: typeof rawUser.fullName === 'string' ? rawUser.fullName : undefined,
+      user: {
+        userId: rawUser.userId,
+        tenantId: rawUser.tenantId,
+        email: rawUser.email,
+        role,
+        fullName: typeof rawUser.fullName === 'string' ? rawUser.fullName : undefined,
+      },
+      accessToken,
     };
   }
 }

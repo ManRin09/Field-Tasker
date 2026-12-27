@@ -40,6 +40,7 @@ import {
   buildAuthCookieOptions,
   buildClearAuthCookieOptions,
 } from '../../infrastructure/security/auth-cookie.util.js';
+import { JwtTokenStrategy } from '../../infrastructure/security/jwt-token.strategy.js';
 import { ChangePasswordRequestDto } from '../dto/change-password-request.dto.js';
 import { LoginRequestDto } from '../dto/login-request.dto.js';
 
@@ -49,6 +50,7 @@ export class AuthController {
     private readonly loginUseCase: LoginUseCase,
     private readonly getProfileUseCase: GetProfileUseCase,
     private readonly changePasswordUseCase: ChangePasswordUseCase,
+    private readonly jwtTokenStrategy: JwtTokenStrategy,
   ) {}
 
   @Public()
@@ -89,9 +91,19 @@ export class AuthController {
   @Get('me')
   async getProfile(
     @CurrentUser() actor: AuthenticatedUser,
-  ): Promise<AuthProfileResponseDto> {
+  ): Promise<AuthProfileResponseDto & { readonly accessToken: string }> {
     try {
-      return await this.getProfileUseCase.execute(actor);
+      const profile = await this.getProfileUseCase.execute(actor);
+      const signed = this.jwtTokenStrategy.signAccessToken({
+        sub: profile.userId,
+        email: profile.email,
+        tenantId: profile.tenantId,
+        role: profile.role,
+      });
+      return {
+        ...profile,
+        accessToken: signed.accessToken,
+      };
     } catch (error) {
       this.rethrowDomainError(error);
     }

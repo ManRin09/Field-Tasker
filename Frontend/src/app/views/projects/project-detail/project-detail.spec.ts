@@ -250,12 +250,16 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     const qrBtn = el.querySelector('#btn-invite-qr') as HTMLButtonElement;
     expect(qrBtn).not.toBeNull();
+    expect(el.querySelector('[data-testid="create-task-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-delete-task"]')).not.toBeNull();
     qrBtn.click();
     harness.detectChanges();
     expect(el.querySelector('#qr-panel')?.textContent).toContain('FT-TN-4092');
   });
 
-  it('enforces SUPERVISOR permissions: hides Configuración/QR/billing and blocks /configuracion route', async () => {
+  it('enforces SUPERVISOR permissions: hides Configuración/QR/billing/task-delete, allows task create & respond, blocks /configuracion route', async () => {
     authService.setSession(buildSessionUser('SUPERVISOR'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
@@ -270,7 +274,10 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('Instalación Torre Norte');
-    expect(el.textContent).toContain('Asignar tarea');
+    expect(el.querySelector('[data-testid="create-task-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-delete-task"]')).toBeNull();
     expect(el.querySelector('#btn-invite-qr')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
     expect(el.querySelector('a[href="/facturacion"]')).toBeNull();
@@ -279,7 +286,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(router.url).toBe('/acceso-denegado');
   });
 
-  it('enforces TECHNICIAN permissions: shows no-payment note, hides admin/supervisor controls, blocks protected subviews', async () => {
+  it('enforces TECHNICIAN permissions: allows task status/form/evidence response, hides task create/delete and admin controls', async () => {
     authService.setSession(buildSessionUser('TECHNICIAN'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
@@ -299,7 +306,45 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/cuadrillas"]')).toBeNull();
     expect(el.querySelector('a[href="/facturacion"]')).toBeNull();
-    expect(el.textContent).not.toContain('Asignar tarea');
+    expect(el.querySelector('[data-testid="create-task-form"]')).toBeNull();
+    expect(el.querySelector('[data-testid="btn-delete-task"]')).toBeNull();
+    expect(el.querySelector('[data-testid="select-task-status"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
+
+    // Open and submit dynamic form response for assigned task
+    (el.querySelector('[data-testid="btn-task-form"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    expect(el.querySelector('[data-testid="task-form-modal"]')).not.toBeNull();
+
+    (el.querySelector('[data-testid="task-form-modal"] form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    harness.detectChanges();
+
+    const formReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/torre-norte/tasks/tsk-1/form-responses`,
+    );
+    expect(formReq.request.method).toBe('POST');
+    formReq.flush({
+      success: true,
+      data: {
+        id: 'frm-1',
+        taskId: 'tsk-1',
+        formName: 'Reporte de campo',
+        answers: { checklistVerificado: true, estadoSitio: 'Óptimo' },
+        notes: '',
+        submittedByUserId: 'user-tech',
+        submittedByName: 'tech@redesnorte.co',
+        submittedAt: '2026-12-26T16:00:00.000Z',
+      },
+      timestamp: '2026-12-26T16:00:00.000Z',
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('TECH'));
+    harness.detectChanges();
+    expect(el.textContent).toContain('Formulario "Reporte de campo" registrado');
 
     await harness.navigateByUrl('/projects/torre-norte/cuadrillas');
     expect(router.url).toBe('/acceso-denegado');

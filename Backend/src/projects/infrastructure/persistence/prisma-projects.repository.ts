@@ -1,6 +1,12 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { Prisma, SubscriptionStatus, UserRole } from '@prisma/client';
+import {
+  Prisma,
+  type Project as PrismaProjectModel,
+  ProjectStatus as PrismaProjectStatus,
+  SubscriptionStatus,
+  UserRole,
+} from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type {
   InvitedCrewRole,
@@ -10,6 +16,8 @@ import type {
   ProjectEvidenceItem,
   ProjectInviteMatch,
   ProjectRecord,
+  ProjectStatus,
+  ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
   ProjectTenantContext,
@@ -19,76 +27,106 @@ import { InviteEmailAlreadyRegisteredError } from '../../domain/errors/project-d
 import type {
   CreateProjectPersistenceInput,
   CreateProjectTaskPersistenceInput,
+  ListProjectsFilters,
   ProjectsRepositoryPort,
   RegisteredInvitedMember,
   RegisterInvitedMemberInput,
+  SubmitTaskFormResponsePersistenceInput,
+  TaskWithProjectContext,
   TenantProjectUsageStats,
   UpdateProjectPersistenceInput,
   UploadEvidencePersistenceInput,
 } from '../../domain/ports/projects.repository.port.js';
 
-function deriveDeterministicPlateCode(seed: string): string {
-  const hash = createHash('sha256').update(seed, 'utf8').digest();
-  const num = hash.readUInt32BE(0) % 900_000;
-  return String(100_000 + num);
+type PrismaProjectWithMembers = PrismaProjectModel & {
+  members?: readonly { userId: string }[];
+};
+
+interface RuntimeProjectArtifacts {
+  tasks: ProjectTaskItem[];
+  actas: ProjectActaItem[];
+  evidences: ProjectEvidenceItem[];
+  activities: ProjectActivityItem[];
 }
 
 function generateRandomPlateCode(): string {
   return String(randomInt(100_000, 1_000_000));
 }
 
-interface MutableProjectState {
-  id: string;
-  tenantId: string;
-  code: string;
-  name: string;
-  clientName: string;
-  description: string;
-  status: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
-  qrInviteCode: string;
-  invitePlateCode: string;
-  location: {
-    address: string;
-    city: string;
-    country: string;
-    latitude: number | null;
-    longitude: number | null;
-    referenceNotes: string;
-  };
-  tasks: ProjectTaskItem[];
-  actas: ProjectActaItem[];
-  evidences: ProjectEvidenceItem[];
-  activities: ProjectActivityItem[];
-  createdAt: string;
-  updatedAt: string;
+function generateProjectCode(): string {
+  return `PRJ-${randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+function generateQrInviteCode(shortCode: string): string {
+  const clean = shortCode.replace(/[^A-Z0-9]/gi, '').slice(-6).toUpperCase();
+  return `FT-QR-${clean}-${randomBytes(2).toString('hex').toUpperCase()}`;
 }
 
 @Injectable()
 export class PrismaProjectsRepository implements ProjectsRepositoryPort {
-  private readonly storeByTenant = new Map<string, MutableProjectState[]>();
+  private readonly artifactsByProjectId = new Map<
+    string,
+    RuntimeProjectArtifacts
+  >();
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async listByTenant(tenantId: string): Promise<readonly ProjectRecord[]> {
-    const [tenantContext, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    return projects.map((item) =>
-      this.toRecord(item, crewMembers, tenantContext),
-    );
+  async listByTenant(
+    tenantId: string,
+    filters?: ListProjectsFilters,
+  ): Promise<readonly ProjectRecord[]> {
+    const search = filters?.search?.trim();
+    const where: Prisma.ProjectWhereInput = {
+      tenantId,
+      ...(filters?.status
+        ? { status: filters.status as PrismaProjectStatus }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { city: { contains: search, mode: 'insensitive' } },
+              { address: { contains: search, mode: 'insensitive' } },
+              { code: { contains: search, mode: 'insensitive' } },
+              { clientName: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [[tenantContext, crewMembers], rows] = await Promise.all([
+      this.loadTenantData(tenantId),
+      this.prisma.project.findMany({
+        where,
+        include: {
+          members: {
+            select: { userId: true },
+          },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+      }),
+    ]);
+
+    return rows.map((row) => this.toRecord(row, crewMembers, tenantContext));
   }
 
   async getTenantUsageStats(
     tenantId: string,
   ): Promise<TenantProjectUsageStats> {
-    const [, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
+    const projects = await this.prisma.project.findMany({
+      where: { tenantId },
+      select: { id: true },
+    });
+
     const now = new Date();
     const currentYear = now.getUTCFullYear();
     const currentMonth = now.getUTCMonth();
 
     let evidencesThisMonth = 0;
     for (const project of projects) {
-      for (const evidence of project.evidences) {
+      const artifacts = this.artifactsByProjectId.get(project.id);
+      if (!artifacts) continue;
+      for (const evidence of artifacts.evidences) {
         const uploadedDate = new Date(evidence.uploadedAt);
         if (
           !Number.isNaN(uploadedDate.getTime()) &&
@@ -110,11 +148,21 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     projectId: string,
     tenantId: string,
   ): Promise<ProjectRecord | null> {
-    const [tenantContext, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const found = projects.find(
-      (item) => item.id === projectId || item.code === projectId,
-    );
+    const [[tenantContext, crewMembers], found] = await Promise.all([
+      this.loadTenantData(tenantId),
+      this.prisma.project.findFirst({
+        where: {
+          tenantId,
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+        include: {
+          members: {
+            select: { userId: true },
+          },
+        },
+      }),
+    ]);
+
     return found ? this.toRecord(found, crewMembers, tenantContext) : null;
   }
 
@@ -122,19 +170,14 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     projectId: string,
     tenantId: string,
   ): Promise<boolean> {
-    for (const [ownerTenantId, projects] of this.storeByTenant.entries()) {
-      if (ownerTenantId === tenantId) {
-        continue;
-      }
-      if (
-        projects.some(
-          (item) => item.id === projectId || item.code === projectId,
-        )
-      ) {
-        return true;
-      }
-    }
-    return false;
+    const found = await this.prisma.project.findFirst({
+      where: {
+        tenantId: { not: tenantId },
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    return found !== null;
   }
 
   async createInTenant(
@@ -143,39 +186,42 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     const [tenantContext, crewMembers] = await this.loadTenantData(
       input.tenantId,
     );
-    const projects = this.ensureTenantProjects(input.tenantId, crewMembers);
-    const now = new Date().toISOString();
-    const shortId = randomBytes(3).toString('hex').toUpperCase();
-    const id = `prj-${shortId.toLowerCase()}`;
 
-    const created: MutableProjectState = {
-      id,
-      tenantId: input.tenantId,
-      code: `PRJ-${shortId}`,
-      name: input.name,
-      clientName: input.clientName,
-      description: input.description,
-      status: 'ACTIVE',
-      qrInviteCode: `FT-QR-${shortId}-${randomBytes(2).toString('hex').toUpperCase()}`,
-      invitePlateCode: generateRandomPlateCode(),
-      location: { ...input.location },
-      tasks: [],
-      actas: [],
-      evidences: [],
-      activities: [
-        {
-          id: `act-${randomBytes(4).toString('hex')}`,
-          type: 'PROJECT',
-          actorName: input.actorName,
-          summary: `Proyecto "${input.name}" creado.`,
-          occurredAt: now,
+    const code = generateProjectCode();
+    const created = await this.prisma.project.create({
+      data: {
+        tenantId: input.tenantId,
+        code,
+        name: input.name,
+        clientName: input.clientName,
+        description: input.description,
+        status: input.status as PrismaProjectStatus,
+        progressPercent: input.progressPercent,
+        address: input.location.address,
+        city: input.location.city,
+        country: input.location.country || 'Colombia',
+        latitude: input.location.latitude,
+        longitude: input.location.longitude,
+        referenceNotes: input.location.referenceNotes,
+        qrInviteCode: generateQrInviteCode(code),
+        invitePlateCode: generateRandomPlateCode(),
+      },
+      include: {
+        members: {
+          select: { userId: true },
         },
-      ],
-      createdAt: now,
-      updatedAt: now,
-    };
+      },
+    });
 
-    projects.unshift(created);
+    const artifacts = this.ensureArtifacts(created.id);
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'PROJECT',
+      actorName: input.actorName,
+      summary: `Proyecto "${created.name}" creado.`,
+      occurredAt: created.createdAt.toISOString(),
+    });
+
     return this.toRecord(created, crewMembers, tenantContext);
   }
 
@@ -185,54 +231,94 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     data: UpdateProjectPersistenceInput,
     actorName: string,
   ): Promise<ProjectRecord | null> {
-    const [tenantContext, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const target = projects.find(
-      (item) => item.id === projectId || item.code === projectId,
-    );
-    if (!target) {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+    });
+    if (!existing) {
       return null;
     }
 
-    const now = new Date().toISOString();
-    if (data.name !== undefined) target.name = data.name.trim();
-    if (data.clientName !== undefined)
-      target.clientName = data.clientName.trim();
-    if (data.description !== undefined)
-      target.description = data.description.trim();
-    if (data.status !== undefined) target.status = data.status;
-    if (data.address !== undefined)
-      target.location.address = data.address.trim();
-    if (data.city !== undefined) target.location.city = data.city.trim();
-    if (data.country !== undefined)
-      target.location.country = data.country.trim();
-    if (data.referenceNotes !== undefined) {
-      target.location.referenceNotes = data.referenceNotes.trim();
-    }
+    const nextStatus = data.status ?? (existing.status as ProjectStatus);
+    const nextProgress =
+      data.progressPercent !== undefined
+        ? Math.max(0, Math.min(100, Math.round(data.progressPercent)))
+        : data.status === 'COMPLETED'
+          ? 100
+          : undefined;
 
-    target.updatedAt = now;
-    target.activities.unshift({
+    const updated = await this.prisma.project.update({
+      where: { id: existing.id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+        ...(data.clientName !== undefined
+          ? { clientName: data.clientName.trim() }
+          : {}),
+        ...(data.description !== undefined
+          ? { description: data.description.trim() }
+          : {}),
+        ...(data.status !== undefined
+          ? { status: nextStatus as PrismaProjectStatus }
+          : {}),
+        ...(nextProgress !== undefined ? { progressPercent: nextProgress } : {}),
+        ...(data.address !== undefined ? { address: data.address.trim() } : {}),
+        ...(data.city !== undefined ? { city: data.city.trim() } : {}),
+        ...(data.country !== undefined ? { country: data.country.trim() } : {}),
+        ...(data.referenceNotes !== undefined
+          ? { referenceNotes: data.referenceNotes.trim() }
+          : {}),
+        ...(data.lastActaCode !== undefined
+          ? { lastActaCode: data.lastActaCode }
+          : {}),
+      },
+      include: {
+        members: {
+          select: { userId: true },
+        },
+      },
+    });
+
+    const artifacts = this.ensureArtifacts(updated.id);
+    artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'PROJECT',
       actorName,
-      summary: 'Actualizó la configuración general del proyecto.',
-      occurredAt: now,
+      summary: `Actualizó la configuración del proyecto "${updated.name}".`,
+      occurredAt: updated.updatedAt.toISOString(),
     });
 
-    return this.toRecord(target, crewMembers, tenantContext);
+    const [tenantContext, crewMembers] = await this.loadTenantData(tenantId);
+    return this.toRecord(updated, crewMembers, tenantContext);
   }
 
   async deleteInTenant(projectId: string, tenantId: string): Promise<boolean> {
-    const [, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const index = projects.findIndex(
-      (item) => item.id === projectId || item.code === projectId,
-    );
-    if (index === -1) {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
       return false;
     }
-    projects.splice(index, 1);
-    return true;
+
+    const deleted = await this.prisma.project.deleteMany({
+      where: {
+        id: existing.id,
+        tenantId,
+      },
+    });
+
+    if (deleted.count > 0) {
+      this.artifactsByProjectId.delete(existing.id);
+      return true;
+    }
+
+    return false;
   }
 
   async createTaskInTenant(
@@ -240,15 +326,21 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     tenantId: string,
     input: CreateProjectTaskPersistenceInput,
   ): Promise<ProjectTaskItem | null> {
-    const [, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const target = projects.find(
-      (item) => item.id === projectId || item.code === projectId,
-    );
-    if (!target) {
+    const [existing, [, crewMembers]] = await Promise.all([
+      this.prisma.project.findFirst({
+        where: {
+          tenantId,
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+        select: { id: true },
+      }),
+      this.loadTenantData(tenantId),
+    ]);
+    if (!existing) {
       return null;
     }
 
+    const artifacts = this.ensureArtifacts(existing.id);
     const now = new Date().toISOString();
     const assignee = input.assignedToUserId
       ? crewMembers.find((member) => member.userId === input.assignedToUserId)
@@ -256,17 +348,34 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
 
     const newTask: ProjectTaskItem = {
       id: `tsk-${randomBytes(4).toString('hex')}`,
+      projectId: existing.id,
       title: input.title,
       description: input.description,
       status: 'PENDING',
       assignedToUserId: assignee?.userId ?? input.assignedToUserId,
       assignedToName: assignee?.fullName ?? null,
+      formResponses: [],
       updatedAt: now,
     };
 
-    target.tasks.unshift(newTask);
-    target.updatedAt = now;
-    target.activities.unshift({
+    if (assignee) {
+      await this.prisma.projectMember.upsert({
+        where: {
+          projectId_userId: {
+            projectId: existing.id,
+            userId: assignee.userId,
+          },
+        },
+        create: {
+          projectId: existing.id,
+          userId: assignee.userId,
+        },
+        update: {},
+      });
+    }
+
+    artifacts.tasks.unshift(newTask);
+    artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'TASK',
       actorName: input.actorName,
@@ -284,29 +393,31 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     status: ProjectTaskStatus,
     actorName: string,
   ): Promise<ProjectTaskItem | null> {
-    const [, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const target = projects.find(
-      (item) => item.id === projectId || item.code === projectId,
-    );
-    if (!target) {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
       return null;
     }
 
-    const index = target.tasks.findIndex((item) => item.id === taskId);
+    const artifacts = this.ensureArtifacts(existing.id);
+    const index = artifacts.tasks.findIndex((item) => item.id === taskId);
     if (index === -1) {
       return null;
     }
 
     const now = new Date().toISOString();
     const updatedTask: ProjectTaskItem = {
-      ...target.tasks[index],
+      ...artifacts.tasks[index],
       status,
       updatedAt: now,
     };
-    target.tasks[index] = updatedTask;
-    target.updatedAt = now;
-    target.activities.unshift({
+    artifacts.tasks[index] = updatedTask;
+    artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'TASK',
       actorName,
@@ -322,15 +433,18 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     tenantId: string,
     input: UploadEvidencePersistenceInput,
   ): Promise<ProjectEvidenceItem | null> {
-    const [, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const target = projects.find(
-      (item) => item.id === projectId || item.code === projectId,
-    );
-    if (!target) {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
       return null;
     }
 
+    const artifacts = this.ensureArtifacts(existing.id);
     const now = new Date().toISOString();
     const evidence: ProjectEvidenceItem = {
       id: `evd-${randomBytes(4).toString('hex')}`,
@@ -343,9 +457,8 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       taskId: input.taskId,
     };
 
-    target.evidences.unshift(evidence);
-    target.updatedAt = now;
-    target.activities.unshift({
+    artifacts.evidences.unshift(evidence);
+    artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'EVIDENCE',
       actorName: input.uploadedByName,
@@ -361,29 +474,153 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     tenantId: string,
     actorName: string,
   ): Promise<string | null> {
-    const [, crewMembers] = await this.loadTenantData(tenantId);
-    const projects = this.ensureTenantProjects(tenantId, crewMembers);
-    const target = projects.find(
-      (item) => item.id === projectId || item.code === projectId,
-    );
-    if (!target) {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true, code: true },
+    });
+    if (!existing) {
       return null;
     }
 
-    const now = new Date().toISOString();
-    const nextCode = `FT-QR-${randomBytes(4).toString('hex').toUpperCase()}`;
-    target.qrInviteCode = nextCode;
-    target.invitePlateCode = generateRandomPlateCode();
-    target.updatedAt = now;
-    target.activities.unshift({
+    const nextCode = generateQrInviteCode(existing.code);
+    const updated = await this.prisma.project.update({
+      where: { id: existing.id },
+      data: {
+        qrInviteCode: nextCode,
+        invitePlateCode: generateRandomPlateCode(),
+      },
+      select: { id: true, qrInviteCode: true, updatedAt: true },
+    });
+
+    const artifacts = this.ensureArtifacts(updated.id);
+    artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'CREW',
       actorName,
       summary: 'Regeneró el código QR de acceso para cuadrillas.',
+      occurredAt: updated.updatedAt.toISOString(),
+    });
+
+    return updated.qrInviteCode;
+  }
+
+  async findTaskByIdInTenant(
+    taskId: string,
+    tenantId: string,
+  ): Promise<TaskWithProjectContext | null> {
+    for (const [projectId, artifacts] of this.artifactsByProjectId.entries()) {
+      const task = artifacts.tasks.find((item) => item.id === taskId);
+      if (task) {
+        const project = await this.findByIdInTenant(projectId, tenantId);
+        if (!project) {
+          return null;
+        }
+        return { project, task };
+      }
+    }
+    return null;
+  }
+
+  async existsTaskOutsideTenant(
+    taskId: string,
+    tenantId: string,
+  ): Promise<boolean> {
+    for (const [projectId, artifacts] of this.artifactsByProjectId.entries()) {
+      if (artifacts.tasks.some((item) => item.id === taskId)) {
+        return this.existsOutsideTenant(projectId, tenantId);
+      }
+    }
+    return false;
+  }
+
+  async addTaskFormResponseInTenant(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    input: SubmitTaskFormResponsePersistenceInput,
+  ): Promise<ProjectTaskFormResponse | null> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const artifacts = this.ensureArtifacts(existing.id);
+    const index = artifacts.tasks.findIndex((item) => item.id === taskId);
+    if (index === -1) {
+      return null;
+    }
+
+    const now = new Date().toISOString();
+    const response: ProjectTaskFormResponse = {
+      id: `frm-${randomBytes(4).toString('hex')}`,
+      taskId,
+      formName: input.formName,
+      answers: { ...input.answers },
+      notes: input.notes,
+      submittedByUserId: input.submittedByUserId,
+      submittedByName: input.submittedByName,
+      submittedAt: now,
+    };
+
+    const currentTask = artifacts.tasks[index];
+    artifacts.tasks[index] = {
+      ...currentTask,
+      formResponses: [response, ...(currentTask.formResponses ?? [])],
+      updatedAt: now,
+    };
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'TASK',
+      actorName: input.submittedByName,
+      summary: `Envió el formulario "${response.formName}" para la tarea "${currentTask.title}".`,
       occurredAt: now,
     });
 
-    return nextCode;
+    return response;
+  }
+
+  async deleteTaskInTenant(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    actorName: string,
+  ): Promise<boolean> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return false;
+    }
+
+    const artifacts = this.ensureArtifacts(existing.id);
+    const index = artifacts.tasks.findIndex((item) => item.id === taskId);
+    if (index === -1) {
+      return false;
+    }
+
+    const [removed] = artifacts.tasks.splice(index, 1);
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'TASK',
+      actorName,
+      summary: `Eliminó la tarea "${removed.title}".`,
+      occurredAt: new Date().toISOString(),
+    });
+
+    return true;
   }
 
   async findInviteByCode(rawCode: string): Promise<ProjectInviteMatch | null> {
@@ -394,39 +631,39 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       return null;
     }
 
-    const matchInMemory = this.findStateByCode(normalized, digitsOnly);
-    if (matchInMemory) {
-      return this.buildInviteMatch(matchInMemory.tenantId, matchInMemory.state);
-    }
-
-    const tenants = await this.prisma.tenant.findMany({
-      include: { subscription: true },
+    const found = await this.prisma.project.findFirst({
+      where: {
+        OR: [
+          { qrInviteCode: { equals: normalized, mode: 'insensitive' } },
+          ...(digitsOnly.length === 6
+            ? [{ invitePlateCode: digitsOnly }]
+            : []),
+        ],
+      },
+      include: {
+        tenant: {
+          include: {
+            subscription: true,
+          },
+        },
+      },
     });
 
-    for (const tenant of tenants) {
-      const crewMembers: ProjectCrewMember[] = [];
-      const projects = this.ensureTenantProjects(tenant.id, crewMembers);
-      const found = projects.find(
-        (item) =>
-          item.qrInviteCode.toUpperCase() === normalized ||
-          (digitsOnly.length === 6 && item.invitePlateCode === digitsOnly),
-      );
-      if (found) {
-        return {
-          projectId: found.id,
-          projectCode: found.code,
-          projectName: found.name,
-          tenantId: tenant.id,
-          companyName: tenant.name,
-          tenantActive:
-            tenant.subscription?.status === SubscriptionStatus.ACTIVE,
-          qrInviteCode: found.qrInviteCode,
-          invitePlateCode: found.invitePlateCode,
-        };
-      }
+    if (!found) {
+      return null;
     }
 
-    return null;
+    return {
+      projectId: found.id,
+      projectCode: found.code,
+      projectName: found.name,
+      tenantId: found.tenantId,
+      companyName: found.tenant.name,
+      tenantActive:
+        found.tenant.subscription?.status === SubscriptionStatus.ACTIVE,
+      qrInviteCode: found.qrInviteCode,
+      invitePlateCode: found.invitePlateCode,
+    };
   }
 
   async registerInvitedMember(
@@ -445,38 +682,51 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       input.role === 'SUPERVISOR' ? UserRole.SUPERVISOR : UserRole.TECH;
 
     try {
-      const created = await this.prisma.user.create({
-        data: {
-          tenantId: input.tenantId,
-          fullName: input.fullName.trim(),
-          email: normalizedEmail,
-          phone: input.phone.trim(),
-          passwordHash: input.passwordHash,
-          role: prismaRole,
-          isActive: true,
-        },
-        select: {
-          id: true,
-          tenantId: true,
-          email: true,
-          fullName: true,
-          role: true,
-        },
+      const created = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            tenantId: input.tenantId,
+            fullName: input.fullName.trim(),
+            email: normalizedEmail,
+            phone: input.phone.trim(),
+            passwordHash: input.passwordHash,
+            role: prismaRole,
+            isActive: true,
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            email: true,
+            fullName: true,
+            role: true,
+          },
+        });
+
+        await tx.projectMember.upsert({
+          where: {
+            projectId_userId: {
+              projectId: input.projectId,
+              userId: user.id,
+            },
+          },
+          create: {
+            projectId: input.projectId,
+            userId: user.id,
+          },
+          update: {},
+        });
+
+        return user;
       });
 
-      const projects = this.storeByTenant.get(input.tenantId);
-      const project = projects?.find((item) => item.id === input.projectId);
-      if (project) {
-        const now = new Date().toISOString();
-        project.updatedAt = now;
-        project.activities.unshift({
-          id: `act-${randomBytes(4).toString('hex')}`,
-          type: 'CREW',
-          actorName: created.fullName,
-          summary: `Se unió al proyecto como ${created.role} mediante invitación (sin pago).`,
-          occurredAt: now,
-        });
-      }
+      const artifacts = this.ensureArtifacts(input.projectId);
+      artifacts.activities.unshift({
+        id: `act-${randomBytes(4).toString('hex')}`,
+        type: 'CREW',
+        actorName: created.fullName,
+        summary: `Se unió al proyecto como ${created.role} mediante invitación (sin pago).`,
+        occurredAt: new Date().toISOString(),
+      });
 
       return {
         userId: created.id,
@@ -496,44 +746,18 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     }
   }
 
-  private findStateByCode(
-    normalized: string,
-    digitsOnly: string,
-  ): { tenantId: string; state: MutableProjectState } | null {
-    for (const [tenantId, projects] of this.storeByTenant.entries()) {
-      for (const state of projects) {
-        if (
-          state.qrInviteCode.toUpperCase() === normalized ||
-          (digitsOnly.length === 6 && state.invitePlateCode === digitsOnly)
-        ) {
-          return { tenantId, state };
-        }
-      }
+  private ensureArtifacts(projectId: string): RuntimeProjectArtifacts {
+    let artifacts = this.artifactsByProjectId.get(projectId);
+    if (!artifacts) {
+      artifacts = {
+        tasks: [],
+        actas: [],
+        evidences: [],
+        activities: [],
+      };
+      this.artifactsByProjectId.set(projectId, artifacts);
     }
-    return null;
-  }
-
-  private async buildInviteMatch(
-    tenantId: string,
-    state: MutableProjectState,
-  ): Promise<ProjectInviteMatch | null> {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      include: { subscription: true },
-    });
-    if (!tenant) {
-      return null;
-    }
-    return {
-      projectId: state.id,
-      projectCode: state.code,
-      projectName: state.name,
-      tenantId: tenant.id,
-      companyName: tenant.name,
-      tenantActive: tenant.subscription?.status === SubscriptionStatus.ACTIVE,
-      qrInviteCode: state.qrInviteCode,
-      invitePlateCode: state.invitePlateCode,
-    };
+    return artifacts;
   }
 
   private async loadTenantData(
@@ -577,129 +801,42 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     return [tenantContext, crewMembers];
   }
 
-  private ensureTenantProjects(
-    tenantId: string,
-    crewMembers: readonly ProjectCrewMember[],
-  ): MutableProjectState[] {
-    const existing = this.storeByTenant.get(tenantId);
-    if (existing) {
-      return existing;
-    }
-
-    const firstTech =
-      crewMembers.find((member) => member.role === 'TECH') ?? crewMembers[0];
-    const now = new Date().toISOString();
-    const initial: MutableProjectState[] = [
-      {
-        id: 'torre-norte',
-        tenantId,
-        code: 'PRJ-4092',
-        name: 'Instalación Torre Norte',
-        clientName: 'Consorcio Infraestructura Norte S.A.S.',
-        description:
-          'Despliegue de nodos CCTV IP, tendido de fibra óptica troncal y certificación de tableros eléctricos en Torre Norte.',
-        status: 'ACTIVE',
-        qrInviteCode: `FT-TN-${tenantId.slice(-4).toUpperCase()}-4092`,
-        invitePlateCode: deriveDeterministicPlateCode(`${tenantId}:torre-norte`),
-        location: {
-          address: 'Calle 127 # 15-40, Torre Norte — Subestación Piso 4',
-          city: 'Bogotá',
-          country: 'Colombia',
-          latitude: 4.7039,
-          longitude: -74.0417,
-          referenceNotes: 'Ingreso por portería de contratistas con dotación dieléctrica.',
-        },
-        tasks: [
-          {
-            id: 'tsk-cctv-01',
-            title: 'Instalación de 6 cámaras domo IP en perímetro norte',
-            description: 'Montaje, direccionamiento IP y validación de ángulo nocturno.',
-            status: 'COMPLETED',
-            assignedToUserId: firstTech?.userId ?? null,
-            assignedToName: firstTech?.fullName ?? null,
-            updatedAt: now,
-          },
-          {
-            id: 'tsk-fibra-02',
-            title: 'Tendido y certificación de fibra óptica troncal',
-            description: 'Empalmes por fusión y prueba OTDR en rack principal.',
-            status: 'IN_PROGRESS',
-            assignedToUserId: firstTech?.userId ?? null,
-            assignedToName: firstTech?.fullName ?? null,
-            updatedAt: now,
-          },
-          {
-            id: 'tsk-tablero-03',
-            title: 'Pruebas de carga y rotulado de tablero eléctrico',
-            description: 'Medición de continuidad, tierra y registro fotográfico final.',
-            status: 'PENDING',
-            assignedToUserId: firstTech?.userId ?? null,
-            assignedToName: firstTech?.fullName ?? null,
-            updatedAt: now,
-          },
-        ],
-        actas: [
-          {
-            id: 'acta-4092-01',
-            code: 'ACTA-4092-01',
-            title: 'Entrega parcial · Circuito CCTV perímetro norte',
-            clientSignerName: 'Ing. Carlos Mendoza',
-            signedAt: now,
-            status: 'SIGNED',
-            pdfUrl: '/projects/torre-norte/actas/acta-4092-01/pdf',
-          },
-        ],
-        evidences: [
-          {
-            id: 'evd-4092-01',
-            title: 'Rack principal certificado',
-            fileName: 'rack-torre-norte-01.webp',
-            mimeType: 'image/webp',
-            sizeBytes: 248_320,
-            uploadedByName: firstTech?.fullName ?? 'Cuadrilla Norte',
-            uploadedAt: now,
-            taskId: 'tsk-cctv-01',
-          },
-        ],
-        activities: [
-          {
-            id: 'act-init-01',
-            type: 'ACTA',
-            actorName: 'Ing. Carlos Mendoza',
-            summary: 'Firmó el acta ACTA-4092-01 de entrega parcial.',
-            occurredAt: now,
-          },
-          {
-            id: 'act-init-02',
-            type: 'EVIDENCE',
-            actorName: firstTech?.fullName ?? 'Cuadrilla Norte',
-            summary: 'Cargó evidencia comprimida rack-torre-norte-01.webp (242 KB).',
-            occurredAt: now,
-          },
-        ],
-        createdAt: now,
-        updatedAt: now,
-      },
-    ];
-
-    this.storeByTenant.set(tenantId, initial);
-    return initial;
-  }
-
   private toRecord(
-    state: MutableProjectState,
+    row: PrismaProjectWithMembers,
     crewMembers: readonly ProjectCrewMember[],
     tenantContext: ProjectTenantContext,
   ): ProjectRecord {
+    const artifacts = this.artifactsByProjectId.get(row.id);
+
     return {
-      ...state,
-      location: { ...state.location },
+      id: row.id,
+      tenantId: row.tenantId,
+      code: row.code,
+      name: row.name,
+      clientName: row.clientName,
+      description: row.description,
+      status: row.status as ProjectStatus,
+      progressPercent: row.progressPercent,
+      lastActaCode: row.lastActaCode,
+      qrInviteCode: row.qrInviteCode,
+      invitePlateCode: row.invitePlateCode,
+      location: {
+        address: row.address,
+        city: row.city,
+        country: row.country,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        referenceNotes: row.referenceNotes,
+      },
+      assignedMemberIds: row.members?.map((member) => member.userId) ?? [],
       crewMembers,
-      tasks: [...state.tasks],
-      actas: [...state.actas],
-      evidences: [...state.evidences],
-      activities: [...state.activities],
+      tasks: artifacts ? [...artifacts.tasks] : [],
+      actas: artifacts ? [...artifacts.actas] : [],
+      evidences: artifacts ? [...artifacts.evidences] : [],
+      activities: artifacts ? [...artifacts.activities] : [],
       tenantContext,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
     };
   }
 }

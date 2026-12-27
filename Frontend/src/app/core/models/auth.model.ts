@@ -1,18 +1,32 @@
 export type UserRole = 'ADMIN' | 'SUPERVISOR' | 'TECH';
-export type AnyUserRoleInput = UserRole | 'TECHNICIAN';
+export type AnyUserRoleInput =
+  | UserRole
+  | 'ADMINISTRADOR'
+  | 'TECHNICIAN'
+  | 'TECNICO'
+  | 'TÉCNICO'
+  | string;
+
+const ROLE_ALIAS_MAP: Readonly<Record<string, UserRole>> = {
+  ADMIN: 'ADMIN',
+  ADMINISTRADOR: 'ADMIN',
+  ADMINISTRATOR: 'ADMIN',
+  SUPERVISOR: 'SUPERVISOR',
+  TECH: 'TECH',
+  TECHNICIAN: 'TECH',
+  TECNICO: 'TECH',
+};
 
 export function normalizeUserRole(raw: unknown): UserRole | null {
   if (typeof raw !== 'string') {
     return null;
   }
-  const upper = raw.trim().toUpperCase();
-  if (upper === 'TECHNICIAN' || upper === 'TECH') {
-    return 'TECH';
-  }
-  if (upper === 'ADMIN' || upper === 'SUPERVISOR') {
-    return upper;
-  }
-  return null;
+  const normalized = raw
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  return ROLE_ALIAS_MAP[normalized] ?? null;
 }
 
 export interface ProjectRolePermissions {
@@ -24,15 +38,17 @@ export interface ProjectRolePermissions {
   readonly canViewCrewSection: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
+  readonly canDeleteTask: boolean;
+  readonly canRespondToTasks: boolean;
   readonly canUpdateAssignedTaskStatus: boolean;
   readonly canUploadEvidence: boolean;
   readonly isTechnician: boolean;
 }
 
 export function resolveProjectPermissions(
-  role: UserRole | null | undefined,
+  role: AnyUserRoleInput | null | undefined,
 ): ProjectRolePermissions {
-  switch (role) {
+  switch (normalizeUserRole(role)) {
     case 'ADMIN':
       return {
         canCreateProject: true,
@@ -43,6 +59,8 @@ export function resolveProjectPermissions(
         canViewCrewSection: true,
         canManageBilling: true,
         canAssignTasks: true,
+        canDeleteTask: true,
+        canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
         isTechnician: false,
@@ -57,6 +75,8 @@ export function resolveProjectPermissions(
         canViewCrewSection: true,
         canManageBilling: false,
         canAssignTasks: true,
+        canDeleteTask: false,
+        canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
         isTechnician: false,
@@ -71,6 +91,8 @@ export function resolveProjectPermissions(
         canViewCrewSection: false,
         canManageBilling: false,
         canAssignTasks: false,
+        canDeleteTask: false,
+        canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
         isTechnician: true,
@@ -85,6 +107,8 @@ export function resolveProjectPermissions(
         canViewCrewSection: false,
         canManageBilling: false,
         canAssignTasks: false,
+        canDeleteTask: false,
+        canRespondToTasks: false,
         canUpdateAssignedTaskStatus: false,
         canUploadEvidence: false,
         isTechnician: false,

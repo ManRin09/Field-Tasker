@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import jwt, { type JwtPayload, type SignOptions } from 'jsonwebtoken';
-import {
-  AUTH_USER_ROLES,
-  type AuthUserRole,
-} from '../../domain/entities/auth-user.entity.js';
+import { normalizeUserRole } from '../../../core/utils/role-normalizer.util.js';
+import type { AuthUserRole } from '../../domain/entities/auth-user.entity.js';
 import { AuthConfigurationError } from '../../domain/errors/auth-domain.errors.js';
 import type {
   AccessTokenPayload,
@@ -12,7 +10,6 @@ import type {
 } from '../../domain/ports/token-provider.port.js';
 
 const DEFAULT_JWT_EXPIRES_IN = '8h';
-const VALID_ROLES: ReadonlySet<string> = new Set<AuthUserRole>(AUTH_USER_ROLES);
 
 @Injectable()
 export class JwtTokenStrategy implements TokenProviderPort {
@@ -35,6 +32,7 @@ export class JwtTokenStrategy implements TokenProviderPort {
         sub: payload.sub.trim(),
         email: payload.email.trim().toLowerCase(),
         tenantId: payload.tenantId.trim(),
+        company_id: payload.tenantId.trim(),
         role: normalizedRole,
       },
       secret,
@@ -67,16 +65,18 @@ export class JwtTokenStrategy implements TokenProviderPort {
   }
 
   private extractPayload(payload: JwtPayload): AccessTokenPayload | null {
+    const rawSub = payload.sub ?? payload['userId'];
     const sub =
-      typeof payload.sub === 'string' && payload.sub.trim().length > 0
-        ? payload.sub.trim()
+      typeof rawSub === 'string' && rawSub.trim().length > 0
+        ? rawSub.trim()
         : null;
     const rawEmail = payload['email'];
     const email =
       typeof rawEmail === 'string' && rawEmail.trim().length > 0
         ? rawEmail.trim().toLowerCase()
         : null;
-    const rawTenantId = payload['tenantId'];
+    const rawTenantId =
+      payload['tenantId'] ?? payload['company_id'] ?? payload['companyId'];
     const tenantId =
       typeof rawTenantId === 'string' && rawTenantId.trim().length > 0
         ? rawTenantId.trim()
@@ -91,11 +91,7 @@ export class JwtTokenStrategy implements TokenProviderPort {
   }
 
   private normalizeRole(rawRole: unknown): AuthUserRole | null {
-    if (typeof rawRole !== 'string') {
-      return null;
-    }
-    const normalized = rawRole.trim().toUpperCase();
-    return VALID_ROLES.has(normalized) ? (normalized as AuthUserRole) : null;
+    return normalizeUserRole(rawRole);
   }
 
   private requireSecret(): string {

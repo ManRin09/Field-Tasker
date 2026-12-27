@@ -1,19 +1,23 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
 import { API_BASE_URL } from '../core/config/api.config';
+import { HANDLE_FORBIDDEN_INLINE } from '../core/interceptors/http-context.tokens';
 import { AuthProfileResponse } from '../core/models/auth.model';
 import {
   CreateProjectPayload,
   CreateProjectTaskPayload,
   JoinProjectByInvitePayload,
   JoinProjectByInviteResponse,
+  ListProjectsQuery,
   ProjectDetail,
   ProjectEvidenceItem,
   ProjectInvitePreview,
   ProjectSummary,
+  ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
+  SubmitTaskFormResponsePayload,
   UpdateProjectSettingsPayload,
   UploadEvidencePayload,
 } from '../models/project-detail.model';
@@ -27,8 +31,15 @@ export class ProjectsService {
     return this.http.get<AuthProfileResponse>(`${this.apiBaseUrl}/auth/me`);
   }
 
-  listProjects(): Observable<readonly ProjectSummary[]> {
-    return this.http.get<readonly ProjectSummary[]>(`${this.apiBaseUrl}/projects`);
+  listProjects(query?: ListProjectsQuery): Observable<readonly ProjectSummary[]> {
+    let params = new HttpParams();
+    if (query?.search?.trim()) {
+      params = params.set('search', query.search.trim());
+    }
+    if (query?.status) {
+      params = params.set('status', query.status);
+    }
+    return this.http.get<readonly ProjectSummary[]>(`${this.apiBaseUrl}/projects`, { params });
   }
 
   getProjectDetail(projectId: string): Observable<ProjectDetail> {
@@ -38,7 +49,22 @@ export class ProjectsService {
   }
 
   createProject(payload: CreateProjectPayload): Observable<ProjectDetail> {
-    return this.http.post<ProjectDetail>(`${this.apiBaseUrl}/projects`, payload);
+    return this.http.post<ProjectDetail>(`${this.apiBaseUrl}/projects`, payload, {
+      context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+    });
+  }
+
+  updateProject(
+    projectId: string,
+    payload: UpdateProjectSettingsPayload,
+  ): Observable<ProjectDetail> {
+    return this.http.patch<ProjectDetail>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}`,
+      payload,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
   }
 
   updateProjectSettings(
@@ -54,6 +80,9 @@ export class ProjectsService {
   deleteProject(projectId: string): Observable<{ readonly deleted: true; readonly projectId: string }> {
     return this.http.delete<{ readonly deleted: true; readonly projectId: string }>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}`,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
     );
   }
 
@@ -83,6 +112,9 @@ export class ProjectsService {
     return this.http.post<ProjectTaskItem>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks`,
       payload,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
     );
   }
 
@@ -94,6 +126,35 @@ export class ProjectsService {
     return this.http.patch<ProjectTaskItem>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/status`,
       { status },
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  submitTaskFormResponse(
+    projectId: string,
+    taskId: string,
+    payload: SubmitTaskFormResponsePayload,
+  ): Observable<ProjectTaskFormResponse> {
+    return this.http.post<ProjectTaskFormResponse>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/form-responses`,
+      payload,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  deleteTask(
+    projectId: string,
+    taskId: string,
+  ): Observable<{ readonly deleted: true; readonly taskId: string }> {
+    return this.http.delete<{ readonly deleted: true; readonly taskId: string }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
     );
   }
 
@@ -104,6 +165,9 @@ export class ProjectsService {
     return this.http.post<ProjectEvidenceItem>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/evidences`,
       payload,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
     );
   }
 

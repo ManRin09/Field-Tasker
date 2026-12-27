@@ -5,8 +5,10 @@ import type {
   ProjectLocationInfo,
   ProjectRecord,
   ProjectStatus,
+  ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
+  TaskFormAnswerValue,
 } from '../entities/project.entity.js';
 
 export interface RegisterInvitedMemberInput {
@@ -34,11 +36,18 @@ export interface TenantProjectUsageStats {
 
 export const PROJECTS_REPOSITORY_PORT = Symbol('PROJECTS_REPOSITORY_PORT');
 
+export interface ListProjectsFilters {
+  readonly search?: string;
+  readonly status?: ProjectStatus;
+}
+
 export interface CreateProjectPersistenceInput {
   readonly tenantId: string;
   readonly name: string;
   readonly clientName: string;
   readonly description: string;
+  readonly status: ProjectStatus;
+  readonly progressPercent: number;
   readonly location: ProjectLocationInfo;
   readonly actorName: string;
 }
@@ -48,10 +57,12 @@ export interface UpdateProjectPersistenceInput {
   readonly clientName?: string;
   readonly description?: string;
   readonly status?: ProjectStatus;
+  readonly progressPercent?: number;
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
   readonly referenceNotes?: string;
+  readonly lastActaCode?: string | null;
 }
 
 export interface CreateProjectTaskPersistenceInput {
@@ -70,8 +81,24 @@ export interface UploadEvidencePersistenceInput {
   readonly uploadedByName: string;
 }
 
+export interface SubmitTaskFormResponsePersistenceInput {
+  readonly formName: string;
+  readonly answers: Readonly<Record<string, TaskFormAnswerValue>>;
+  readonly notes: string;
+  readonly submittedByUserId: string;
+  readonly submittedByName: string;
+}
+
+export interface TaskWithProjectContext {
+  readonly project: ProjectRecord;
+  readonly task: ProjectTaskItem;
+}
+
 export interface ProjectsRepositoryPort {
-  listByTenant(tenantId: string): Promise<readonly ProjectRecord[]>;
+  listByTenant(
+    tenantId: string,
+    filters?: ListProjectsFilters,
+  ): Promise<readonly ProjectRecord[]>;
   findByIdInTenant(
     projectId: string,
     tenantId: string,
@@ -107,6 +134,26 @@ export interface ProjectsRepositoryPort {
     tenantId: string,
     actorName: string,
   ): Promise<string | null>;
+  findTaskByIdInTenant?(
+    taskId: string,
+    tenantId: string,
+  ): Promise<TaskWithProjectContext | null>;
+  existsTaskOutsideTenant?(
+    taskId: string,
+    tenantId: string,
+  ): Promise<boolean>;
+  addTaskFormResponseInTenant?(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    input: SubmitTaskFormResponsePersistenceInput,
+  ): Promise<ProjectTaskFormResponse | null>;
+  deleteTaskInTenant?(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    actorName: string,
+  ): Promise<boolean>;
   findInviteByCode?(code: string): Promise<ProjectInviteMatch | null>;
   registerInvitedMember?(
     input: RegisterInvitedMemberInput,

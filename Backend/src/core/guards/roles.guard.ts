@@ -9,12 +9,7 @@ import type { UserRole } from '@prisma/client';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../types/authenticated-user.type.js';
-
-const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>([
-  'ADMIN',
-  'SUPERVISOR',
-  'TECH',
-]);
+import { normalizeUserRole } from '../utils/role-normalizer.util.js';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -40,21 +35,17 @@ export class RolesGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const rawRole = request.user?.role;
-    const upperRole =
-      typeof rawRole === 'string' ? rawRole.trim().toUpperCase() : null;
-    const normalizedRole = upperRole === 'TECHNICIAN' ? 'TECH' : upperRole;
+    const normalizedRole = normalizeUserRole(request.user?.role);
 
-    if (!normalizedRole || !VALID_ROLES.has(normalizedRole)) {
+    if (!normalizedRole) {
       throw new ForbiddenException(
         'No tienes permisos suficientes para acceder a este recurso.',
       );
     }
 
-    const normalizedRequired = requiredRoles.map((role) => {
-      const upper = role.trim().toUpperCase();
-      return upper === 'TECHNICIAN' ? 'TECH' : upper;
-    });
+    const normalizedRequired = requiredRoles
+      .map((role) => normalizeUserRole(role))
+      .filter((role): role is UserRole => role !== null);
     if (!normalizedRequired.includes(normalizedRole)) {
       throw new ForbiddenException(
         'No tienes permisos suficientes para acceder a este recurso.',

@@ -10,6 +10,7 @@ import type {
   ProjectTaskStatus,
   ProjectTenantContext,
   ProjectUserRole,
+  TaskFormAnswerValue,
 } from '../../domain/entities/project.entity.js';
 
 export interface ProjectSummaryDto {
@@ -18,12 +19,18 @@ export interface ProjectSummaryDto {
   readonly code: string;
   readonly name: string;
   readonly clientName: string;
+  readonly description: string;
   readonly status: ProjectStatus;
   readonly progressPercent: number;
   readonly assignedTechniciansCount: number;
+  readonly crewInitials: readonly string[];
   readonly signedActasCount: number;
+  readonly lastActaCode: string | null;
   readonly evidencesCount: number;
   readonly city: string;
+  readonly address: string;
+  readonly country: string;
+  readonly createdAt: string;
   readonly updatedAt: string;
 }
 
@@ -34,6 +41,8 @@ export interface ProjectPermissionsDto {
   readonly canManageCrewQr: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
+  readonly canDeleteTask: boolean;
+  readonly canRespondToTasks: boolean;
   readonly canUpdateAssignedTaskStatus: boolean;
   readonly canUploadEvidence: boolean;
 }
@@ -64,10 +73,17 @@ export interface ProjectDetailDto {
   readonly updatedAt: string;
 }
 
+export interface ListProjectsInputDto {
+  readonly search?: string;
+  readonly status?: ProjectStatus;
+}
+
 export interface CreateProjectInputDto {
   readonly name: string;
-  readonly clientName: string;
+  readonly clientName?: string;
   readonly description?: string;
+  readonly status?: ProjectStatus;
+  readonly progressPercent?: number;
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
@@ -79,10 +95,12 @@ export interface UpdateProjectInputDto {
   readonly clientName?: string;
   readonly description?: string;
   readonly status?: ProjectStatus;
+  readonly progressPercent?: number;
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
   readonly referenceNotes?: string;
+  readonly lastActaCode?: string | null;
 }
 
 export interface CreateProjectTaskInputDto {
@@ -101,6 +119,18 @@ export interface UploadEvidenceInputDto {
   readonly mimeType: string;
   readonly sizeBytes: number;
   readonly taskId?: string;
+}
+
+export interface SubmitTaskFormResponseInputDto {
+  readonly formName?: string;
+  readonly answers: Readonly<Record<string, TaskFormAnswerValue>>;
+  readonly notes?: string;
+}
+
+export interface ProjectTaskSummaryDto extends ProjectTaskItem {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
 }
 
 export interface ProjectInvitePreviewDto {
@@ -146,6 +176,8 @@ export function resolveRolePermissions(
         canManageCrewQr: true,
         canManageBilling: true,
         canAssignTasks: true,
+        canDeleteTask: true,
+        canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
       };
@@ -157,6 +189,8 @@ export function resolveRolePermissions(
         canManageCrewQr: false,
         canManageBilling: false,
         canAssignTasks: true,
+        canDeleteTask: false,
+        canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
       };
@@ -168,6 +202,8 @@ export function resolveRolePermissions(
         canManageCrewQr: false,
         canManageBilling: false,
         canAssignTasks: false,
+        canDeleteTask: false,
+        canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
       };
@@ -191,13 +227,60 @@ export function computeProgressPercent(
   );
 }
 
+function extractMemberInitials(fullName: string): string {
+  const parts = fullName
+    .trim()
+    .split(/\s+/)
+    .filter((segment) => segment.length > 0);
+  if (parts.length === 0) {
+    return 'FT';
+  }
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+export function buildCrewInitials(
+  crewMembers: readonly ProjectCrewMember[],
+): readonly string[] {
+  const activeTechs = crewMembers.filter(
+    (member) => member.role === 'TECH' && member.isActive,
+  );
+  const pool =
+    activeTechs.length > 0
+      ? activeTechs
+      : crewMembers.filter((member) => member.isActive);
+
+  if (pool.length <= 4) {
+    return pool.map((member) => extractMemberInitials(member.fullName));
+  }
+
+  const firstThree = pool
+    .slice(0, 3)
+    .map((member) => extractMemberInitials(member.fullName));
+  return [...firstThree, `+${pool.length - 3}`];
+}
+
+export function resolveProjectProgress(project: ProjectRecord): number {
+  if (project.tasks.length > 0) {
+    return computeProgressPercent(project.tasks);
+  }
+  if (typeof project.progressPercent === 'number') {
+    return Math.max(0, Math.min(100, Math.round(project.progressPercent)));
+  }
+  return project.status === 'COMPLETED' ? 100 : 0;
+}
+
 export function mapProjectSummary(project: ProjectRecord): ProjectSummaryDto {
-  const techCount = project.crewMembers.filter(
+  const activeTechCount = project.crewMembers.filter(
     (member) => member.role === 'TECH' && member.isActive,
   ).length;
   const signedActas = project.actas.filter(
     (acta) => acta.status === 'SIGNED',
   ).length;
+  const lastActaCode =
+    project.actas[0]?.code ?? project.lastActaCode ?? null;
 
   return {
     id: project.id,
@@ -205,12 +288,18 @@ export function mapProjectSummary(project: ProjectRecord): ProjectSummaryDto {
     code: project.code,
     name: project.name,
     clientName: project.clientName,
+    description: project.description,
     status: project.status,
-    progressPercent: computeProgressPercent(project.tasks),
-    assignedTechniciansCount: techCount || project.crewMembers.length,
+    progressPercent: resolveProjectProgress(project),
+    assignedTechniciansCount: activeTechCount,
+    crewInitials: buildCrewInitials(project.crewMembers),
     signedActasCount: signedActas,
+    lastActaCode,
     evidencesCount: project.evidences.length,
     city: project.location.city,
+    address: project.location.address,
+    country: project.location.country,
+    createdAt: project.createdAt,
     updatedAt: project.updatedAt,
   };
 }

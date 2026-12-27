@@ -391,38 +391,38 @@
                 }
               </div>
 
-              @if (permissions().canAssignTasks) {
-                <form
-                  [formGroup]="taskForm"
-                  (ngSubmit)="submitNewTask()"
-                  class="px-5 py-4 border-b border-surface-variant bg-surface-container-low grid grid-cols-1 md:grid-cols-12 gap-3"
+              <form
+                *appHasRole="['ADMIN', 'SUPERVISOR']"
+                [formGroup]="taskForm"
+                (ngSubmit)="submitNewTask()"
+                data-testid="create-task-form"
+                class="px-5 py-4 border-b border-surface-variant bg-surface-container-low grid grid-cols-1 md:grid-cols-12 gap-3"
+              >
+                <input
+                  formControlName="title"
+                  type="text"
+                  placeholder="Nueva tarea operativa..."
+                  class="md:col-span-5 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+                />
+                <select
+                  formControlName="assignedToUserId"
+                  class="md:col-span-4 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
                 >
-                  <input
-                    formControlName="title"
-                    type="text"
-                    placeholder="Nueva tarea operativa..."
-                    class="md:col-span-5 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
-                  />
-                  <select
-                    formControlName="assignedToUserId"
-                    class="md:col-span-4 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
-                  >
-                    <option value="">Sin técnico específico</option>
-                    @for (member of currentProject.crewMembers; track member.userId) {
-                      <option [value]="member.userId">
-                        {{ member.fullName }} ({{ member.role }})
-                      </option>
-                    }
-                  </select>
-                  <button
-                    type="submit"
-                    [disabled]="creatingTask()"
-                    class="md:col-span-3 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
-                  >
-                    {{ creatingTask() ? 'Asignando...' : 'Asignar tarea' }}
-                  </button>
-                </form>
-              }
+                  <option value="">Sin técnico específico</option>
+                  @for (member of currentProject.crewMembers; track member.userId) {
+                    <option [value]="member.userId">
+                      {{ member.fullName }} ({{ member.role }})
+                    </option>
+                  }
+                </select>
+                <button
+                  type="submit"
+                  [disabled]="creatingTask()"
+                  class="md:col-span-3 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
+                >
+                  {{ creatingTask() ? 'Asignando...' : 'Asignar tarea' }}
+                </button>
+              </form>
 
               @if (currentProject.tasks.length === 0) {
                 <div class="p-6 text-sm text-ft-muted">
@@ -441,22 +441,42 @@
                         }
                         <p class="text-[11px] font-mono text-secondary mt-1">
                           Responsable: {{ task.assignedToName ?? 'Equipo general' }}
+                          @if ((task.formResponses?.length ?? 0) > 0) {
+                            · {{ task.formResponses?.length }} formulario(s)
+                          }
                         </p>
                       </div>
 
-                      <div class="flex items-center gap-2 shrink-0">
+                      <div class="flex flex-wrap items-center gap-2 shrink-0">
                         @if (canUpdateTask(task)) {
                           <select
                             [value]="task.status"
                             [disabled]="updatingTaskId() === task.id"
                             (change)="onTaskStatusChange(task, $any($event.target).value)"
                             aria-label="Estado de tarea"
+                            data-testid="select-task-status"
                             class="bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs font-mono text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
                           >
                             <option value="PENDING">Pendiente</option>
                             <option value="IN_PROGRESS">En progreso</option>
                             <option value="COMPLETED">Completada</option>
                           </select>
+                          <button
+                            type="button"
+                            (click)="openTaskFormModal(task)"
+                            data-testid="btn-task-form"
+                            class="px-2.5 py-1.5 text-xs font-mono border border-primary-container/60 text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-none cursor-pointer"
+                          >
+                            Formulario
+                          </button>
+                          <button
+                            type="button"
+                            (click)="openEvidenceForTask(task)"
+                            data-testid="btn-task-evidence"
+                            class="px-2.5 py-1.5 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-none cursor-pointer"
+                          >
+                            Evidencia
+                          </button>
                         } @else {
                           <span
                             class="px-2.5 py-1 text-xs font-mono border border-surface-variant text-ft-muted rounded-none"
@@ -464,6 +484,17 @@
                             {{ taskStatusLabel(task.status) }}
                           </span>
                         }
+
+                        <button
+                          *appHasRole="'ADMIN'"
+                          type="button"
+                          (click)="deleteTask(task)"
+                          [disabled]="deletingTaskId() === task.id"
+                          data-testid="btn-delete-task"
+                          class="px-2.5 py-1.5 text-xs font-mono border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-none cursor-pointer disabled:opacity-60"
+                        >
+                          {{ deletingTaskId() === task.id ? '...' : 'Eliminar' }}
+                        </button>
                       </div>
                     </div>
                   }
@@ -842,7 +873,8 @@
                         formControlName="status"
                         class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
                       >
-                        <option value="ACTIVE">Activo</option>
+                        <option value="ACTIVE">En ejecución</option>
+                        <option value="PENDING_SIGNATURE">Por firmar</option>
                         <option value="PAUSED">Pausado</option>
                         <option value="COMPLETED">Completado</option>
                       </select>
@@ -968,6 +1000,123 @@
               Cerrar
             </button>
           </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal de respuesta de formulario dinámico por tarea -->
+    @if (formModalTask(); as activeTask) {
+      <div
+        class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        data-testid="task-form-modal"
+      >
+        <div
+          class="w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-none"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <span class="font-mono text-[11px] text-primary block uppercase">
+                Formulario de tarea
+              </span>
+              <h2 class="text-base font-bold text-ft-ink">{{ activeTask.title }}</h2>
+            </div>
+            <button
+              type="button"
+              (click)="closeTaskFormModal()"
+              aria-label="Cerrar formulario de tarea"
+              class="text-ft-muted hover:text-ft-ink cursor-pointer"
+            >
+              <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+          </div>
+
+          <form
+            [formGroup]="taskResponseForm"
+            (ngSubmit)="submitTaskFormResponse()"
+            class="space-y-4"
+          >
+            <div>
+              <label class="block text-xs text-ft-ink mb-1" for="tf_name">
+                Nombre del formulario
+              </label>
+              <input
+                id="tf_name"
+                formControlName="formName"
+                type="text"
+                class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs text-ft-ink mb-1" for="tf_condition">
+                Condición encontrada en sitio
+              </label>
+              <select
+                id="tf_condition"
+                formControlName="siteCondition"
+                class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+              >
+                <option value="Óptimo">Óptimo</option>
+                <option value="Con observaciones">Con observaciones</option>
+                <option value="Requiere seguimiento">Requiere seguimiento</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs text-ft-ink mb-1" for="tf_measure">
+                Lectura / medición técnica (opcional)
+              </label>
+              <input
+                id="tf_measure"
+                formControlName="measurementValue"
+                type="text"
+                placeholder="Ej. 12.4 V / -8 dBm"
+                class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+              />
+            </div>
+
+            <label class="flex items-center gap-2 text-xs text-ft-ink cursor-pointer">
+              <input
+                type="checkbox"
+                formControlName="checklistVerified"
+                class="border-surface-variant bg-surface-container-lowest text-primary-container focus:ring-0"
+              />
+              <span>Checklist de seguridad y prueba operativa verificado</span>
+            </label>
+
+            <div>
+              <label class="block text-xs text-ft-ink mb-1" for="tf_notes">
+                Observaciones de campo
+              </label>
+              <textarea
+                id="tf_notes"
+                formControlName="notes"
+                rows="3"
+                placeholder="Registra novedades de la intervención..."
+                class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink focus:outline-none focus:border-primary-container rounded-none"
+              ></textarea>
+            </div>
+
+            <div class="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                (click)="closeTaskFormModal()"
+                class="px-4 py-2 font-mono text-xs border border-surface-variant text-ft-muted hover:text-ft-ink rounded-none cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                [disabled]="submittingTaskForm()"
+                data-testid="btn-submit-task-form"
+                class="px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer disabled:opacity-60"
+              >
+                {{ submittingTaskForm() ? 'Enviando...' : 'Enviar reporte' }}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     }

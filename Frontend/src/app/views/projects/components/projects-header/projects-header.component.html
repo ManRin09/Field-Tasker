@@ -13,9 +13,11 @@
       <img
         src="screen.png"
         alt="FieldTasker"
-        class="h-8 w-8 object-contain border border-outline-variant bg-surface-container rounded-none"
+        class="h-8 w-8 object-contain border border-outline-variant bg-surface-container rounded-md"
       />
-      <span class="hidden sm:inline font-sans font-bold text-sm tracking-tight text-on-surface uppercase">
+      <span
+        class="hidden sm:inline font-sans font-bold text-sm tracking-tight text-on-surface uppercase"
+      >
         FIELDTASKER
       </span>
     </a>
@@ -36,33 +38,35 @@
           (input)="onSearchInput($event)"
           placeholder="Buscar proyecto o ciudad..."
           aria-label="Buscar proyecto o ciudad"
-          class="w-full bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-none focus:outline-none focus:border-primary-container focus:ring-0"
+          class="w-full bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-md focus:outline-none focus:border-primary-container focus:ring-0"
         />
       </div>
     </div>
 
-    <!-- Acciones derecha + badge ADMIN -->
+    <!-- Acciones derecha + avatar circular empresa -->
     <div class="flex items-center gap-3 md:gap-4 shrink-0">
-      <button
-        type="button"
-        id="btn-new-project-header"
-        (click)="createProjectClick.emit()"
-        class="inline-flex items-center gap-1.5 bg-primary-container text-surface-container-lowest border-2 border-primary-container px-3.5 py-2 font-mono text-xs tracking-wider font-semibold hover:bg-primary hover:border-primary rounded-none transition-colors cursor-pointer"
-      >
-        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
-        <span>Nuevo proyecto</span>
-      </button>
+      @if (canCreateProject()) {
+        <button
+          type="button"
+          id="btn-new-project-header"
+          (click)="createProjectClick.emit()"
+          class="inline-flex items-center gap-1.5 bg-primary-container text-surface-container-lowest border-2 border-primary-container px-3.5 py-2 font-mono text-xs tracking-wider font-semibold hover:bg-primary hover:border-primary rounded-md transition-colors cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+          <span>Nuevo proyecto</span>
+        </button>
+      }
 
       <button
         type="button"
         aria-label="Notificaciones"
         (click)="notificationsClick.emit()"
-        class="relative p-2 bg-surface-container border border-outline-variant text-on-surface hover:border-on-surface rounded-none transition-colors cursor-pointer"
+        class="relative p-2 bg-surface-container border border-outline-variant text-on-surface hover:border-on-surface rounded-md transition-colors cursor-pointer"
       >
         <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
         @if (hasUnreadNotifications()) {
           <span
-            class="absolute top-1.5 right-1.5 w-2 h-2 bg-primary-container rounded-none"
+            class="absolute top-1.5 right-1.5 w-2 h-2 bg-primary-container rounded-full"
             aria-hidden="true"
           ></span>
         }
@@ -70,19 +74,30 @@
 
       <div class="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
         <div
-          class="w-9 h-9 bg-surface-container-high border border-outline text-primary-container font-mono text-xs font-bold flex items-center justify-center shrink-0 rounded-none"
-          aria-hidden="true"
+          id="header-company-avatar"
+          class="w-9 h-9 bg-surface-container-high border border-outline text-primary-container font-mono text-xs font-bold flex items-center justify-center shrink-0 rounded-full"
+          [attr.title]="companyName()"
         >
           {{ companyInitials() }}
         </div>
         <div class="hidden xl:flex flex-col leading-tight">
           <span class="font-sans text-xs font-semibold text-on-surface">
-            {{ companyName() }}
+            {{ companyName() || 'Mi organización' }}
           </span>
-          <span class="font-mono text-[11px] tracking-wider text-primary-container">
-            {{ planLabel() }}
-          </span>
+          @if (planLabel()) {
+            <span class="font-mono text-[11px] tracking-wider text-primary-container">
+              {{ planLabel() }}
+            </span>
+          }
         </div>
+        <button
+          type="button"
+          aria-label="Cerrar sesión"
+          (click)="logoutClick.emit()"
+          class="ml-1 px-2.5 py-1.5 font-mono text-[11px] text-on-surface-variant border border-outline-variant hover:border-on-surface hover:text-on-surface rounded-md transition-colors cursor-pointer"
+        >
+          Salir
+        </button>
       </div>
     </div>
   </div>
@@ -103,7 +118,7 @@
         (input)="onSearchInput($event)"
         placeholder="Buscar proyecto o ciudad..."
         aria-label="Buscar proyecto o ciudad en móvil"
-        class="w-full bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-none focus:outline-none focus:border-primary-container focus:ring-0"
+        class="w-full bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-md focus:outline-none focus:border-primary-container focus:ring-0"
       />
     </div>
   </div>

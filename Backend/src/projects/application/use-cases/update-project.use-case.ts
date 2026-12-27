@@ -33,6 +33,15 @@ export class UpdateProjectUseCase {
     );
 
     if (!updated) {
+      const existsOutside = await this.projectsRepository.existsOutsideTenant(
+        normalizedId,
+        actor.tenantId,
+      );
+      if (existsOutside) {
+        throw new ProjectForbiddenError(
+          'No tienes permisos para modificar un proyecto de otra empresa.',
+        );
+      }
       throw new ProjectNotFoundError(normalizedId);
     }
 

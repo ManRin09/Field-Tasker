@@ -1,4 +1,7 @@
-import type { ProjectActor } from '../../domain/entities/project.entity.js';
+import {
+  isTechAssignedToProject,
+  type ProjectActor,
+} from '../../domain/entities/project.entity.js';
 import {
   ProjectForbiddenError,
   ProjectNotFoundError,
@@ -34,6 +37,15 @@ export class GetProjectDetailUseCase {
         );
       }
       throw new ProjectNotFoundError(normalizedId);
+    }
+
+    if (
+      actor.role === 'TECH' &&
+      !isTechAssignedToProject(project, actor.userId)
+    ) {
+      throw new ProjectForbiddenError(
+        'Un técnico solo puede consultar proyectos en los que se encuentre asignado.',
+      );
     }
 
     return mapProjectDetail(project, actor.role);

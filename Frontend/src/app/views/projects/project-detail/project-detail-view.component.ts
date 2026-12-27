@@ -11,6 +11,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { catchError, combineLatest, filter, finalize, forkJoin, of, startWith } from 'rxjs';
 import { PlanUsageBarComponent } from '../../../components/billing/plan-usage-bar/plan-usage-bar.component';
+import { HasRoleDirective } from '../../../core/directives/has-role.directive';
 import {
   ApiRequestError,
   AuthProfileResponse,
@@ -63,7 +64,7 @@ const PLAN_NAMES: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'app-project-detail-view',
-  imports: [RouterLink, ReactiveFormsModule, PlanUsageBarComponent],
+  imports: [RouterLink, ReactiveFormsModule, PlanUsageBarComponent, HasRoleDirective],
   templateUrl: './project-detail-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -94,6 +95,9 @@ export class ProjectDetailViewComponent {
   protected readonly rotatingQr = signal(false);
   protected readonly creatingTask = signal(false);
   protected readonly updatingTaskId = signal<string | null>(null);
+  protected readonly deletingTaskId = signal<string | null>(null);
+  protected readonly formModalTask = signal<ProjectTaskItem | null>(null);
+  protected readonly submittingTaskForm = signal(false);
   protected readonly uploadingEvidence = signal(false);
   protected readonly savingSettings = signal(false);
   protected readonly deletingProject = signal(false);
@@ -152,6 +156,14 @@ export class ProjectDetailViewComponent {
     title: ['', [Validators.required, Validators.maxLength(200)]],
     description: ['', [Validators.maxLength(1000)]],
     assignedToUserId: [''],
+  });
+
+  protected readonly taskResponseForm = this.fb.group({
+    formName: ['Reporte de campo', [Validators.required, Validators.maxLength(160)]],
+    checklistVerified: [true],
+    siteCondition: ['Óptimo', [Validators.required, Validators.maxLength(120)]],
+    measurementValue: ['', [Validators.maxLength(120)]],
+    notes: ['', [Validators.maxLength(1000)]],
   });
 
   protected readonly evidenceForm = this.fb.group({
@@ -290,6 +302,108 @@ export class ProjectDetailViewComponent {
             error instanceof ApiRequestError
               ? error.message
               : 'No fue posible actualizar el estado de la tarea.',
+          );
+        },
+      });
+  }
+
+  protected openTaskFormModal(task: ProjectTaskItem): void {
+    if (!this.canUpdateTask(task)) {
+      return;
+    }
+    this.clearActionBanners();
+    this.taskResponseForm.reset({
+      formName: 'Reporte de campo',
+      checklistVerified: true,
+      siteCondition: 'Óptimo',
+      measurementValue: '',
+      notes: '',
+    });
+    this.formModalTask.set(task);
+  }
+
+  protected closeTaskFormModal(): void {
+    this.formModalTask.set(null);
+  }
+
+  protected submitTaskFormResponse(): void {
+    const current = this.project();
+    const task = this.formModalTask();
+    if (!current || !task || !this.canUpdateTask(task) || this.submittingTaskForm()) {
+      return;
+    }
+
+    this.taskResponseForm.markAllAsTouched();
+    if (this.taskResponseForm.invalid) {
+      this.actionError.set('Completa los campos requeridos del formulario de campo.');
+      return;
+    }
+
+    const raw = this.taskResponseForm.getRawValue();
+    const answers: Record<string, string | number | boolean> = {
+      checklistVerificado: raw.checklistVerified,
+      estadoSitio: raw.siteCondition.trim(),
+    };
+    if (raw.measurementValue.trim()) {
+      answers['medicionTecnica'] = raw.measurementValue.trim();
+    }
+
+    this.submittingTaskForm.set(true);
+    this.clearActionBanners();
+
+    this.projectsService
+      .submitTaskFormResponse(current.id, task.id, {
+        formName: raw.formName.trim(),
+        answers,
+        notes: raw.notes.trim() || undefined,
+      })
+      .pipe(finalize(() => this.submittingTaskForm.set(false)))
+      .subscribe({
+        next: (response) => {
+          this.closeTaskFormModal();
+          this.actionFeedback.set(
+            `Formulario "${response.formName}" registrado para "${task.title}".`,
+          );
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible enviar la respuesta del formulario.',
+          );
+        },
+      });
+  }
+
+  protected openEvidenceForTask(task: ProjectTaskItem): void {
+    if (!this.canUpdateTask(task)) {
+      return;
+    }
+    this.evidenceForm.patchValue({ taskId: task.id });
+    this.navigateToSection('evidencias');
+  }
+
+  protected deleteTask(task: ProjectTaskItem): void {
+    const current = this.project();
+    if (!current || !this.permissions().canDeleteTask || this.deletingTaskId()) {
+      return;
+    }
+
+    this.deletingTaskId.set(task.id);
+    this.clearActionBanners();
+
+    this.projectsService
+      .deleteTask(current.id, task.id)
+      .pipe(finalize(() => this.deletingTaskId.set(null)))
+      .subscribe({
+        next: () => {
+          this.actionFeedback.set(`Tarea "${task.title}" eliminada.`);
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError ? error.message : 'No fue posible eliminar la tarea.',
           );
         },
       });
@@ -563,7 +677,9 @@ export class ProjectDetailViewComponent {
   protected projectStatusLabel(status: ProjectStatus): string {
     switch (status) {
       case 'ACTIVE':
-        return 'ACTIVO';
+        return 'EN EJECUCIÓN';
+      case 'PENDING_SIGNATURE':
+        return 'POR FIRMAR';
       case 'PAUSED':
         return 'PAUSADO';
       case 'COMPLETED':
