@@ -17,25 +17,34 @@
 
   <div
     aria-label="Filtrar proyectos por estado"
-    class="flex flex-wrap items-center gap-2"
+    class="relative inline-flex flex-wrap items-center gap-1 p-1 bg-surface-container-low border border-outline-variant/80 rounded-md"
     role="tablist"
   >
+    @if (indicatorWidth() > 0) {
+      <span
+        aria-hidden="true"
+        class="ft-tab-indicator bg-primary-container border border-primary-container rounded-md z-0"
+        [style.width.px]="indicatorWidth()"
+        [style.transform]="'translateX(' + indicatorLeft() + 'px)'"
+      ></span>
+    }
+
     @for (tab of tabs; track tab.value) {
       <button
+        #tabBtn
         type="button"
         role="tab"
         [attr.aria-selected]="activeFilter() === tab.value"
         [attr.data-filter]="tab.value"
         (click)="filterChange.emit(tab.value)"
-        class="filter-tab px-3.5 py-2 font-mono text-xs tracking-wider border rounded-md transition-colors cursor-pointer"
-        [class.bg-primary-container]="activeFilter() === tab.value"
+        class="filter-tab ft-btn-tactile relative z-10 px-3.5 py-1.5 font-mono text-xs tracking-wider border rounded-md cursor-pointer"
+        [class.bg-primary-container]="activeFilter() === tab.value && indicatorWidth() === 0"
+        [class.border-primary-container]="activeFilter() === tab.value && indicatorWidth() === 0"
+        [class.border-transparent]="activeFilter() !== tab.value || indicatorWidth() > 0"
         [class.text-surface-container-lowest]="activeFilter() === tab.value"
-        [class.border-primary-container]="activeFilter() === tab.value"
         [class.font-semibold]="activeFilter() === tab.value"
-        [class.bg-surface-container]="activeFilter() !== tab.value"
+        [class.bg-transparent]="activeFilter() !== tab.value || indicatorWidth() > 0"
         [class.text-on-surface-variant]="activeFilter() !== tab.value"
-        [class.border-outline-variant]="activeFilter() !== tab.value"
-        [class.hover:border-on-surface]="activeFilter() !== tab.value"
         [class.hover:text-on-surface]="activeFilter() !== tab.value"
       >
         {{ tab.label }}

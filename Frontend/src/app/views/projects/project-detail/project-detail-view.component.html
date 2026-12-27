@@ -1,23 +1,52 @@
 @if (viewState() === 'VALIDATING') {
-  <!-- Validación previa de JWT y membresía del tenant (nunca renderiza el shell antes de validar) -->
-  <main class="min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
-    <section
-      class="w-full max-w-md bg-surface-container border border-surface-variant p-8 rounded-none"
-      role="status"
+  <!-- Skeleton oscuro con shimmer discreto respetando sidebar, header y KPIs -->
+  <div class="min-h-screen bg-surface text-on-surface flex" role="status">
+    <aside
+      class="hidden md:flex w-72 bg-surface-container-low border-r border-surface-variant flex-col p-5 gap-6 shrink-0"
     >
-      <p class="font-mono text-xs uppercase tracking-wider text-secondary mb-2">
-        Validando sesión y permisos
-      </p>
-      <h1 class="text-lg font-bold text-ft-ink mb-4">Cargando detalle del proyecto...</h1>
-      <div class="h-1.5 w-full bg-surface-container-lowest overflow-hidden">
-        <div class="h-full w-2/3 bg-primary-container animate-pulse"></div>
+      <div class="ft-skeleton h-4 w-36 rounded-sm"></div>
+      <div class="space-y-2 pb-4 border-b border-surface-variant">
+        <div class="ft-skeleton h-3 w-20 rounded-sm"></div>
+        <div class="ft-skeleton h-5 w-44 rounded-sm"></div>
+        <div class="ft-skeleton h-3 w-28 rounded-sm"></div>
       </div>
-    </section>
-  </main>
+      <div class="space-y-2">
+        @for (item of [0, 1, 2, 3, 4]; track item) {
+          <div class="ft-skeleton h-9 w-full rounded-none"></div>
+        }
+      </div>
+    </aside>
+
+    <main class="flex-1 min-w-0 flex flex-col">
+      <div class="bg-surface-container border-b border-surface-variant px-6 py-5 space-y-2">
+        <p class="font-mono text-xs uppercase tracking-wider text-secondary">
+          Validando sesión y permisos
+        </p>
+        <h1 class="text-lg font-bold text-ft-ink">Cargando detalle del proyecto...</h1>
+      </div>
+      <div class="p-6 space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          @for (kpi of [0, 1, 2, 3]; track kpi) {
+            <div class="bg-surface-container border border-surface-variant p-5 space-y-3">
+              <div class="ft-skeleton h-3 w-24 rounded-sm"></div>
+              <div class="ft-skeleton h-8 w-20 rounded-sm"></div>
+              <div class="ft-skeleton h-1.5 w-full"></div>
+            </div>
+          }
+        </div>
+        <div class="bg-surface-container border border-surface-variant p-5 space-y-3">
+          <div class="ft-skeleton h-4 w-36 rounded-sm"></div>
+          @for (row of [0, 1, 2]; track row) {
+            <div class="ft-skeleton h-12 w-full rounded-none"></div>
+          }
+        </div>
+      </div>
+    </main>
+  </div>
 } @else if (viewState() === 'FORBIDDEN') {
-  <main class="min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
+  <main class="ft-page-enter min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
     <section
-      class="w-full max-w-lg bg-surface-container border border-red-500/50 border-t-4 border-t-red-500 p-8 rounded-none"
+      class="ft-modal-panel w-full max-w-lg bg-surface-container border border-red-500/50 border-t-4 border-t-red-500 p-8 rounded-none"
       role="alert"
     >
       <h1 class="text-2xl font-bold text-ft-ink mb-2">Acceso denegado</h1>
@@ -29,7 +58,7 @@
       </p>
       <a
         routerLink="/projects"
-        class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none transition-colors"
+        class="ft-btn-tactile inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none"
       >
         <span class="material-symbols-outlined text-[18px]">arrow_back</span>
         Volver a Mis proyectos
@@ -37,9 +66,9 @@
     </section>
   </main>
 } @else if (viewState() === 'ERROR') {
-  <main class="min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
+  <main class="ft-page-enter min-h-screen bg-surface text-on-surface flex items-center justify-center px-6">
     <section
-      class="w-full max-w-lg bg-surface-container border border-surface-variant p-8 rounded-none"
+      class="ft-modal-panel w-full max-w-lg bg-surface-container border border-surface-variant p-8 rounded-none"
       role="alert"
     >
       <h1 class="text-xl font-bold text-ft-ink mb-2">No se pudo cargar el proyecto</h1>
@@ -50,13 +79,13 @@
         <button
           type="button"
           (click)="reloadProject()"
-          class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer"
+          class="ft-btn-tactile px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-none cursor-pointer"
         >
           Reintentar
         </button>
         <a
           routerLink="/projects"
-          class="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider border border-surface-variant text-on-surface hover:border-ft-ink rounded-none"
+          class="ft-btn-tactile px-5 py-2.5 text-xs font-semibold uppercase tracking-wider border border-surface-variant text-on-surface hover:border-ft-ink rounded-none"
         >
           Volver a Mis proyectos
         </a>
@@ -64,7 +93,7 @@
     </section>
   </main>
 } @else if (project(); as currentProject) {
-  <div class="min-h-screen bg-surface text-on-surface flex">
+  <div class="ft-page-enter min-h-screen bg-surface text-on-surface flex">
     <!-- Sidebar colapsable -->
     <aside
       class="bg-surface-container-low border-r border-surface-variant flex flex-col justify-between shrink-0 transition-all duration-200 rounded-none"
@@ -225,7 +254,7 @@
 
             @if (quickActionsOpen()) {
               <div
-                class="absolute right-0 mt-1 w-60 bg-surface-container-high border border-surface-variant z-30 rounded-none py-1"
+                class="ft-dropdown-panel absolute right-0 mt-1 w-60 bg-surface-container-high border border-surface-variant z-30 rounded-none py-1"
                 role="menu"
               >
                 @if (permissions().canAssignTasks) {
@@ -287,18 +316,24 @@
         />
         @if (actionFeedback(); as feedback) {
           <div
-            class="bg-emerald-950/50 border border-emerald-500/40 px-4 py-2.5 text-xs text-emerald-200 rounded-none"
+            class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-4 py-2.5 text-xs text-emerald-200 rounded-none flex items-center gap-2"
             role="status"
           >
-            {{ feedback }}
+            <span class="material-symbols-outlined text-[16px] text-emerald-400" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{{ feedback }}</span>
           </div>
         }
         @if (actionError(); as err) {
           <div
-            class="bg-red-950/50 border border-red-500/50 px-4 py-2.5 text-xs text-red-200 rounded-none"
+            class="ft-toast-enter bg-red-950/50 border border-red-500/50 border-l-4 border-l-red-400 px-4 py-2.5 text-xs text-red-200 rounded-none flex items-center gap-2"
             role="alert"
           >
-            {{ err }}
+            <span class="material-symbols-outlined text-[16px] text-red-400" aria-hidden="true">
+              error
+            </span>
+            <span>{{ err }}</span>
           </div>
         }
       </div>
@@ -313,7 +348,8 @@
               aria-label="Indicadores del proyecto"
             >
               <article
-                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+                class="ft-stagger-item ft-card-interactive bg-surface-container border border-surface-variant hover:border-primary-container/60 p-5 rounded-none"
+                [style.--stagger-index]="0"
               >
                 <span class="text-xs font-mono text-ft-muted block mb-2">Avance</span>
                 <div class="flex items-baseline justify-between mb-3">
@@ -324,16 +360,17 @@
                     >{{ currentProject.tasks.length }} tareas</span
                   >
                 </div>
-                <div class="h-1.5 w-full bg-surface-container-lowest">
+                <div class="h-1.5 w-full bg-surface-container-lowest overflow-hidden">
                   <div
-                    class="h-full bg-primary-container"
+                    class="ft-progress-fill h-full bg-primary-container"
                     [style.width.%]="currentProject.progressPercent"
                   ></div>
                 </div>
               </article>
 
               <article
-                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+                class="ft-stagger-item ft-card-interactive bg-surface-container border border-surface-variant hover:border-primary-container/60 p-5 rounded-none"
+                [style.--stagger-index]="1"
               >
                 <span class="text-xs font-mono text-ft-muted block mb-2">Técnicos asignados</span>
                 <span class="text-3xl font-mono font-bold text-ft-ink block">{{
@@ -343,7 +380,8 @@
               </article>
 
               <article
-                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+                class="ft-stagger-item ft-card-interactive bg-surface-container border border-surface-variant hover:border-secondary/60 p-5 rounded-none"
+                [style.--stagger-index]="2"
               >
                 <span class="text-xs font-mono text-ft-muted block mb-2">Actas firmadas</span>
                 <span class="text-3xl font-mono font-bold text-ft-ink block">{{
@@ -353,7 +391,8 @@
               </article>
 
               <article
-                class="bg-surface-container border border-surface-variant p-5 rounded-none"
+                class="ft-stagger-item ft-card-interactive bg-surface-container border border-surface-variant hover:border-primary-container/60 p-5 rounded-none"
+                [style.--stagger-index]="3"
               >
                 <span class="text-xs font-mono text-ft-muted block mb-2"
                   >Fotos / Evidencias subidas</span
@@ -432,7 +471,8 @@
                 <div class="divide-y divide-surface-variant">
                   @for (task of currentProject.tasks; track task.id) {
                     <div
-                      class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      class="ft-stagger-item ft-row-interactive px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      [style.--stagger-index]="$index"
                     >
                       <div class="min-w-0">
                         <p class="text-sm font-semibold text-ft-ink">{{ task.title }}</p>
@@ -629,12 +669,24 @@
                 } @else {
                   <div class="divide-y divide-surface-variant">
                     @for (member of currentProject.crewMembers; track member.userId) {
-                      <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p class="text-sm font-semibold text-ft-ink">{{ member.fullName }}</p>
-                          <p class="text-xs text-ft-muted">
-                            {{ member.email }} · {{ member.phone }}
-                          </p>
+                      <div
+                        class="ft-stagger-item ft-row-interactive px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+                        [style.--stagger-index]="$index"
+                      >
+                        <div class="flex items-center gap-3">
+                          <span
+                            class="ft-crew-avatar w-9 h-9 bg-surface-container-high border border-outline text-primary-container font-mono text-xs font-bold flex items-center justify-center shrink-0 rounded-full"
+                            [attr.data-tooltip]="member.fullName"
+                            tabindex="0"
+                          >
+                            {{ memberInitials(member.fullName) }}
+                          </span>
+                          <div>
+                            <p class="text-sm font-semibold text-ft-ink">{{ member.fullName }}</p>
+                            <p class="text-xs text-ft-muted">
+                              {{ member.email }} · {{ member.phone }}
+                            </p>
+                          </div>
                         </div>
                         <span
                           class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-none"
@@ -937,13 +989,13 @@
     <!-- Modal #qr-panel al hacer clic en Invitar cuadrilla (QR) -->
     @if (qrModalOpen() && permissions().canManageCrewQr) {
       <div
-        class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+        class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
       >
         <div
           id="qr-panel"
-          class="w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-none"
+          class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-none"
         >
           <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg font-bold text-ft-ink">Invitar cuadrilla (QR)</h2>
@@ -1007,13 +1059,13 @@
     <!-- Modal de respuesta de formulario dinámico por tarea -->
     @if (formModalTask(); as activeTask) {
       <div
-        class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+        class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
         data-testid="task-form-modal"
       >
         <div
-          class="w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-none"
+          class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-none"
         >
           <div class="flex items-center justify-between mb-4">
             <div>
@@ -1124,12 +1176,12 @@
     <!-- Modal de consulta de acta PDF -->
     @if (selectedActaPdf(); as actaMeta) {
       <div
-        class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+        class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
         role="dialog"
         aria-modal="true"
       >
         <div
-          class="w-full max-w-md bg-surface-container border border-secondary/60 p-6 rounded-none"
+          class="ft-modal-panel w-full max-w-md bg-surface-container border border-secondary/60 p-6 rounded-none"
         >
           <div class="flex items-center justify-between mb-4">
             <span class="font-mono text-xs text-primary">{{ actaMeta.code }}</span>

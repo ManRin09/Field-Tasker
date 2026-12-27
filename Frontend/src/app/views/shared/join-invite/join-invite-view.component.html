@@ -3,7 +3,7 @@
 
   <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-12">
     <section
-      class="w-full max-w-2xl bg-ft-panel border border-ft-neutral/40 border-t-4 border-t-ft-accent rounded-none"
+      class="ft-page-enter w-full max-w-2xl bg-ft-panel border border-ft-neutral/40 border-t-4 border-t-ft-accent rounded-none"
     >
       <div class="p-6 sm:p-8 border-b border-ft-neutral/30">
         <span
@@ -32,7 +32,7 @@
       <div class="p-6 sm:p-8 space-y-6">
         @if (joinedResult(); as joined) {
           <div
-            class="border border-emerald-500/50 bg-emerald-950/30 p-6 space-y-4 rounded-none"
+            class="ft-toast-enter border border-emerald-500/50 border-l-4 border-l-emerald-400 bg-emerald-950/30 p-6 space-y-4 rounded-none"
             role="status"
           >
             <h2 class="text-xl font-bold text-ft-ink">Cuenta activada sin costo</h2>
@@ -69,12 +69,12 @@
                 formControlName="inviteCode"
                 type="text"
                 placeholder="Ej. 409218 o FT-TN-XXXX-4092"
-                class="flex-1 bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 font-mono text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-none"
+                class="ft-input-field flex-1 bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 font-mono text-sm text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-none"
               />
               <button
                 type="submit"
                 [disabled]="isVerifyingCode()"
-                class="px-5 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none cursor-pointer disabled:opacity-60"
+                class="ft-btn-tactile px-5 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none cursor-pointer disabled:opacity-60"
               >
                 {{ isVerifyingCode() ? 'Validando...' : 'Validar código' }}
               </button>
@@ -83,7 +83,7 @@
 
           @if (errorMessage(); as err) {
             <div
-              class="border border-red-400/60 bg-red-950/40 px-4 py-3 text-xs text-red-200 rounded-none"
+              class="ft-toast-enter border border-red-400/60 border-l-4 border-l-red-400 bg-red-950/40 px-4 py-3 text-xs text-red-200 rounded-none"
               role="alert"
             >
               {{ err }}
@@ -92,7 +92,7 @@
 
           @if (invitePreview(); as preview) {
             <div
-              class="bg-ft-canvas border border-ft-info/40 p-4 flex flex-wrap items-center justify-between gap-3 rounded-none"
+              class="ft-toast-enter bg-ft-canvas border border-ft-info/40 border-l-4 border-l-ft-info p-4 flex flex-wrap items-center justify-between gap-3 rounded-none"
             >
               <div>
                 <p class="font-mono text-[11px] uppercase text-ft-info">Invitación verificada</p>
@@ -200,7 +200,7 @@
               <button
                 type="submit"
                 [disabled]="isSubmitting()"
-                class="w-full bg-ft-accent border-2 border-ft-accent px-6 py-3.5 font-mono text-sm text-ft-canvas font-semibold hover:bg-ft-accent-hover hover:border-ft-accent-hover rounded-none transition-colors cursor-pointer disabled:opacity-60"
+                class="ft-btn-tactile w-full bg-ft-accent border-2 border-ft-accent px-6 py-3.5 font-mono text-sm text-ft-canvas font-semibold hover:bg-ft-accent-hover hover:border-ft-accent-hover rounded-none cursor-pointer disabled:opacity-60"
               >
                 {{ isSubmitting() ? 'Uniéndote al proyecto...' : 'Unirme al proyecto sin pagar' }}
               </button>

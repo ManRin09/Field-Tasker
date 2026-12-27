@@ -27,6 +27,14 @@ export class ProjectCardComponent {
     return count === 1 ? '1 técnico' : `${count} técnicos`;
   });
 
+  protected avatarTooltip(initials: string): string {
+    const trimmed = initials.trim();
+    if (trimmed.startsWith('+')) {
+      return `${trimmed} técnicos adicionales`;
+    }
+    return `Técnico · ${trimmed}`;
+  }
+
   protected onEdit(event: Event): void {
     event.preventDefault();
     event.stopPropagation();

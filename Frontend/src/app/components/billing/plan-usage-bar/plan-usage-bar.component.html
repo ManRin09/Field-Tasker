@@ -1,6 +1,6 @@
 @if (upgradeNotice(); as notice) {
   <div
-    class="mb-5 bg-amber-950/50 border border-ft-accent border-l-4 p-4 sm:p-5 rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+    class="ft-toast-enter mb-5 bg-amber-950/50 border border-ft-accent border-l-4 p-4 sm:p-5 rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-4"
     role="alert"
     data-testid="plan-upgrade-notice"
   >
@@ -22,7 +22,7 @@
       @if (canManageBilling()) {
         <a
           routerLink="/planes"
-          class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none transition-colors"
+          class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-none"
         >
           Actualizar a {{ notice.recommendedPlan }}
         </a>
@@ -31,7 +31,7 @@
         type="button"
         (click)="onDismiss()"
         aria-label="Cerrar aviso de plan"
-        class="px-3 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-ft-ink rounded-none cursor-pointer"
+        class="ft-btn-tactile px-3 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-ft-ink rounded-none cursor-pointer"
       >
         Cerrar
       </button>
@@ -80,7 +80,9 @@
       [class.lg:grid-cols-4]="!compact()"
     >
       @for (metric of metrics(); track metric.key) {
-        <div class="bg-surface-container-low border border-surface-variant p-3 rounded-none">
+        <div
+          class="ft-row-interactive bg-surface-container-low border border-surface-variant hover:border-outline-variant p-3 rounded-none"
+        >
           <div class="flex items-baseline justify-between gap-2 mb-2">
             <span class="text-xs font-medium text-ft-muted">{{ metric.label }}</span>
             <span
@@ -97,9 +99,9 @@
             </span>
           </div>
 
-          <div class="h-1.5 w-full bg-surface-container-lowest">
+          <div class="h-1.5 w-full bg-surface-container-lowest overflow-hidden">
             <div
-              class="h-full transition-all"
+              class="ft-progress-fill h-full"
               [class.bg-red-500]="metric.reached"
               [class.bg-amber-400]="metric.warning"
               [class.bg-primary-container]="!metric.reached && !metric.warning && !metric.unlimited"

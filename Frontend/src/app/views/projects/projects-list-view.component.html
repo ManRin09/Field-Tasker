@@ -8,38 +8,106 @@
     [planLabel]="planLabel()"
     [canCreateProject]="permissions().canCreateProject"
     [hasUnreadNotifications]="hasUnreadNotifications()"
+    [notificationsOpen]="notificationsOpen()"
     (searchChange)="onSearchChange($event)"
     (createProjectClick)="openCreateModal()"
     (notificationsClick)="onNotificationsClick()"
+    (closeNotifications)="closeNotifications()"
     (logoutClick)="logout()"
   />
 
-  <main class="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-6 py-6 md:py-8">
+  <main class="ft-page-enter flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-6 py-6 md:py-8">
     @if (loading()) {
-      <div
-        class="bg-surface-container border border-outline-variant p-8 rounded-lg"
-        role="status"
-        data-testid="projects-loading"
-      >
-        <p class="font-mono text-xs uppercase tracking-wider text-secondary mb-3">
-          Cargando proyectos de tu empresa...
-        </p>
-        <div class="h-2 w-full bg-surface-container-lowest border border-outline-variant overflow-hidden">
-          <div class="h-full w-1/2 bg-primary-container animate-pulse"></div>
+      <!-- Skeleton oscuro con shimmer discreto respetando la estructura real -->
+      <div class="space-y-6" role="status" data-testid="projects-loading">
+        <span class="sr-only">Cargando proyectos de tu empresa...</span>
+
+        <!-- Skeleton barra de uso de plan -->
+        <div class="bg-surface-container border border-surface-variant p-5 rounded-none space-y-4">
+          <div class="flex items-center justify-between gap-4 pb-3 border-b border-surface-variant">
+            <div class="flex items-center gap-3">
+              <div class="ft-skeleton h-3 w-20 rounded-sm"></div>
+              <div class="ft-skeleton h-5 w-16 rounded-none"></div>
+            </div>
+            <div class="ft-skeleton h-3 w-32 rounded-sm"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            @for (slot of [0, 1, 2, 3]; track slot) {
+              <div class="bg-surface-container-low border border-surface-variant p-3 space-y-2.5">
+                <div class="flex justify-between gap-2">
+                  <div class="ft-skeleton h-3 w-16 rounded-sm"></div>
+                  <div class="ft-skeleton h-3 w-10 rounded-sm"></div>
+                </div>
+                <div class="ft-skeleton h-1.5 w-full"></div>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Skeleton subheader y filtros -->
+        <div
+          class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-outline-variant/80"
+        >
+          <div class="flex items-baseline gap-3">
+            <div class="ft-skeleton h-8 w-44 rounded-md"></div>
+            <div class="ft-skeleton h-3 w-20 rounded-sm"></div>
+          </div>
+          <div class="ft-skeleton h-9 w-72 rounded-md"></div>
+        </div>
+
+        <!-- Skeleton grilla de 3 tarjetas -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          @for (card of [0, 1, 2]; track card) {
+            <div
+              class="bg-surface-container border border-outline-variant/70 p-5 flex flex-col justify-between gap-5 rounded-lg min-h-[220px]"
+            >
+              <div class="space-y-4">
+                <div class="space-y-2">
+                  <div class="ft-skeleton h-2.5 w-20 rounded-sm"></div>
+                  <div class="ft-skeleton h-5 w-3/4 rounded-sm"></div>
+                  <div class="ft-skeleton h-3 w-1/3 rounded-sm"></div>
+                </div>
+                <div class="space-y-2">
+                  <div class="flex justify-between">
+                    <div class="ft-skeleton h-2.5 w-24 rounded-sm"></div>
+                    <div class="ft-skeleton h-2.5 w-8 rounded-sm"></div>
+                  </div>
+                  <div class="ft-skeleton h-2 w-full"></div>
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                  <div class="ft-skeleton h-2.5 w-16 rounded-sm"></div>
+                  <div class="flex items-center gap-2">
+                    <div class="ft-skeleton h-7 w-7 rounded-full"></div>
+                    <div class="ft-skeleton h-7 w-7 rounded-full"></div>
+                    <div class="ft-skeleton h-3 w-16 rounded-sm"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="pt-3 border-t border-outline-variant/60 flex justify-between">
+                <div class="ft-skeleton h-2.5 w-28 rounded-sm"></div>
+                <div class="ft-skeleton h-2.5 w-14 rounded-sm"></div>
+              </div>
+            </div>
+          }
         </div>
       </div>
     } @else {
       <!-- Banners de feedback / error de permisos -->
       @if (actionFeedback(); as feedback) {
         <div
-          class="mb-5 bg-emerald-950/50 border border-emerald-500/50 px-4 py-3 flex items-center justify-between gap-4 rounded-md"
+          class="ft-toast-enter mb-5 bg-emerald-950/50 border border-emerald-500/50 border-l-4 border-l-emerald-400 px-4 py-3 flex items-center justify-between gap-4 rounded-md"
           role="status"
         >
-          <p class="font-sans text-xs sm:text-sm text-emerald-200">{{ feedback }}</p>
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[18px] text-emerald-400" aria-hidden="true">
+              check_circle
+            </span>
+            <p class="font-sans text-xs sm:text-sm text-emerald-200">{{ feedback }}</p>
+          </div>
           <button
             type="button"
             (click)="dismissActionFeedback()"
-            class="font-mono text-xs uppercase text-emerald-300 hover:text-on-surface cursor-pointer"
+            class="ft-btn-tactile font-mono text-xs uppercase text-emerald-300 hover:text-on-surface cursor-pointer"
           >
             Cerrar
           </button>
@@ -48,14 +116,19 @@
 
       @if (actionError(); as err) {
         <div
-          class="mb-5 bg-red-950/50 border border-red-500/60 px-4 py-3 flex items-center justify-between gap-4 rounded-md"
+          class="ft-toast-enter mb-5 bg-red-950/50 border border-red-500/60 border-l-4 border-l-red-400 px-4 py-3 flex items-center justify-between gap-4 rounded-md"
           role="alert"
         >
-          <p class="font-sans text-xs sm:text-sm text-red-200">{{ err }}</p>
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[18px] text-red-400" aria-hidden="true">
+              error
+            </span>
+            <p class="font-sans text-xs sm:text-sm text-red-200">{{ err }}</p>
+          </div>
           <button
             type="button"
             (click)="dismissActionError()"
-            class="font-mono text-xs uppercase text-red-300 hover:text-on-surface cursor-pointer"
+            class="ft-btn-tactile font-mono text-xs uppercase text-red-300 hover:text-on-surface cursor-pointer"
           >
             Cerrar
           </button>
@@ -95,7 +168,7 @@
           <button
             type="button"
             (click)="loadInitialData()"
-            class="px-4 py-2 font-mono text-xs uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer"
+            class="ft-btn-tactile px-4 py-2 font-mono text-xs uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer"
           >
             Reintentar
           </button>
@@ -103,12 +176,14 @@
       }
 
       <div
-        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-        [class.opacity-70]="filtering()"
+        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity duration-200"
+        [class.opacity-60]="filtering()"
         id="projects-grid"
       >
         @for (project of projectCards(); track project.id) {
           <app-project-card
+            class="ft-stagger-item"
+            [style.--stagger-index]="$index"
             [project]="project"
             [canEdit]="permissions().canEditProject"
             [canDelete]="permissions().canDeleteProject"
@@ -117,7 +192,7 @@
           />
         } @empty {
           <div
-            class="md:col-span-2 lg:col-span-2 bg-surface-container border border-outline-variant p-8 flex flex-col items-start justify-center gap-3 rounded-lg"
+            class="ft-stagger-item md:col-span-2 lg:col-span-2 bg-surface-container border border-outline-variant/85 p-8 flex flex-col items-start justify-center gap-3 rounded-lg"
             data-testid="projects-empty-state"
           >
             @if (hasActiveFilters()) {
@@ -130,7 +205,7 @@
               <button
                 type="button"
                 (click)="clearFilters()"
-                class="mt-1 px-3.5 py-2 font-mono text-xs uppercase tracking-wider bg-surface-container-high border border-outline-variant hover:border-primary-container text-on-surface rounded-md cursor-pointer"
+                class="ft-btn-tactile mt-1 px-3.5 py-2 font-mono text-xs uppercase tracking-wider bg-surface-container-high border border-outline-variant hover:border-primary-container text-on-surface rounded-md cursor-pointer"
               >
                 Limpiar filtros
               </button>
@@ -155,7 +230,8 @@
           type="button"
           id="card-create-project"
           (click)="openCreateModal()"
-          class="bg-surface-container-low border-2 border-dashed border-outline-variant hover:border-primary-container p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[220px] group rounded-lg transition-colors cursor-pointer"
+          class="ft-stagger-item ft-card-interactive bg-surface-container-low border-2 border-dashed border-outline-variant/85 hover:border-primary-container p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[220px] group rounded-lg cursor-pointer"
+          [style.--stagger-index]="projectCards().length"
         >
           <div
             class="w-11 h-11 bg-surface-container border border-outline-variant group-hover:border-primary-container group-hover:bg-primary-container flex items-center justify-center rounded-md transition-colors"
@@ -191,13 +267,13 @@
   <!-- Modal Crear / Editar Proyecto (exclusivo de Proyectos) -->
   @if (modalMode(); as mode) {
     <div
-      class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       data-testid="project-crud-modal"
     >
       <div
-        class="w-full max-w-lg bg-surface-container border border-primary-container/60 p-6 rounded-lg"
+        class="ft-modal-panel w-full max-w-lg bg-surface-container border border-primary-container/60 p-6 rounded-lg"
       >
         <div class="flex items-center justify-between mb-5">
           <h2 class="font-sans text-lg font-bold text-on-surface">
@@ -223,7 +299,7 @@
               formControlName="name"
               type="text"
               placeholder="Nombre del proyecto"
-              class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+              class="ft-input-field w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
             />
           </div>
 
@@ -240,7 +316,7 @@
                 formControlName="city"
                 type="text"
                 placeholder="Ej. Barranquilla"
-                class="w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
+                class="ft-input-field w-full bg-surface-container-lowest border border-outline-variant px-3 py-2 text-sm text-on-surface focus:outline-none focus:border-primary-container rounded-md"
               />
             </div>
 
@@ -342,14 +418,14 @@
             <button
               type="button"
               (click)="closeProjectModal()"
-              class="px-4 py-2 font-mono text-xs border border-outline-variant text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
+              class="ft-btn-tactile px-4 py-2 font-mono text-xs border border-outline-variant text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               [disabled]="savingProject()"
-              class="px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+              class="ft-btn-tactile px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
               data-testid="btn-submit-project"
             >
               @if (savingProject()) {
@@ -367,12 +443,14 @@
   <!-- Modal Confirmación Eliminar Proyecto -->
   @if (deletingTarget(); as target) {
     <div
-      class="fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       data-testid="project-delete-modal"
     >
-      <div class="w-full max-w-md bg-surface-container border border-red-500/60 p-6 rounded-lg">
+      <div
+        class="ft-modal-panel w-full max-w-md bg-surface-container border border-red-500/60 p-6 rounded-lg"
+      >
         <h2 class="font-sans text-lg font-bold text-on-surface mb-2">Eliminar proyecto</h2>
         <p class="font-sans text-sm text-on-surface-variant leading-relaxed mb-5">
           ¿Seguro que deseas eliminar
@@ -384,7 +462,7 @@
           <button
             type="button"
             (click)="closeDeleteConfirm()"
-            class="px-4 py-2 font-mono text-xs border border-outline-variant text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
+            class="ft-btn-tactile px-4 py-2 font-mono text-xs border border-outline-variant text-on-surface-variant hover:text-on-surface rounded-md cursor-pointer"
           >
             Cancelar
           </button>
@@ -392,7 +470,7 @@
             type="button"
             (click)="confirmDeleteProject()"
             [disabled]="deletingInProgress()"
-            class="px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-red-600 text-white hover:bg-red-500 rounded-md cursor-pointer disabled:opacity-60"
+            class="ft-btn-tactile px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider bg-red-600 text-white hover:bg-red-500 rounded-md cursor-pointer disabled:opacity-60"
             data-testid="btn-confirm-delete-project"
           >
             {{ deletingInProgress() ? 'Eliminando...' : 'Eliminar' }}

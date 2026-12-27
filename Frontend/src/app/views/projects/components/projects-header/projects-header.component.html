@@ -38,7 +38,7 @@
           (input)="onSearchInput($event)"
           placeholder="Buscar proyecto o ciudad..."
           aria-label="Buscar proyecto o ciudad"
-          class="w-full bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-md focus:outline-none focus:border-primary-container focus:ring-0"
+          class="ft-input-field w-full bg-surface-container-lowest border border-outline-variant/85 text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-md focus:outline-none focus:border-primary-container focus:ring-0"
         />
       </div>
     </div>
@@ -50,27 +50,58 @@
           type="button"
           id="btn-new-project-header"
           (click)="createProjectClick.emit()"
-          class="inline-flex items-center gap-1.5 bg-primary-container text-surface-container-lowest border-2 border-primary-container px-3.5 py-2 font-mono text-xs tracking-wider font-semibold hover:bg-primary hover:border-primary rounded-md transition-colors cursor-pointer"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 bg-primary-container text-surface-container-lowest border-2 border-primary-container px-3.5 py-2 font-mono text-xs tracking-wider font-semibold hover:bg-primary hover:border-primary rounded-md cursor-pointer"
         >
           <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
           <span>Nuevo proyecto</span>
         </button>
       }
 
-      <button
-        type="button"
-        aria-label="Notificaciones"
-        (click)="notificationsClick.emit()"
-        class="relative p-2 bg-surface-container border border-outline-variant text-on-surface hover:border-on-surface rounded-md transition-colors cursor-pointer"
-      >
-        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
-        @if (hasUnreadNotifications()) {
-          <span
-            class="absolute top-1.5 right-1.5 w-2 h-2 bg-primary-container rounded-full"
-            aria-hidden="true"
-          ></span>
+      <div class="relative">
+        <button
+          type="button"
+          aria-label="Notificaciones"
+          [attr.aria-expanded]="notificationsOpen()"
+          (click)="notificationsClick.emit()"
+          class="ft-btn-tactile relative p-2 bg-surface-container border border-outline-variant/85 text-on-surface hover:border-primary-container rounded-md cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          @if (hasUnreadNotifications()) {
+            <span
+              class="ft-bell-dot absolute top-1.5 right-1.5 w-2 h-2 bg-primary-container rounded-full"
+              aria-hidden="true"
+            ></span>
+          }
+        </button>
+
+        @if (notificationsOpen()) {
+          <div
+            class="ft-dropdown-panel absolute right-0 mt-2 w-72 bg-surface-container border border-outline-variant z-40 rounded-lg overflow-hidden"
+            role="dialog"
+            aria-label="Panel de notificaciones"
+            data-testid="notifications-popover"
+          >
+            <div
+              class="px-4 py-3 border-b border-outline-variant/80 flex items-center justify-between"
+            >
+              <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-ft-ink">
+                Notificaciones
+              </span>
+              <button
+                type="button"
+                (click)="closeNotifications.emit()"
+                aria-label="Cerrar notificaciones"
+                class="ft-btn-tactile text-ft-muted hover:text-ft-ink cursor-pointer"
+              >
+                <span class="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+            <div class="p-4 text-xs text-ft-muted leading-relaxed">
+              No tienes notificaciones operativas sin leer.
+            </div>
+          </div>
         }
-      </button>
+      </div>
 
       <div class="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
         <div
@@ -94,7 +125,7 @@
           type="button"
           aria-label="Cerrar sesión"
           (click)="logoutClick.emit()"
-          class="ml-1 px-2.5 py-1.5 font-mono text-[11px] text-on-surface-variant border border-outline-variant hover:border-on-surface hover:text-on-surface rounded-md transition-colors cursor-pointer"
+          class="ft-btn-tactile ml-1 px-2.5 py-1.5 font-mono text-[11px] text-on-surface-variant border border-outline-variant/85 hover:border-on-surface hover:text-on-surface rounded-md cursor-pointer"
         >
           Salir
         </button>
@@ -118,7 +149,7 @@
         (input)="onSearchInput($event)"
         placeholder="Buscar proyecto o ciudad..."
         aria-label="Buscar proyecto o ciudad en móvil"
-        class="w-full bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-md focus:outline-none focus:border-primary-container focus:ring-0"
+        class="ft-input-field w-full bg-surface-container-lowest border border-outline-variant/85 text-on-surface placeholder:text-outline font-sans text-sm pl-10 pr-4 py-2 rounded-md focus:outline-none focus:border-primary-container focus:ring-0"
       />
     </div>
   </div>

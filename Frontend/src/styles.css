@@ -105,3 +105,327 @@
     user-select: none;
   }
 }
+
+/* ==========================================================================
+   FieldTasker — Sistema centralizado de movimiento, elevación y skeletons
+   ========================================================================== */
+
+:root {
+  --ft-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ft-ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --ft-dur-fast: 150ms;
+  --ft-dur-base: 220ms;
+  --ft-dur-slow: 280ms;
+  --ft-dur-progress: 520ms;
+  --ft-stagger-step: 40ms;
+  --ft-border-subtle: rgba(100, 116, 139, 0.34);
+  --ft-border-bright: rgba(249, 115, 22, 0.72);
+  --ft-skeleton-base: #0b1c30;
+  --ft-skeleton-highlight: #182c45;
+}
+
+@keyframes ft-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ft-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ft-modal-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ft-modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ft-dropdown-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ft-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ft-progress-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ft-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ft-bell-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.22);
+  }
+}
+
+/* Entrada de vistas y aparición escalonada */
+.ft-page-enter {
+  animation: ft-page-enter var(--ft-dur-slow) var(--ft-ease) both;
+}
+
+.ft-stagger-item {
+  animation: ft-stagger-in var(--ft-dur-base) var(--ft-ease) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 8) * var(--ft-stagger-step));
+}
+
+/* Tarjetas, filas, botones e inputs interactivos */
+.ft-card-interactive {
+  transition:
+    transform var(--ft-dur-fast) var(--ft-ease),
+    border-color var(--ft-dur-fast) var(--ft-ease),
+    background-color var(--ft-dur-fast) var(--ft-ease);
+}
+
+.ft-card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.ft-card-interactive:active {
+  transform: scale(0.985);
+  transition-timing-function: var(--ft-ease-press);
+}
+
+.ft-row-interactive {
+  transition:
+    background-color var(--ft-dur-fast) var(--ft-ease),
+    border-color var(--ft-dur-fast) var(--ft-ease);
+}
+
+.ft-row-interactive:hover {
+  background-color: rgba(27, 43, 63, 0.45);
+}
+
+.ft-btn-tactile {
+  transition:
+    transform var(--ft-dur-fast) var(--ft-ease),
+    background-color var(--ft-dur-fast) var(--ft-ease),
+    border-color var(--ft-dur-fast) var(--ft-ease),
+    color var(--ft-dur-fast) var(--ft-ease),
+    opacity var(--ft-dur-fast) var(--ft-ease);
+}
+
+.ft-btn-tactile:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-timing-function: var(--ft-ease-press);
+}
+
+.ft-input-field {
+  transition:
+    border-color var(--ft-dur-fast) var(--ft-ease),
+    background-color var(--ft-dur-fast) var(--ft-ease);
+}
+
+.ft-input-field:hover:not(:focus):not(:disabled) {
+  border-color: rgba(167, 139, 125, 0.65);
+}
+
+/* Barra de progreso performante (crecimiento desde 0% + transición de ancho) */
+.ft-progress-fill {
+  transform-origin: left center;
+  animation: ft-progress-grow var(--ft-dur-progress) var(--ft-ease) both;
+  transition: width var(--ft-dur-progress) var(--ft-ease);
+}
+
+/* Modales, menús desplegables y toasts */
+.ft-modal-backdrop {
+  animation: ft-modal-backdrop var(--ft-dur-fast) var(--ft-ease) both;
+}
+
+.ft-modal-panel {
+  animation: ft-modal-enter var(--ft-dur-base) var(--ft-ease) both;
+}
+
+.ft-dropdown-panel {
+  transform-origin: top right;
+  animation: ft-dropdown-enter var(--ft-dur-fast) var(--ft-ease) both;
+}
+
+.ft-toast-enter {
+  animation: ft-toast-in var(--ft-dur-base) var(--ft-ease) both;
+}
+
+/* Indicador deslizante de tabs/filtros */
+.ft-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  pointer-events: none;
+  transition:
+    transform var(--ft-dur-base) var(--ft-ease),
+    width var(--ft-dur-base) var(--ft-ease),
+    opacity var(--ft-dur-fast) var(--ft-ease);
+}
+
+/* Skeletons oscuros con shimmer discreto */
+.ft-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--ft-skeleton-base) 25%,
+    var(--ft-skeleton-highlight) 50%,
+    var(--ft-skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: ft-shimmer 1.5s linear infinite;
+}
+
+/* Pulso sutil del punto de notificaciones sin leer */
+.ft-bell-dot {
+  animation: ft-bell-pulse 2.2s ease-in-out infinite;
+}
+
+/* Avatares de cuadrilla: abanico sutil en hover + elevación individual y tooltip */
+.ft-crew-stack {
+  display: flex;
+  align-items: center;
+}
+
+.ft-crew-stack .ft-crew-avatar + .ft-crew-avatar {
+  margin-left: -8px;
+}
+
+.ft-crew-stack:hover .ft-crew-avatar + .ft-crew-avatar {
+  margin-left: -2px;
+}
+
+.ft-crew-avatar {
+  position: relative;
+  transition:
+    transform var(--ft-dur-fast) var(--ft-ease),
+    border-color var(--ft-dur-fast) var(--ft-ease),
+    margin-left var(--ft-dur-fast) var(--ft-ease),
+    color var(--ft-dur-fast) var(--ft-ease);
+}
+
+.ft-crew-avatar:hover {
+  transform: translateY(-3px) scale(1.06);
+  z-index: 20;
+  border-color: var(--ft-border-bright);
+  color: var(--color-ft-ink);
+}
+
+.ft-crew-avatar[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-ft-ink);
+  border: 1px solid rgba(100, 116, 139, 0.55);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 30;
+  transition:
+    opacity var(--ft-dur-fast) var(--ft-ease),
+    transform var(--ft-dur-fast) var(--ft-ease);
+}
+
+.ft-crew-avatar[data-tooltip]:hover::after,
+.ft-crew-avatar[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Respeto estricto por prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .ft-page-enter,
+  .ft-stagger-item,
+  .ft-modal-backdrop,
+  .ft-modal-panel,
+  .ft-dropdown-panel,
+  .ft-toast-enter,
+  .ft-progress-fill,
+  .ft-skeleton,
+  .ft-bell-dot {
+    animation: none !important;
+  }
+
+  .ft-card-interactive,
+  .ft-row-interactive,
+  .ft-btn-tactile,
+  .ft-input-field,
+  .ft-progress-fill,
+  .ft-tab-indicator,
+  .ft-crew-avatar,
+  .ft-crew-avatar[data-tooltip]::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .ft-card-interactive:hover,
+  .ft-card-interactive:active,
+  .ft-btn-tactile:active:not(:disabled),
+  .ft-crew-avatar:hover {
+    transform: none !important;
+  }
+
+  .ft-crew-stack:hover .ft-crew-avatar + .ft-crew-avatar {
+    margin-left: -8px;
+  }
+}

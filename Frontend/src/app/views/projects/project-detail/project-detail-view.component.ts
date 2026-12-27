@@ -663,6 +663,20 @@ export class ProjectDetailViewComponent {
     return `${(kb / 1024).toFixed(2)} MB`;
   }
 
+  protected memberInitials(fullName: string): string {
+    const parts = fullName
+      .trim()
+      .split(/\s+/)
+      .filter((segment) => segment.length > 0);
+    if (parts.length === 0) {
+      return 'FT';
+    }
+    if (parts.length === 1) {
+      return parts[0].slice(0, 2).toUpperCase();
+    }
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  }
+
   protected taskStatusLabel(status: ProjectTaskStatus): string {
     switch (status) {
       case 'COMPLETED':

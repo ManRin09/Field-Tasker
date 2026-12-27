@@ -1,7 +1,7 @@
 <div class="min-h-screen flex flex-col bg-ft-canvas text-ft-ink">
   <app-navbar />
 
-  <main class="flex-1 pt-32 pb-20 max-w-6xl w-full mx-auto px-6">
+  <main class="ft-page-enter flex-1 pt-32 pb-20 max-w-6xl w-full mx-auto px-6">
     <!-- Encabezado centrado -->
     <section class="text-center max-w-2xl mx-auto mb-12">
       <h1 class="text-3xl md:text-4xl font-bold text-ft-ink tracking-tight leading-[1.15] mb-3">
@@ -18,7 +18,11 @@
       aria-label="Planes disponibles"
     >
       @for (plan of plans; track plan.id) {
-        <app-plan-card [plan]="plan" />
+        <app-plan-card
+          class="ft-stagger-item block h-full"
+          [style.--stagger-index]="$index"
+          [plan]="plan"
+        />
       }
     </section>
 

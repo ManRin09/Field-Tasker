@@ -15,10 +15,12 @@ export class ProjectsHeaderComponent {
   readonly planLabel = input<string>('');
   readonly canCreateProject = input<boolean>(false);
   readonly hasUnreadNotifications = input<boolean>(false);
+  readonly notificationsOpen = input<boolean>(false);
 
   readonly searchChange = output<string>();
   readonly createProjectClick = output<void>();
   readonly notificationsClick = output<void>();
+  readonly closeNotifications = output<void>();
   readonly logoutClick = output<void>();
 
   protected onSearchInput(event: Event): void {

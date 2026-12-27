@@ -1,17 +1,20 @@
 <article
-  class="project-card h-full bg-surface-container border border-outline-variant hover:border-primary-container p-5 flex flex-col justify-between gap-5 shadow-none rounded-lg transition-colors"
+  class="project-card ft-card-interactive h-full bg-surface-container border border-outline-variant/85 hover:border-primary-container p-5 flex flex-col justify-between gap-5 shadow-none rounded-lg"
   [attr.data-status]="project().status"
 >
   <div class="flex flex-col gap-4">
-    <!-- Cabecera: título, ciudad y acciones de editar/eliminar -->
+    <!-- Cabecera: código, título, ciudad y acciones de editar/eliminar -->
     <div class="flex items-start justify-between gap-3">
       <a [routerLink]="['/projects', project().id]" class="min-w-0 flex-1 group">
+        <span class="font-mono text-[10px] tracking-wider uppercase text-outline block mb-0.5">
+          {{ project().code }}
+        </span>
         <h2
-          class="font-sans text-base font-semibold leading-6 text-on-surface group-hover:text-primary transition-colors truncate"
+          class="font-sans text-[17px] font-semibold leading-6 text-ft-ink group-hover:text-primary transition-colors truncate"
         >
           {{ project().name }}
         </h2>
-        <p class="mt-1 font-sans text-xs text-on-surface-variant flex items-center gap-1">
+        <p class="mt-1 font-sans text-xs text-ft-muted flex items-center gap-1">
           <span class="material-symbols-outlined text-[14px] text-outline" aria-hidden="true">
             location_on
           </span>
@@ -27,7 +30,7 @@
               (click)="onEdit($event)"
               [attr.aria-label]="'Editar proyecto ' + project().name"
               title="Editar proyecto"
-              class="p-1.5 bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-on-surface hover:border-primary-container rounded-md transition-colors cursor-pointer"
+              class="ft-btn-tactile p-1.5 bg-surface-container-high border border-outline-variant/80 text-on-surface-variant hover:text-on-surface hover:border-primary-container rounded-md cursor-pointer"
               data-testid="btn-edit-project"
             >
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
@@ -39,7 +42,7 @@
               (click)="onDelete($event)"
               [attr.aria-label]="'Eliminar proyecto ' + project().name"
               title="Eliminar proyecto"
-              class="p-1.5 bg-surface-container-high border border-outline-variant text-on-surface-variant hover:text-red-300 hover:border-red-400 rounded-md transition-colors cursor-pointer"
+              class="ft-btn-tactile p-1.5 bg-surface-container-high border border-outline-variant/80 text-on-surface-variant hover:text-red-300 hover:border-red-400 rounded-md cursor-pointer"
               data-testid="btn-delete-project"
             >
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
@@ -52,18 +55,20 @@
     <!-- Avance de obra -->
     <a [routerLink]="['/projects', project().id]" class="flex flex-col gap-1.5">
       <div class="flex items-center justify-between font-mono text-[11px] tracking-wider">
-        <span class="text-on-surface-variant">AVANCE DE OBRA</span>
+        <span class="text-ft-muted">AVANCE DE OBRA</span>
         <span
           class="font-semibold"
           [class.text-secondary]="isCompleted()"
-          [class.text-on-surface]="!isCompleted()"
+          [class.text-ft-ink]="!isCompleted()"
         >
           {{ project().progressPercent }}%
         </span>
       </div>
-      <div class="w-full h-2 bg-surface-container-lowest border border-outline-variant rounded-none">
+      <div
+        class="w-full h-2 bg-surface-container-lowest border border-outline-variant/80 rounded-none overflow-hidden"
+      >
         <div
-          class="h-full transition-all"
+          class="ft-progress-fill h-full"
           [class.bg-secondary]="isCompleted()"
           [class.bg-primary-container]="!isCompleted()"
           [style.width.%]="project().progressPercent"
@@ -71,22 +76,24 @@
       </div>
     </a>
 
-    <!-- Cuadrilla con avatares circulares -->
+    <!-- Cuadrilla con avatares circulares y tooltip -->
     <div class="flex items-center justify-between gap-2 pt-1">
-      <span class="font-mono text-[11px] tracking-wider text-on-surface-variant">CUADRILLA</span>
-      <div class="flex items-center gap-2">
+      <span class="font-mono text-[11px] tracking-wider text-ft-muted">CUADRILLA</span>
+      <div class="flex items-center gap-2.5">
         @if (project().crewInitials.length > 0) {
-          <div class="flex -space-x-2">
+          <div class="ft-crew-stack">
             @for (initials of project().crewInitials; track $index) {
               <span
-                class="crew-avatar w-7 h-7 bg-surface-container-high border border-outline text-on-surface font-mono text-[11px] font-medium flex items-center justify-center rounded-full"
+                class="crew-avatar ft-crew-avatar w-7 h-7 bg-surface-container-high border border-outline text-on-surface font-mono text-[11px] font-medium flex items-center justify-center rounded-full"
+                [attr.data-tooltip]="avatarTooltip(initials)"
+                tabindex="0"
               >
                 {{ initials }}
               </span>
             }
           </div>
         }
-        <span class="font-sans text-xs text-on-surface-variant">
+        <span class="font-sans text-xs text-ft-muted">
           {{ techniciansLabel() }}
         </span>
       </div>
@@ -95,11 +102,11 @@
 
   <!-- Pie de tarjeta -->
   <div
-    class="pt-3 border-t border-outline-variant flex items-center justify-between font-mono text-[11px] tracking-wider text-on-surface-variant"
+    class="pt-3 border-t border-outline-variant/75 flex items-center justify-between font-mono text-[11px] tracking-wider text-ft-muted"
   >
     <span>
       Última acta:
-      <strong class="text-on-surface">{{ project().lastActaCode ?? 'Sin actas' }}</strong>
+      <strong class="text-ft-ink">{{ project().lastActaCode ?? 'Sin actas' }}</strong>
     </span>
     <span>{{ project().relativeTime }}</span>
   </div>

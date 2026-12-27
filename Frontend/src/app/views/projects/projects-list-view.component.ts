@@ -77,6 +77,7 @@ export class ProjectsListViewComponent {
   protected readonly searchQuery = signal<string>('');
   protected readonly activeFilter = signal<ProjectFilterStatus>('all');
   protected readonly hasUnreadNotifications = signal<boolean>(false);
+  protected readonly notificationsOpen = signal<boolean>(false);
 
   protected readonly entitlements = this.entitlementsService.entitlements;
   protected readonly upgradeNotice = this.entitlementsService.upgradeNotice;
@@ -348,7 +349,11 @@ export class ProjectsListViewComponent {
 
   protected onNotificationsClick(): void {
     this.hasUnreadNotifications.set(false);
-    this.actionFeedback.set('No tienes notificaciones operativas sin leer.');
+    this.notificationsOpen.update((open) => !open);
+  }
+
+  protected closeNotifications(): void {
+    this.notificationsOpen.set(false);
   }
 
   protected logout(): void {

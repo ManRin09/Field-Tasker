@@ -1,9 +1,9 @@
 <article
-  class="h-full rounded-lg overflow-hidden flex flex-col"
+  class="ft-card-interactive h-full rounded-lg overflow-hidden flex flex-col"
   [class]="
     plan().highlighted
       ? 'bg-ft-panel border-2 border-ft-accent'
-      : 'bg-ft-panel/60 border border-ft-neutral/40'
+      : 'bg-ft-panel/60 border border-ft-neutral/40 hover:border-ft-neutral'
   "
 >
   <div
@@ -48,7 +48,7 @@
 
     <div>
       <a
-        class="w-full inline-flex items-center justify-center px-5 py-3 rounded-md text-sm font-semibold uppercase tracking-wider transition-colors mb-6"
+        class="ft-btn-tactile w-full inline-flex items-center justify-center px-5 py-3 rounded-md text-sm font-semibold uppercase tracking-wider mb-6"
         [class]="
           plan().highlighted
             ? 'bg-ft-accent hover:bg-ft-accent-hover text-ft-canvas'
