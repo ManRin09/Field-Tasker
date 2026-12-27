@@ -205,6 +205,28 @@ export class EntitlementsService {
     }
   }
 
+  async assertCanGenerateQr(tenantId: string): Promise<void> {
+    const entitlements = await this.getTenantEntitlements(tenantId);
+
+    if (entitlements.status !== SubscriptionStatus.ACTIVE) {
+      throw new ForbiddenException({
+        code: 'PLAN_QR_NOT_ALLOWED',
+        feature: 'canUseQrCheckIn' satisfies PlanFeatureKey,
+        message:
+          'La suscripción de la empresa no está activa para generar o descargar códigos QR.',
+      });
+    }
+
+    if (!entitlements.features.canUseQrCheckIn) {
+      throw new ForbiddenException({
+        code: 'PLAN_QR_NOT_ALLOWED',
+        feature: 'canUseQrCheckIn' satisfies PlanFeatureKey,
+        message:
+          'La generación y descarga de códigos QR está disponible únicamente en los planes PRO y PRO PLUS. Tu plan actual permite generar códigos alfanuméricos de invitación.',
+      });
+    }
+  }
+
   private assertActiveSubscription(entitlements: TenantEntitlementsDto): void {
     if (entitlements.status !== SubscriptionStatus.ACTIVE) {
       throw new ForbiddenException({

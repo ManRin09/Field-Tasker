@@ -17,6 +17,7 @@ import { TimeoutInterceptor } from './core/interceptors/timeout.interceptor.js';
 import { RawBodyMiddleware } from './core/middlewares/raw-body.middleware.js';
 import { RequestLoggerMiddleware } from './core/middlewares/request-logger.middleware.js';
 import { BillingModule } from './billing/billing.module.js';
+import { ProjectInvitesModule } from './project-invites/project-invites.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { UsersModule } from './users/users.module.js';
 import { PrismaModule } from './shared/prisma/prisma.module.js';
@@ -27,6 +28,7 @@ import { PrismaModule } from './shared/prisma/prisma.module.js';
     AuthModule,
     BillingModule,
     ProjectsModule,
+    ProjectInvitesModule,
     UsersModule,
   ],
   controllers: [AppController],

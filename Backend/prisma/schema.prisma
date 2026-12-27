@@ -61,6 +61,7 @@ model Tenant {
   updatedAt           DateTime             @updatedAt
   users               User[]
   projects            Project[]
+  projectInvites      ProjectInvite[]
   subscription        Subscription?
   paymentTransactions PaymentTransaction[]
 }
@@ -87,10 +88,33 @@ model Project {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   members         ProjectMember[]
+  invites         ProjectInvite[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
   @@index([tenantId, status])
+}
+
+model ProjectInvite {
+  id           String    @id @default(cuid())
+  tenantId     String    @map("company_id")
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projectId    String    @map("project_id")
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  code         String    @unique
+  codeHash     String    @unique @map("code_hash")
+  roleAssigned UserRole  @map("role_assigned")
+  expiresAt    DateTime  @map("expires_at")
+  maxUses      Int       @default(10) @map("max_uses")
+  usesCount    Int       @default(0) @map("uses_count")
+  revokedAt    DateTime? @map("revoked_at")
+  createdById  String    @map("created_by")
+  createdBy    User      @relation("CreatedProjectInvites", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, projectId])
+  @@index([tenantId, revokedAt, expiresAt])
 }
 
 model ProjectMember {
@@ -117,7 +141,8 @@ model User {
   isActive           Boolean         @default(true)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
-  projectMemberships ProjectMember[]
+  projectMemberships    ProjectMember[]
+  createdProjectInvites ProjectInvite[] @relation("CreatedProjectInvites")
 
   @@index([tenantId])
 }
