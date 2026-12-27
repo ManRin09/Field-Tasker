@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
  * Unambiguous uppercase alphanumeric alphabet (excludes 0, O, 1, I, L).
  */
 const INVITE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const DEFAULT_FRONTEND_URL = 'https://fieldtasker.app';
+const DEFAULT_DEV_FRONTEND_URL = 'http://localhost:4200';
 const DEFAULT_PREFIX = 'FT';
 
 function sanitizePrefix(prefix?: string): string {
@@ -17,9 +17,9 @@ function sanitizePrefix(prefix?: string): string {
 }
 
 /**
- * Generates a cryptographically secure, human-readable invite code using
- * `crypto.randomBytes` with rejection sampling to eliminate modulo bias.
- * Example output: `FT-7K9M-2Q4P`
+ * Generates a cryptographically secure, human-readable invite code WITHOUT hyphens
+ * using `crypto.randomBytes` with rejection sampling to eliminate modulo bias.
+ * Example output: `FT7K9M2Q4P`
  */
 export function generateInviteCode(prefix?: string): string {
   const safePrefix = sanitizePrefix(prefix);
@@ -40,11 +40,7 @@ export function generateInviteCode(prefix?: string): string {
     }
   }
 
-  return `${safePrefix}-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}`;
-}
-
-export function hashInviteCode(code: string): string {
-  return createHash('sha256').update(code.trim().toUpperCase()).digest('hex');
+  return `${safePrefix}${chars.join('')}`;
 }
 
 export function normalizeInviteCode(raw: string): string {
@@ -53,48 +49,65 @@ export function normalizeInviteCode(raw: string): string {
     return '';
   }
 
+  let candidate = trimmed;
+
   if (/^https?:\/\//i.test(trimmed) || trimmed.includes('/')) {
     try {
       const parsed = new URL(
-        trimmed.startsWith('http') ? trimmed : `https://local.invalid${trimmed.startsWith('/') ? '' : '/'}${trimmed}`,
+        trimmed.startsWith('http')
+          ? trimmed
+          : `https://local.invalid${trimmed.startsWith('/') ? '' : '/'}${trimmed}`,
       );
-      const queryCode = parsed.searchParams.get('code');
+      const queryCode =
+        parsed.searchParams.get('code') ??
+        parsed.searchParams.get('invite') ??
+        parsed.searchParams.get('placa');
       if (queryCode && queryCode.trim().length > 0) {
-        return queryCode.trim().toUpperCase();
-      }
-      const segments = parsed.pathname.split('/').filter(Boolean);
-      if (segments.length > 0) {
-        return decodeURIComponent(segments[segments.length - 1])
-          .trim()
-          .toUpperCase();
+        candidate = queryCode.trim();
+      } else {
+        const segments = parsed.pathname.split('/').filter(Boolean);
+        if (segments.length > 0) {
+          candidate = decodeURIComponent(segments[segments.length - 1]).trim();
+        }
       }
     } catch {
       // Fallback to raw trimmed string
     }
   }
 
-  return trimmed.toUpperCase();
+  return candidate.replace(/[-\s]+/g, '').toUpperCase();
+}
+
+export function hashInviteCode(code: string): string {
+  return createHash('sha256').update(normalizeInviteCode(code)).digest('hex');
 }
 
 export function resolveFrontendBaseUrl(): string {
-  const raw = process.env['FRONTEND_URL']?.trim();
-  if (!raw) {
-    return DEFAULT_FRONTEND_URL;
+  const candidates = [
+    ...(process.env['FRONTEND_URL'] ?? '').split(','),
+    ...(process.env['APP_URL'] ?? '').split(','),
+    ...(process.env['APP_FRONTEND_URL'] ?? '').split(','),
+  ]
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        const cleanPath = parsed.pathname.replace(/\/+$/, '');
+        return `${parsed.origin}${cleanPath}`;
+      }
+    } catch {
+      // Skip malformed URL candidates
+    }
   }
 
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return DEFAULT_FRONTEND_URL;
-    }
-    const cleanPath = parsed.pathname.replace(/\/+$/, '');
-    return `${parsed.origin}${cleanPath}`;
-  } catch {
-    return DEFAULT_FRONTEND_URL;
-  }
+  return DEFAULT_DEV_FRONTEND_URL;
 }
 
 export function buildInviteJoinUrl(code: string): string {
   const baseUrl = resolveFrontendBaseUrl().replace(/\/+$/, '');
-  return `${baseUrl}/join?code=${encodeURIComponent(code.trim().toUpperCase())}`;
+  const cleanCode = normalizeInviteCode(code);
+  return `${baseUrl}/join?code=${encodeURIComponent(cleanCode)}`;
 }

@@ -203,13 +203,46 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
     email: 'admin@company2.com',
   };
 
-  it('generates unambiguous alphanumeric codes, hashes consistently, and parses join URLs', () => {
-    const code = generateInviteCode('obra');
-    expect(code).toMatch(/^OBRA-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/);
-    const url = buildInviteJoinUrl(code);
-    expect(url).toContain(`/join?code=${encodeURIComponent(code)}`);
-    expect(normalizeInviteCode(url)).toBe(code);
-    expect(hashInviteCode(code)).toBe(hashInviteCode(`  ${code.toLowerCase()} `));
+  it('generates unambiguous hyphen-free codes, normalizes hyphens, and builds env-driven join URLs without hardcoded fieldtasker.app', () => {
+    const prevFrontend = process.env['FRONTEND_URL'];
+    const prevApp = process.env['APP_URL'];
+    const prevAppFrontend = process.env['APP_FRONTEND_URL'];
+
+    try {
+      delete process.env['FRONTEND_URL'];
+      delete process.env['APP_URL'];
+      delete process.env['APP_FRONTEND_URL'];
+
+      const code = generateInviteCode('obra');
+      expect(code).toMatch(/^OBRA[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/);
+      expect(code).not.toContain('-');
+
+      const devUrl = buildInviteJoinUrl(code);
+      expect(devUrl).toBe(`http://localhost:4200/join?code=${code}`);
+      expect(devUrl).not.toContain('fieldtasker.app');
+      expect(normalizeInviteCode(devUrl)).toBe(code);
+      expect(normalizeInviteCode('FT-QR-B5002A-F291')).toBe('FTQRB5002AF291');
+      expect(hashInviteCode(code)).toBe(
+        hashInviteCode(`  ${code.toLowerCase()} `),
+      );
+
+      process.env['APP_URL'] = 'https://portal.fieldtasker.co///';
+      expect(buildInviteJoinUrl('FT-QR-B5002A-F291')).toBe(
+        'https://portal.fieldtasker.co/join?code=FTQRB5002AF291',
+      );
+
+      process.env['FRONTEND_URL'] = 'https://fieldtasker.onrender.com/';
+      expect(buildInviteJoinUrl(code)).toBe(
+        `https://fieldtasker.onrender.com/join?code=${code}`,
+      );
+    } finally {
+      if (prevFrontend === undefined) delete process.env['FRONTEND_URL'];
+      else process.env['FRONTEND_URL'] = prevFrontend;
+      if (prevApp === undefined) delete process.env['APP_URL'];
+      else process.env['APP_URL'] = prevApp;
+      if (prevAppFrontend === undefined) delete process.env['APP_FRONTEND_URL'];
+      else process.env['APP_FRONTEND_URL'] = prevAppFrontend;
+    }
   });
 
   it('allows BASIC plan to create alphanumeric invites without QR, but blocks QR generation with 403 PLAN_QR_NOT_ALLOWED', async () => {

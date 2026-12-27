@@ -287,5 +287,7 @@ describe('Projects RBAC & multi-tenant enforcement', () => {
     });
     expect(supervisorJoin.role).toBe('SUPERVISOR');
     expect(supervisorJoin.requiresPayment).toBe(false);
+    expect(findInviteByCodeMock).toHaveBeenLastCalledWith('FTQR4092');
+    expect(preview.qrInviteCode).toBe('FTQR4092');
   });
 });

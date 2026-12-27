@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import { normalizeInviteCode } from '../../../project-invites/utils/invite-code.util.js';
 import type { InvitedCrewRole } from '../../domain/entities/project.entity.js';
 import {
   InviteTenantInactiveError,
@@ -14,33 +15,7 @@ import type {
 const BCRYPT_SALT_ROUNDS = 12;
 
 function extractInviteCode(rawInput: string): string {
-  const trimmed = rawInput.trim();
-  if (!trimmed) {
-    return '';
-  }
-
-  // Support pasting a full invite URL such as https://.../unirse/FT-TN-1234-4092 or ?code=123456
-  if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed);
-      const fromQuery =
-        parsed.searchParams.get('code') ??
-        parsed.searchParams.get('invite') ??
-        parsed.searchParams.get('placa');
-      if (fromQuery?.trim()) {
-        return fromQuery.trim();
-      }
-      const segments = parsed.pathname
-        .split('/')
-        .map((segment) => segment.trim())
-        .filter(Boolean);
-      return segments[segments.length - 1] ?? trimmed;
-    } catch {
-      return trimmed;
-    }
-  }
-
-  return trimmed;
+  return normalizeInviteCode(rawInput);
 }
 
 export type MemberLimitChecker = (
@@ -74,7 +49,7 @@ export class JoinProjectByInviteUseCase {
       projectCode: match.projectCode,
       projectName: match.projectName,
       companyName: match.companyName,
-      qrInviteCode: match.qrInviteCode,
+      qrInviteCode: normalizeInviteCode(match.qrInviteCode),
       invitePlateCode: match.invitePlateCode,
       allowedRoles: ['TECH', 'SUPERVISOR'],
       requiresPayment: false,

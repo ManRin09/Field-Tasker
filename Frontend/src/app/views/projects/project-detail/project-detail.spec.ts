@@ -93,8 +93,8 @@ function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenan
       assignedTechniciansCount: 4,
       signedActasCount: 2,
       evidencesCount: 19,
-      qrInviteCode: role === 'ADMIN' ? 'FT-TN-4092' : null,
-      qrJoinUrl: role === 'ADMIN' ? 'https://fieldtasker.app/join?code=FT-TN-4092' : null,
+      qrInviteCode: role === 'ADMIN' ? 'FTTN4092' : null,
+      qrJoinUrl: role === 'ADMIN' ? 'http://localhost:4200/join?code=FTTN4092' : null,
       qrDataUrl:
         role === 'ADMIN'
           ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -261,14 +261,19 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.querySelector('[data-testid="btn-delete-task"]')).not.toBeNull();
     qrBtn.click();
     harness.detectChanges();
-    expect(el.querySelector('#qr-panel')?.textContent).toContain('FT-TN-4092');
+    expect(el.querySelector('#qr-panel')?.textContent).toContain('FTTN4092');
+    expect(el.querySelector('#qr-panel')?.textContent).not.toContain('FT-TN-4092');
+    const joinUrlEl = el.querySelector('[data-testid="qr-join-url"]') as HTMLElement;
+    expect(joinUrlEl.textContent?.trim()).toBe('http://localhost:4200/join?code=FTTN4092');
+    expect(joinUrlEl.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(joinUrlEl.classList.contains('truncate')).toBe(true);
     const qrImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
     expect(qrImg).not.toBeNull();
     expect(qrImg.getAttribute('src')).toContain('data:image/png;base64,');
     const downloadBtn = el.querySelector('[data-testid="btn-download-qr"]') as HTMLButtonElement;
     expect(downloadBtn.disabled).toBe(false);
 
-    // Regenerating QR updates both code and rendered <img src> immediately
+    // Regenerating QR updates both code and rendered <img src> immediately without hyphens
     const rotatedDataUrl =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9QzwAEjDAGACSVAQTj9n1qAAAAAElFTkSuQmCC';
     const rotateBtn = Array.from(el.querySelectorAll('#qr-panel button')).find((btn) =>
@@ -282,15 +287,18 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       success: true,
       data: {
         projectId: 'torre-norte',
-        qrInviteCode: 'FT-TN-9999',
-        qrJoinUrl: 'https://fieldtasker.app/join?code=FT-TN-9999',
+        qrInviteCode: 'FTTN9999',
+        qrJoinUrl: 'http://localhost:4200/join?code=FTTN9999',
         qrDataUrl: rotatedDataUrl,
       },
       timestamp: '2026-12-26T21:00:00.000Z',
     });
     harness.detectChanges();
 
-    expect(el.querySelector('#qr-panel')?.textContent).toContain('FT-TN-9999');
+    expect(el.querySelector('#qr-panel')?.textContent).toContain('FTTN9999');
+    expect(el.querySelector('[data-testid="qr-join-url"]')?.textContent?.trim()).toBe(
+      'http://localhost:4200/join?code=FTTN9999',
+    );
     const updatedImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
     expect(updatedImg.getAttribute('src')).toBe(rotatedDataUrl);
   });

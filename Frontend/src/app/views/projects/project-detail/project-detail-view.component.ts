@@ -148,6 +148,31 @@ export class ProjectDetailViewComponent {
     return PLAN_NAMES[code] ?? code;
   });
 
+  protected readonly displayQrCode = computed<string | null>(() => {
+    const raw = this.project()?.qrInviteCode;
+    if (!raw) {
+      return null;
+    }
+    const clean = raw.replace(/[-\s]+/g, '').toUpperCase();
+    return clean.length > 0 ? clean : null;
+  });
+
+  protected readonly displayQrJoinUrl = computed<string | null>(() => {
+    const current = this.project();
+    const backendUrl = current?.qrJoinUrl?.trim();
+    if (backendUrl) {
+      return backendUrl;
+    }
+    const code = this.displayQrCode();
+    if (!code) {
+      return null;
+    }
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}/join?code=${encodeURIComponent(code)}`;
+    }
+    return `/join?code=${encodeURIComponent(code)}`;
+  });
+
   protected readonly roleDisplayName = computed(() => {
     switch (this.currentRole()) {
       case 'ADMIN':
@@ -616,17 +641,14 @@ export class ProjectDetailViewComponent {
     }
     const anchor = document.createElement('a');
     anchor.href = src;
-    anchor.download = `qr-${current.qrInviteCode ?? current.code}.png`;
+    anchor.download = `qr-${this.displayQrCode() ?? current.code}.png`;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
   }
 
   protected copyQrJoinUrl(): void {
-    const current = this.project();
-    const url =
-      current?.qrJoinUrl ??
-      (current?.qrInviteCode ? `/unirse/${current.qrInviteCode}` : null);
+    const url = this.displayQrJoinUrl();
     if (!url || typeof navigator === 'undefined' || !navigator.clipboard) {
       return;
     }

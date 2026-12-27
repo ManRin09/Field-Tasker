@@ -23,7 +23,10 @@ import { Public } from '../../../core/decorators/public.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
 import { QrCodeService } from '../../../project-invites/services/qr-code.service.js';
-import { buildInviteJoinUrl } from '../../../project-invites/utils/invite-code.util.js';
+import {
+  buildInviteJoinUrl,
+  normalizeInviteCode,
+} from '../../../project-invites/utils/invite-code.util.js';
 import type {
   JoinProjectByInviteResponseDto,
   ProjectDetailDto,
@@ -151,7 +154,8 @@ export class ProjectsController {
       if (!detail.qrInviteCode) {
         return detail;
       }
-      const qrJoinUrl = buildInviteJoinUrl(detail.qrInviteCode);
+      const cleanCode = normalizeInviteCode(detail.qrInviteCode);
+      const qrJoinUrl = buildInviteJoinUrl(cleanCode);
       const entitlements = await this.entitlementsService.getTenantEntitlements(
         actor.tenantId,
       );
@@ -162,6 +166,7 @@ export class ProjectsController {
           : null;
       return {
         ...detail,
+        qrInviteCode: cleanCode,
         qrJoinUrl,
         qrDataUrl,
       };
@@ -253,11 +258,12 @@ export class ProjectsController {
   }> {
     try {
       const rotated = await this.rotateProjectQrUseCase.execute(actor, id);
-      const qrJoinUrl = buildInviteJoinUrl(rotated.qrInviteCode);
+      const cleanCode = normalizeInviteCode(rotated.qrInviteCode);
+      const qrJoinUrl = buildInviteJoinUrl(cleanCode);
       const qrDataUrl = await this.qrCodeService.generatePngDataUrl(qrJoinUrl);
       return {
         projectId: rotated.projectId,
-        qrInviteCode: rotated.qrInviteCode,
+        qrInviteCode: cleanCode,
         qrJoinUrl,
         qrDataUrl,
       };

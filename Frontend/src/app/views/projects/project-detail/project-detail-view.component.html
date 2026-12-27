@@ -683,7 +683,7 @@
                       <p
                         class="inline-block px-4 py-2 font-mono text-base font-bold text-primary bg-surface-container-lowest border border-surface-variant rounded-[6px]"
                       >
-                        {{ currentProject.qrInviteCode }}
+                        {{ displayQrCode() }}
                       </p>
                       <button
                         type="button"
@@ -1075,7 +1075,7 @@
       >
         <div
           id="qr-panel"
-          class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-lg"
+          class="ft-modal-panel w-full max-w-lg bg-surface-container border border-primary-container/60 p-6 rounded-lg"
         >
           <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg font-bold text-ft-ink">Invitar cuadrilla (QR)</h2>
@@ -1131,22 +1131,29 @@
             }
 
             <span class="font-mono text-base font-bold text-ft-ink tracking-wider block">
-              {{ currentProject.qrInviteCode }}
+              {{ displayQrCode() }}
             </span>
             @if (currentProject.invitePlateCode; as plateCode) {
               <p class="font-mono text-xs text-secondary">
                 Placa de 6 dígitos: <strong class="text-ft-ink">{{ plateCode }}</strong>
               </p>
             }
-            @if (currentProject.qrJoinUrl || currentProject.qrInviteCode) {
-              <div class="flex items-center justify-center gap-2">
-                <p class="font-mono text-[11px] text-ft-muted break-all">
-                  {{ currentProject.qrJoinUrl ?? '/unirse/' + currentProject.qrInviteCode }}
-                </p>
+            @if (displayQrJoinUrl(); as joinUrl) {
+              <div
+                class="flex items-center justify-between gap-2 bg-surface-container border border-surface-variant/80 px-3 py-2 rounded-[6px] min-w-0"
+              >
+                <span
+                  class="font-mono text-[11px] text-ft-muted whitespace-nowrap truncate min-w-0"
+                  [attr.title]="joinUrl"
+                  data-testid="qr-join-url"
+                >
+                  {{ joinUrl }}
+                </span>
                 <button
                   type="button"
                   (click)="copyQrJoinUrl()"
                   title="Copiar enlace"
+                  aria-label="Copiar enlace de invitación"
                   class="ft-btn-tactile p-1 text-ft-muted hover:text-primary cursor-pointer shrink-0"
                 >
                   <span class="material-symbols-outlined text-[16px]">content_copy</span>

@@ -7,6 +7,10 @@ import {
   SubscriptionStatus,
   UserRole,
 } from '@prisma/client';
+import {
+  hashInviteCode,
+  normalizeInviteCode,
+} from '../../../project-invites/utils/invite-code.util.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type {
   InvitedCrewRole,
@@ -59,7 +63,7 @@ function generateProjectCode(): string {
 
 function generateQrInviteCode(shortCode: string): string {
   const clean = shortCode.replace(/[^A-Z0-9]/gi, '').slice(-6).toUpperCase();
-  return `FT-QR-${clean}-${randomBytes(2).toString('hex').toUpperCase()}`;
+  return `FTQR${clean}${randomBytes(2).toString('hex').toUpperCase()}`;
 }
 
 @Injectable()
@@ -625,16 +629,27 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
 
   async findInviteByCode(rawCode: string): Promise<ProjectInviteMatch | null> {
     const normalized = rawCode.trim().toUpperCase();
+    const compact = normalizeInviteCode(rawCode);
     const digitsOnly = normalized.replace(/[^0-9]/g, '');
 
-    if (!normalized) {
+    if (!compact) {
       return null;
     }
 
-    const found = await this.prisma.project.findFirst({
+    // Backwards compatibility for legacy hyphenated codes saved as FT-QR-XXXXXX-XXXX
+    const legacyMatch = /^FTQR([A-Z0-9]{6})([A-Z0-9]{4})$/.exec(compact);
+    const legacyHyphenated = legacyMatch
+      ? `FT-QR-${legacyMatch[1]}-${legacyMatch[2]}`
+      : null;
+
+    let found = await this.prisma.project.findFirst({
       where: {
         OR: [
+          { qrInviteCode: { equals: compact, mode: 'insensitive' } },
           { qrInviteCode: { equals: normalized, mode: 'insensitive' } },
+          ...(legacyHyphenated
+            ? [{ qrInviteCode: { equals: legacyHyphenated, mode: 'insensitive' as const } }]
+            : []),
           ...(digitsOnly.length === 6
             ? [{ invitePlateCode: digitsOnly }]
             : []),
@@ -650,6 +665,35 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     });
 
     if (!found) {
+      const inviteRow = await this.prisma.projectInvite.findUnique({
+        where: { codeHash: hashInviteCode(compact) },
+        select: {
+          revokedAt: true,
+          expiresAt: true,
+          usesCount: true,
+          maxUses: true,
+          project: {
+            include: {
+              tenant: {
+                include: {
+                  subscription: true,
+                },
+              },
+            },
+          },
+        },
+      });
+      if (
+        inviteRow &&
+        inviteRow.revokedAt === null &&
+        inviteRow.expiresAt.getTime() > Date.now() &&
+        inviteRow.usesCount < inviteRow.maxUses
+      ) {
+        found = inviteRow.project;
+      }
+    }
+
+    if (!found) {
       return null;
     }
 
@@ -661,7 +705,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       companyName: found.tenant.name,
       tenantActive:
         found.tenant.subscription?.status === SubscriptionStatus.ACTIVE,
-      qrInviteCode: found.qrInviteCode,
+      qrInviteCode: normalizeInviteCode(found.qrInviteCode),
       invitePlateCode: found.invitePlateCode,
     };
   }
