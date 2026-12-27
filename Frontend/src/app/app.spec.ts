@@ -143,6 +143,93 @@ describe('PlansViewComponent', () => {
       'Registra tu empresa en FieldTasker',
     );
     expect(harness.routeNativeElement?.querySelector('#plan_code')).toBeNull();
+    expect(
+      harness.routeNativeElement?.querySelector('[data-testid="selected-plan-banner"]')?.textContent,
+    ).toContain('Pro');
+    expect(
+      harness.routeNativeElement?.querySelector('[data-testid="selected-plan-banner"]')?.textContent,
+    ).toContain('Wompi');
+    expect(harness.routeNativeElement?.querySelector('#register_as_technician')).toBeNull();
+
+    const httpMock = TestBed.inject(HttpTestingController);
+    const apiBaseUrl = TestBed.inject(API_BASE_URL);
+    const billingService = TestBed.inject(BillingService);
+    const redirectSpy = vi
+      .spyOn(billingService, 'redirectToWompiCheckout')
+      .mockImplementation(() => undefined);
+
+    const setInputValue = (selector: string, value: string): void => {
+      const input = harness.routeNativeElement?.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    setInputValue('#company_name', 'Redes Pro S.A.S.');
+    setInputValue('#admin_name', 'Ana Torres');
+    setInputValue('#email', 'ana@redespro.com');
+    setInputValue('#phone', '+57 300 555 0101');
+    setInputValue('#password', 'ClaveSegura12!');
+    setInputValue('#confirm_password', 'ClaveSegura12!');
+    (harness.routeNativeElement?.querySelector('#terms') as HTMLInputElement).click();
+    harness.fixture.detectChanges();
+
+    (harness.routeNativeElement?.querySelector('#register-form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    harness.fixture.detectChanges();
+
+    const req = httpMock.expectOne(`${apiBaseUrl}/billing/checkout-intents`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.planCode).toBe('PRO');
+    const intentPayload = {
+      publicKey: 'pub_test_pro',
+      reference: 'FT-PRO-1',
+      amountInCents: 24000000,
+      currency: 'COP',
+      signature: 'sig-pro',
+      redirectUrl: 'http://localhost:4200/pago/exito',
+    };
+    req.flush({
+      success: true,
+      data: intentPayload,
+      timestamp: '2026-12-26T22:00:00.000Z',
+    });
+    expect(redirectSpy).toHaveBeenCalledWith(intentPayload);
+    httpMock.verify();
+  });
+
+  it('should render technician-only CTA on /planes and navigate to /registro?role=tech without billing', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+
+    TestBed.inject(AuthService).clearSession();
+    const httpMock = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/planes');
+    const techLink = harness.routeNativeElement?.querySelector(
+      '[data-testid="btn-register-tech"]',
+    ) as HTMLAnchorElement;
+    expect(techLink).not.toBeNull();
+    expect(techLink.getAttribute('href')).toBe('/registro?role=tech');
+
+    techLink.click();
+    await harness.fixture.whenStable();
+
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/registro?role=tech');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Registra tu cuenta de técnico',
+    );
+    expect(harness.routeNativeElement?.querySelector('#company_name')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('#confirm_password')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('#register_as_technician')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('#invite_code')).not.toBeNull();
+    expect(
+      harness.routeNativeElement?.querySelector('[data-testid="tech-only-badge"]')?.textContent,
+    ).toContain('Sin cobro en Wompi');
+
+    httpMock.verify();
   });
 });
 
@@ -380,6 +467,69 @@ describe('RegisterViewComponent', () => {
     fixture.detectChanges();
 
     expect(compiled.querySelector('[role="status"]')?.textContent).toContain('Luis Ramírez');
+  });
+
+  it('should call POST /projects/invites/join when technician submits with an invite code', () => {
+    const fixture = TestBed.createComponent(RegisterViewComponent);
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    const techCheckbox = compiled.querySelector('#register_as_technician') as HTMLInputElement;
+    techCheckbox.click();
+    fixture.detectChanges();
+
+    const setInputValue = (selector: string, value: string): void => {
+      const input = compiled.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    setInputValue('#admin_name', 'Mateo Díaz');
+    setInputValue('#email', 'mateo.tecnico@empresa.com');
+    setInputValue('#phone', '+57 310 999 8877');
+    setInputValue('#password', 'ClaveTecnico12!');
+    setInputValue('#invite_code', 'FTQR123456AB');
+    (compiled.querySelector('#terms') as HTMLInputElement).click();
+    fixture.detectChanges();
+
+    (compiled.querySelector('#register-form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    fixture.detectChanges();
+
+    const req = httpMock.expectOne(`${apiBaseUrl}/projects/invites/join`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({
+      inviteCode: 'FTQR123456AB',
+      fullName: 'Mateo Díaz',
+      email: 'mateo.tecnico@empresa.com',
+      phone: '+57 310 999 8877',
+      password: 'ClaveTecnico12!',
+      role: 'TECH',
+    });
+
+    req.flush({
+      success: true,
+      data: {
+        userId: 'user-tech-99',
+        tenantId: 'tenant-1',
+        projectId: 'proj-1',
+        projectName: 'Torre Norte',
+        companyName: 'Redes del Norte',
+        email: 'mateo.tecnico@empresa.com',
+        role: 'TECH',
+        requiresPayment: false,
+      },
+      timestamp: '2026-12-26T22:00:00.000Z',
+    });
+    fixture.detectChanges();
+
+    const statusBox = compiled.querySelector('[role="status"]');
+    expect(statusBox?.textContent).toContain('Mateo Díaz');
+    expect(statusBox?.textContent).toContain('Torre Norte');
+    expect(statusBox?.querySelector('a[href="/auth/login"]')?.textContent).toContain(
+      'Ir a iniciar sesión',
+    );
   });
 });
 

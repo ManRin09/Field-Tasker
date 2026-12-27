@@ -6,6 +6,44 @@
       class="ft-page-enter w-full max-w-3xl bg-ft-panel border border-ft-accent/40 p-6 sm:p-8 shadow-none rounded-lg"
     >
       <div class="mb-8">
+        @if (isTechOnlyRoute()) {
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span
+              data-testid="tech-only-badge"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-ft-canvas border border-ft-info/50 font-mono text-[11px] font-semibold text-ft-info uppercase tracking-wider"
+            >
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">
+                engineering
+              </span>
+              Cuenta gratuita de técnico · Sin cobro en Wompi
+            </span>
+            <a
+              routerLink="/planes"
+              class="font-mono text-xs text-ft-muted hover:text-ft-accent underline underline-offset-4"
+            >
+              ¿Registrar empresa? Ver planes
+            </a>
+          </div>
+        } @else if (hasExplicitPlanParam() && !isTechnician()) {
+          <div
+            data-testid="selected-plan-banner"
+            class="mb-4 bg-ft-canvas border border-ft-accent/60 px-4 py-2.5 text-xs text-ft-ink flex flex-wrap items-center justify-between gap-2 rounded-md"
+          >
+            <span class="font-medium">
+              Plan seleccionado:
+              <strong class="text-ft-accent">{{ selectedPlanInfo().label }}</strong>
+              <span class="font-mono text-ft-muted">({{ selectedPlanInfo().monthlyPrice }})</span>
+              · Continuarás al pago seguro en Wompi.
+            </span>
+            <a
+              routerLink="/planes"
+              class="font-mono text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 shrink-0"
+            >
+              Cambiar plan
+            </a>
+          </div>
+        }
+
         <h1 class="text-2xl sm:text-3xl font-bold text-ft-ink tracking-tight mb-2">
           {{
             isTechnician() ? 'Registra tu cuenta de técnico' : 'Registra tu empresa en FieldTasker'
@@ -19,7 +57,7 @@
           }}
         </p>
         <div
-          class="mt-4 bg-ft-canvas border border-ft-accent/40 px-4 py-2.5 text-xs text-ft-ink flex flex-wrap items-center justify-between gap-2 rounded-none"
+          class="mt-4 bg-ft-canvas border border-ft-accent/40 px-4 py-2.5 text-xs text-ft-ink flex flex-wrap items-center justify-between gap-2 rounded-md"
         >
           <span class="font-semibold">
             <span class="text-ft-accent font-bold">*</span>Las cuentas de técnico no deben pagar<span
@@ -207,6 +245,28 @@
             </div>
           </div>
 
+          @if (isTechnician()) {
+            <!-- Código de invitación o placa (opcional) -->
+            <div class="flex flex-col gap-1.5 md:col-span-2">
+              <label class="text-sm font-medium text-ft-ink" for="invite_code">
+                Código de invitación o placa del proyecto
+                <span class="font-mono text-[11px] text-ft-neutral">(opcional)</span>
+              </label>
+              <input
+                class="w-full bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 text-sm font-mono text-ft-ink placeholder:text-ft-neutral focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
+                formControlName="inviteCode"
+                id="invite_code"
+                name="invite_code"
+                placeholder="Ej. FTQR... o placa de 6 dígitos"
+                type="text"
+              />
+              <p class="text-[11px] text-ft-muted">
+                Si ya tienes el código de tu cuadrilla, crearemos tu cuenta y te uniremos al
+                proyecto al instante sin pasar por Wompi.
+              </p>
+            </div>
+          }
+
           @if (!isTechnician()) {
             <!-- Confirmar contraseña -->
             <div class="flex flex-col gap-1.5">
@@ -251,19 +311,32 @@
           }
         </div>
 
-        <!-- Casilla de rol técnico -->
-        <div class="pt-2">
-          <label class="flex items-start gap-3 cursor-pointer">
-            <input
-              class="mt-0.5 h-4 w-4 bg-ft-canvas border border-ft-neutral/40 text-ft-accent accent-ft-accent focus:ring-0 focus:ring-offset-0 rounded-sm"
-              formControlName="registerAsTechnician"
-              id="register_as_technician"
-              name="register_as_technician"
-              type="checkbox"
-            />
-            <span class="text-xs text-ft-muted">Registrarse como técnico</span>
-          </label>
-        </div>
+        <!-- Casilla de rol técnico (solo visible cuando se entra a /registro sin modo explícito) -->
+        @if (!isTechOnlyRoute() && !hasExplicitPlanParam()) {
+          <div class="pt-2">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <input
+                class="mt-0.5 h-4 w-4 bg-ft-canvas border border-ft-neutral/40 text-ft-accent accent-ft-accent focus:ring-0 focus:ring-offset-0 rounded-sm"
+                formControlName="registerAsTechnician"
+                id="register_as_technician"
+                name="register_as_technician"
+                type="checkbox"
+              />
+              <span class="text-xs text-ft-muted">Registrarse como técnico</span>
+            </label>
+          </div>
+        } @else if (hasExplicitPlanParam() && !isTechnician()) {
+          <div class="pt-1 text-xs text-ft-muted">
+            ¿Eres técnico en campo?
+            <a
+              routerLink="/registro"
+              [queryParams]="{ role: 'tech' }"
+              class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold"
+            >
+              Crear cuenta gratis
+            </a>
+          </div>
+        }
 
         <!-- Casilla de aceptación -->
         <div class="pt-2">
@@ -316,12 +389,40 @@
           </div>
         }
 
-        @if (submittedPayload(); as payload) {
+        @if (joinedTechResult(); as joined) {
           <div
-            class="ft-toast-enter border border-ft-info/40 border-l-4 border-l-ft-info bg-ft-canvas px-4 py-3 text-xs text-ft-ink rounded-md"
+            class="ft-toast-enter border border-ft-info/50 border-l-4 border-l-ft-info bg-ft-canvas px-4 py-3 text-xs text-ft-ink rounded-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
             role="status"
           >
-            Datos listos para crear la cuenta de técnico de {{ payload.fullName }}.
+            <p>
+              Cuenta de técnico creada para <strong>{{ joined.fullName }}</strong> en el proyecto
+              <strong>{{ joined.response.projectName }}</strong> ({{ joined.response.companyName }}).
+              No se realizó ningún cobro.
+            </p>
+            <a
+              routerLink="/auth/login"
+              class="ft-btn-tactile inline-flex items-center justify-center px-4 py-2 rounded-md bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover font-mono text-xs font-semibold uppercase tracking-wider shrink-0"
+            >
+              Ir a iniciar sesión
+            </a>
+          </div>
+        } @else if (submittedPayload(); as payload) {
+          <div
+            class="ft-toast-enter border border-ft-info/40 border-l-4 border-l-ft-info bg-ft-canvas px-4 py-3 text-xs text-ft-ink rounded-md space-y-1.5"
+            role="status"
+          >
+            <p>Datos listos para crear la cuenta de técnico de {{ payload.fullName }}.</p>
+            <p class="text-ft-muted">
+              Para activar tu acceso a un proyecto sin pagar, ingresa tu código QR o placa de 6
+              dígitos en
+              <a
+                routerLink="/unirse"
+                class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold"
+              >
+                Unirse al proyecto
+              </a>
+              .
+            </p>
           </div>
         }
 
@@ -332,9 +433,13 @@
           type="submit"
         >
           @if (isSubmitting()) {
-            Redirigiendo a Wompi...
+            {{ isTechnician() ? 'Creando cuenta de técnico...' : 'Redirigiendo a Wompi...' }}
+          } @else if (isTechnician()) {
+            Crear cuenta de técnico
+          } @else if (hasExplicitPlanParam()) {
+            Continuar al pago con Wompi
           } @else {
-            {{ isTechnician() ? 'Crear cuenta de técnico' : 'Crear cuenta de administrador' }}
+            Crear cuenta de administrador
           }
         </button>
       </form>

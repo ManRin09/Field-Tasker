@@ -27,7 +27,7 @@
     </section>
 
     <div
-      class="mt-8 text-center bg-ft-panel border border-ft-accent/40 px-5 py-4 max-w-2xl mx-auto rounded-none space-y-2"
+      class="mt-8 text-center bg-ft-panel border border-ft-accent/40 px-5 py-5 max-w-2xl mx-auto rounded-lg space-y-3"
     >
       <p class="text-sm md:text-base font-semibold text-ft-ink">
         <span class="text-ft-accent font-bold">*</span>Las cuentas de técnico no deben pagar<span
@@ -35,13 +35,26 @@
           >*</span
         >
       </p>
+      <div class="flex justify-center pt-0.5">
+        <a
+          data-testid="btn-register-tech"
+          routerLink="/registro"
+          [queryParams]="{ role: 'tech' }"
+          class="ft-btn-tactile inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-ft-canvas border border-ft-accent text-ft-ink hover:bg-ft-accent/15 font-mono text-xs sm:text-sm font-semibold uppercase tracking-wider"
+        >
+          <span class="material-symbols-outlined text-[18px] text-ft-accent" aria-hidden="true">
+            engineering
+          </span>
+          <span>Crear cuenta de técnico</span>
+        </a>
+      </div>
       <p class="text-xs text-ft-muted">
-        ¿Eres técnico o supervisor invitado?
+        ¿Ya tienes código QR, placa de 6 dígitos o enlace de invitación?
         <a
           routerLink="/unirse"
           class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold"
         >
-          Únete al proyecto con QR, placa de 6 dígitos o enlace de invitación
+          Únete al proyecto
         </a>
       </p>
     </div>
