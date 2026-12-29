@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
@@ -7,16 +14,24 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthHeaderComponent } from '../../components/layout/auth-header/auth-header.component';
 import { ApiRequestError } from '../../core/models/auth.model';
+import { AuthService } from '../../core/services/auth.service';
+import {
+  normalizeJoinCode,
+  PendingInviteService,
+} from '../../core/services/pending-invite.service';
 import {
   CheckoutPlanCode,
   CreateCheckoutIntentRequest,
   normalizePlanCode,
 } from '../../models/billing-checkout.model';
-import { JoinProjectByInviteResponse } from '../../models/project-detail.model';
+import {
+  InvitePreviewResponse,
+  JoinProjectByInviteResponse,
+} from '../../models/project-detail.model';
 import { PasswordStrengthState, RegisterAccountPayload } from '../../models/register-account.model';
 import { BillingService } from '../../services/billing.service';
 import { ProjectsService } from '../../services/projects.service';
@@ -93,18 +108,46 @@ function evaluatePasswordStrength(password: string): PasswordStrengthState {
 export class RegisterViewComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly authService = inject(AuthService);
+  private readonly pendingInvite = inject(PendingInviteService);
   private readonly billingService = inject(BillingService);
   private readonly projectsService = inject(ProjectsService);
 
-  private readonly initialRoleIsTech = isTechRoleParam(
-    this.route.snapshot.queryParamMap.get('role'),
+  private readonly initialQueryInvite = normalizeJoinCode(
+    this.route.snapshot.queryParamMap.get('invite') ??
+      this.route.snapshot.queryParamMap.get('code') ??
+      this.route.snapshot.queryParamMap.get('placa'),
   );
   private readonly initialPlanParam = this.route.snapshot.queryParamMap.get('plan');
+  private readonly initialHasExplicitPlan = Boolean(this.initialPlanParam?.trim());
+  private readonly initialInviteCode =
+    this.initialQueryInvite || (this.initialHasExplicitPlan ? '' : this.pendingInvite.getCode());
+  private readonly initialRoleIsTech =
+    Boolean(this.initialInviteCode) ||
+    (!this.initialHasExplicitPlan &&
+      isTechRoleParam(this.route.snapshot.queryParamMap.get('role')));
 
   private readonly selectedPlanCode = signal(normalizePlanCode(this.initialPlanParam));
+  protected readonly pendingInviteCode = signal(this.initialInviteCode);
+  protected readonly invitePreview = signal<InvitePreviewResponse | null>(null);
+  protected readonly isLoadingInvite = signal(false);
+  protected readonly invitePreviewError = signal<string | null>(null);
+
+  protected readonly hasPendingInvite = computed(() => this.pendingInviteCode().length > 0);
+  protected readonly headerCtaQueryParams = computed(() =>
+    this.hasPendingInvite() ? { invite: this.pendingInviteCode() } : null,
+  );
+  protected readonly inviteRoleLabel = computed(() =>
+    this.invitePreview()?.roleAssigned === 'SUPERVISOR'
+      ? 'Supervisor invitado'
+      : 'Técnico en campo',
+  );
+
   protected readonly isTechOnlyRoute = signal(this.initialRoleIsTech);
   protected readonly hasExplicitPlanParam = signal(
-    !this.initialRoleIsTech && Boolean(this.initialPlanParam?.trim()),
+    !this.initialRoleIsTech && this.initialHasExplicitPlan,
   );
   protected readonly selectedPlanInfo = computed(() => PLAN_DISPLAY_INFO[this.selectedPlanCode()]);
 
@@ -115,7 +158,7 @@ export class RegisterViewComponent {
       email: ['', [Validators.required, Validators.email]],
       phone: ['', [Validators.required]],
       location: [''],
-      inviteCode: [''],
+      inviteCode: [this.initialInviteCode],
       password: ['', [Validators.required, Validators.minLength(8)]],
       confirmPassword: ['', [Validators.required, Validators.minLength(8)]],
       registerAsTechnician: [this.initialRoleIsTech],
@@ -151,24 +194,53 @@ export class RegisterViewComponent {
 
   protected readonly strengthBars = [1, 2, 3] as const;
 
+  private lastPreviewedCode = '';
+
   constructor() {
     this.syncRoleValidators(this.initialRoleIsTech);
 
-    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const roleIsTech = isTechRoleParam(params.get('role'));
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const queryInvite = normalizeJoinCode(
+        params.get('invite') ?? params.get('code') ?? params.get('placa'),
+      );
       const rawPlan = params.get('plan');
+      const hasExplicitPlan = Boolean(rawPlan?.trim());
+      const roleIsTech = isTechRoleParam(params.get('role'));
+
+      if (queryInvite) {
+        this.activateInviteMode(queryInvite);
+        return;
+      }
+
+      if (hasExplicitPlan) {
+        this.pendingInviteCode.set('');
+        this.invitePreview.set(null);
+        this.invitePreviewError.set(null);
+        this.lastPreviewedCode = '';
+        this.isTechOnlyRoute.set(false);
+        this.hasExplicitPlanParam.set(true);
+        this.selectedPlanCode.set(normalizePlanCode(rawPlan));
+        this.registerForm.controls.registerAsTechnician.setValue(false, { emitEvent: true });
+        this.syncRoleValidators(false);
+        return;
+      }
+
+      const storedInvite = this.pendingInvite.getCode();
+      if (storedInvite) {
+        this.activateInviteMode(storedInvite);
+        return;
+      }
+
+      this.pendingInviteCode.set('');
+      this.invitePreview.set(null);
+      this.invitePreviewError.set(null);
+      this.lastPreviewedCode = '';
 
       if (roleIsTech) {
         this.isTechOnlyRoute.set(true);
         this.hasExplicitPlanParam.set(false);
         this.registerForm.controls.registerAsTechnician.setValue(true, { emitEvent: true });
         this.syncRoleValidators(true);
-      } else if (rawPlan?.trim()) {
-        this.isTechOnlyRoute.set(false);
-        this.hasExplicitPlanParam.set(true);
-        this.selectedPlanCode.set(normalizePlanCode(rawPlan));
-        this.registerForm.controls.registerAsTechnician.setValue(false, { emitEvent: true });
-        this.syncRoleValidators(false);
       } else {
         this.isTechOnlyRoute.set(false);
         this.hasExplicitPlanParam.set(false);
@@ -176,7 +248,7 @@ export class RegisterViewComponent {
     });
 
     this.registerForm.controls.registerAsTechnician.valueChanges
-      .pipe(takeUntilDestroyed())
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((isTech) => this.syncRoleValidators(isTech));
   }
 
@@ -186,6 +258,25 @@ export class RegisterViewComponent {
 
   protected toggleConfirmPasswordVisibility(): void {
     this.showConfirmPassword.update((current) => !current);
+  }
+
+  protected clearPendingInvite(): void {
+    this.pendingInvite.clear();
+    this.pendingInviteCode.set('');
+    this.invitePreview.set(null);
+    this.invitePreviewError.set(null);
+    this.lastPreviewedCode = '';
+    this.registerForm.controls.inviteCode.setValue('');
+    this.isTechOnlyRoute.set(false);
+    this.hasExplicitPlanParam.set(false);
+    this.registerForm.controls.registerAsTechnician.setValue(false, { emitEvent: true });
+    this.syncRoleValidators(false);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { invite: null, code: null, placa: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   protected isControlInvalid(
@@ -253,26 +344,58 @@ export class RegisterViewComponent {
 
     const raw = this.registerForm.getRawValue();
 
-    if (raw.registerAsTechnician) {
+    if (this.hasPendingInvite() || raw.registerAsTechnician) {
       const fullName = raw.adminName.trim();
       const email = raw.email.trim().toLowerCase();
       const phone = raw.phone.trim();
-      const trimmedInviteCode = raw.inviteCode.trim();
+      const effectiveInviteCode = this.pendingInviteCode() || normalizeJoinCode(raw.inviteCode);
 
-      if (trimmedInviteCode.length > 0) {
+      if (effectiveInviteCode.length > 0) {
         this.isSubmitting.set(true);
+        const fromPendingInvite = this.hasPendingInvite();
         this.projectsService
           .joinByInvite({
-            inviteCode: trimmedInviteCode,
+            inviteCode: effectiveInviteCode,
             fullName,
             email,
             phone,
             password: raw.password,
-            role: 'TECH',
+            ...(fromPendingInvite ? {} : { role: 'TECH' as const }),
           })
           .pipe(finalize(() => this.isSubmitting.set(false)))
           .subscribe({
             next: (response) => {
+              if (fromPendingInvite || response.accessToken) {
+                this.authService.setSession(
+                  {
+                    userId: response.userId,
+                    tenantId: response.tenantId,
+                    email: response.email,
+                    role: response.role,
+                    fullName,
+                  },
+                  response.accessToken ?? null,
+                );
+                this.pendingInvite.clear();
+
+                if (response.membershipStatus === 'APPROVED') {
+                  void this.router.navigate(['/projects', response.projectId]);
+                  return;
+                }
+
+                void this.router.navigate(['/join/espera'], {
+                  queryParams: { code: effectiveInviteCode },
+                  state: {
+                    companyName: response.companyName,
+                    projectName: response.projectName,
+                    plate: response.plate ?? this.invitePreview()?.plate,
+                    status: response.membershipStatus ?? 'PENDING',
+                    role: response.role,
+                  },
+                });
+                return;
+              }
+
               this.joinedTechResult.set({ fullName, response });
             },
             error: (error: unknown) => {
@@ -338,6 +461,51 @@ export class RegisterViewComponent {
           }
           this.apiErrorMessage.set(
             'No se pudo iniciar el proceso de pago con Wompi. Intenta nuevamente.',
+          );
+        },
+      });
+  }
+
+  private activateInviteMode(code: string): void {
+    const normalized = this.pendingInvite.setCode(code);
+    this.pendingInviteCode.set(normalized);
+    this.isTechOnlyRoute.set(true);
+    this.hasExplicitPlanParam.set(false);
+    this.registerForm.controls.inviteCode.setValue(normalized);
+    this.registerForm.controls.registerAsTechnician.setValue(true, { emitEvent: true });
+    this.syncRoleValidators(true);
+
+    if (normalized && normalized !== this.lastPreviewedCode) {
+      this.lastPreviewedCode = normalized;
+      this.loadInvitePreview(normalized);
+    }
+  }
+
+  private loadInvitePreview(code: string): void {
+    this.isLoadingInvite.set(true);
+    this.invitePreviewError.set(null);
+    this.invitePreview.set(null);
+
+    this.projectsService
+      .previewInvite(code)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.isLoadingInvite.set(false)),
+      )
+      .subscribe({
+        next: (preview) => {
+          const cleanCode = normalizeJoinCode(preview.code) || code;
+          this.lastPreviewedCode = cleanCode;
+          this.pendingInviteCode.set(cleanCode);
+          this.pendingInvite.setCode(cleanCode);
+          this.registerForm.controls.inviteCode.setValue(cleanCode);
+          this.invitePreview.set({ ...preview, code: cleanCode });
+        },
+        error: (error: unknown) => {
+          this.invitePreviewError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No se pudo validar la invitación asociada.',
           );
         },
       });

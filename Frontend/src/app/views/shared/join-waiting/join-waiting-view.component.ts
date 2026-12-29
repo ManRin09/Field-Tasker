@@ -20,8 +20,8 @@ import {
 import { ProjectsService } from '../../../services/projects.service';
 import {
   normalizeJoinCode,
-  PENDING_INVITE_STORAGE_KEY,
-} from '../join-invite/join-invite-view.component';
+  PendingInviteService,
+} from '../../../core/services/pending-invite.service';
 
 const POLL_INTERVAL_MS = 15_000;
 
@@ -37,6 +37,7 @@ export class JoinWaitingViewComponent {
   private readonly router = inject(Router);
   private readonly projectsService = inject(ProjectsService);
   private readonly authService = inject(AuthService);
+  private readonly pendingInvite = inject(PendingInviteService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly statusData = signal<InviteStatusResponse | null>(null);
@@ -73,14 +74,7 @@ export class JoinWaitingViewComponent {
 
   constructor() {
     const queryCode = normalizeJoinCode(this.route.snapshot.queryParamMap.get('code'));
-    let storedCode = '';
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        storedCode = normalizeJoinCode(sessionStorage.getItem(PENDING_INVITE_STORAGE_KEY));
-      }
-    } catch {
-      // Ignore storage access restrictions
-    }
+    const storedCode = this.pendingInvite.getCode();
 
     this.inviteCode.set(queryCode || storedCode);
     this.refreshStatus();
@@ -124,13 +118,7 @@ export class JoinWaitingViewComponent {
   }
 
   protected logout(): void {
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.removeItem(PENDING_INVITE_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    this.pendingInvite.clear();
 
     this.authService.logout().subscribe(() => {
       void this.router.navigate(['/auth/login']);

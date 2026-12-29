@@ -1,16 +1,65 @@
 <div class="min-h-screen flex flex-col bg-ft-canvas text-ft-ink">
-  <app-auth-header ctaLabel="Crear cuenta" ctaRoute="/planes" />
+  <app-auth-header
+    [ctaLabel]="headerCtaLabel()"
+    [ctaRoute]="headerCtaRoute()"
+    [ctaQueryParams]="headerCtaQueryParams()"
+  />
 
   <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-10 sm:py-14">
     <section
       class="ft-page-enter w-full max-w-lg bg-ft-panel border border-ft-accent/40 p-6 sm:p-8 shadow-none rounded-lg"
     >
       <div class="mb-8">
+        @if (hasPendingInvite()) {
+          <div
+            data-testid="login-invite-banner"
+            class="mb-5 bg-ft-canvas border border-ft-info/40 border-l-4 border-l-ft-accent px-4 py-3 rounded-md space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span
+                class="font-mono text-[11px] font-semibold uppercase tracking-wider text-ft-accent"
+              >
+                Acceso sin pago · Invitación
+              </span>
+              <button
+                type="button"
+                (click)="clearPendingInvite()"
+                class="text-[11px] font-mono text-ft-muted hover:text-ft-ink underline underline-offset-4 cursor-pointer"
+              >
+                Quitar invitación
+              </button>
+            </div>
+
+            @if (isLoadingInvite()) {
+              <p class="text-xs text-ft-muted">
+                Validando código <span class="font-mono text-ft-ink">{{ pendingInviteCode() }}</span>...
+              </p>
+            } @else if (invitePreview(); as preview) {
+              <p class="text-xs text-ft-ink leading-relaxed">
+                <strong class="text-ft-accent">{{ preview.companyName }}</strong> te invitó al
+                proyecto <strong>{{ preview.projectName }}</strong> como
+                <span class="font-mono text-ft-info">{{ inviteRoleLabel() }}</span>
+                (código <span class="font-mono">{{ preview.code }}</span>).
+              </p>
+            } @else if (invitePreviewError(); as inviteErr) {
+              <p class="text-xs text-red-300">{{ inviteErr }}</p>
+            } @else {
+              <p class="text-xs text-ft-muted">
+                Código pendiente: <span class="font-mono text-ft-ink">{{ pendingInviteCode() }}</span>
+              </p>
+            }
+          </div>
+        }
+
         <h1 class="text-2xl sm:text-3xl font-bold text-ft-ink tracking-tight mb-2">
           Inicia sesión en FieldTasker
         </h1>
         <p class="text-sm text-ft-muted">
-          Ingresa tu usuario y contraseña para gestionar tus proyectos, cuadrillas y actas.
+          @if (hasPendingInvite()) {
+            Inicia sesión con tu cuenta para aceptar la invitación sin pasar por planes ni pagos.
+          } @else {
+            Ingresa tu usuario y contraseña para gestionar tus proyectos, cuadrillas y actas.
+          }
         </p>
       </div>
 
@@ -105,10 +154,25 @@
         >
           @if (isSubmitting()) {
             Iniciando sesión...
+          } @else if (hasPendingInvite()) {
+            Iniciar sesión y unirme
           } @else {
             Iniciar sesión
           }
         </button>
+
+        @if (hasPendingInvite()) {
+          <p class="text-center text-xs text-ft-muted pt-1" data-testid="login-to-register-invite">
+            ¿No tienes cuenta todavía?
+            <a
+              routerLink="/registro"
+              [queryParams]="{ invite: pendingInviteCode() }"
+              class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold"
+            >
+              Crear cuenta sin pagar
+            </a>
+          </p>
+        }
       </form>
     </section>
   </main>

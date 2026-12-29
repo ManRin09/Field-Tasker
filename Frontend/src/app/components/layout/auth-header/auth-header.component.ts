@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-auth-header',
@@ -11,4 +11,5 @@ import { RouterLink } from '@angular/router';
 export class AuthHeaderComponent {
   readonly ctaLabel = input('Ya tengo cuenta · Iniciar sesión');
   readonly ctaRoute = input('/login');
+  readonly ctaQueryParams = input<Params | null>(null);
 }

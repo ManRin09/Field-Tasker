@@ -303,6 +303,15 @@ describe('Core Route Guards', () => {
     expect(router.url).toBe('/proyectos');
   });
 
+  it('should redirect authenticated users visiting /login or /registro with invite param to /join?code=...', async () => {
+    authService.setSession(buildSessionUser('TECH'));
+    const harness = await RouterTestingHarness.create('/login?invite=FT-TN-4092');
+    expect(router.url).toBe('/join?code=FTTN4092');
+
+    await harness.navigateByUrl('/registro?invite=409218');
+    expect(router.url).toBe('/join?code=409218');
+  });
+
   it('should enforce roleGuard for ADMIN, SUPERVISOR, and TECH', async () => {
     authService.setSession(buildSessionUser('TECH'));
 

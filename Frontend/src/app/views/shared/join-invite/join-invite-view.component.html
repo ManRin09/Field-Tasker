@@ -1,5 +1,9 @@
 <div class="min-h-screen flex flex-col bg-ft-canvas text-ft-ink">
-  <app-auth-header ctaLabel="Iniciar sesión" ctaRoute="/auth/login" />
+  <app-auth-header
+    ctaLabel="Iniciar sesión"
+    ctaRoute="/login"
+    [ctaQueryParams]="invitePreview() ? { invite: invitePreview()!.code } : null"
+  />
 
   <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-12">
     <section
@@ -16,24 +20,12 @@
           <!-- Indicador de pasos -->
           <ol class="flex items-center gap-2 font-mono text-[11px]" aria-label="Pasos de ingreso">
             <li
-              class="px-2 py-0.5 rounded-md border"
-              [class]="
-                step() === 'VALIDATE' || step() === 'CONFIRM'
-                  ? 'border-ft-accent text-ft-accent bg-ft-accent/10 font-semibold'
-                  : 'border-ft-neutral/30 text-ft-muted'
-              "
+              class="px-2 py-0.5 rounded-md border border-ft-accent text-ft-accent bg-ft-accent/10 font-semibold"
             >
               1. Invitación
             </li>
             <li class="text-ft-neutral">·</li>
-            <li
-              class="px-2 py-0.5 rounded-md border"
-              [class]="
-                step() === 'AUTH'
-                  ? 'border-ft-accent text-ft-accent bg-ft-accent/10 font-semibold'
-                  : 'border-ft-neutral/30 text-ft-muted'
-              "
-            >
+            <li class="px-2 py-0.5 rounded-md border border-ft-neutral/30 text-ft-muted">
               2. Acceso
             </li>
             <li class="text-ft-neutral">·</li>
@@ -109,7 +101,7 @@
         }
 
         @if (step() === 'CONFIRM' && invitePreview(); as preview) {
-          <!-- Paso 1b: Confirmación sin mostrar aún formularios -->
+          <!-- Paso 1b: Confirmación antes de canjear o pasar al acceso principal -->
           <div
             data-testid="invite-confirm-card"
             class="ft-toast-enter bg-ft-canvas border border-ft-info/40 p-6 rounded-lg space-y-5"
@@ -169,242 +161,6 @@
               </button>
             </div>
           </div>
-        }
-
-        @if (step() === 'AUTH' && invitePreview(); as preview) {
-          <!-- Resumen compacto de invitación conservada -->
-          <div
-            class="bg-ft-canvas border border-ft-neutral/40 px-4 py-3 rounded-md flex flex-wrap items-center justify-between gap-3"
-          >
-            <div class="flex items-center gap-3 min-w-0">
-              <div
-                class="w-9 h-9 rounded-full bg-ft-panel border border-ft-accent/50 text-ft-accent font-mono text-xs font-bold flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                {{ companyInitials() }}
-              </div>
-              <div class="min-w-0">
-                <p class="text-sm font-semibold text-ft-ink truncate">
-                  {{ preview.projectName }}
-                </p>
-                <p class="text-xs text-ft-muted truncate">
-                  {{ preview.companyName }} · Código <span class="font-mono">{{ preview.code }}</span>
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              (click)="resetInvite()"
-              class="text-xs font-mono text-ft-muted hover:text-ft-ink underline underline-offset-4 cursor-pointer shrink-0"
-            >
-              Cambiar código
-            </button>
-          </div>
-
-          <!-- Paso 2: Pestañas Login (principal) / Crear cuenta (secundaria) -->
-          <div
-            class="grid grid-cols-2 gap-2 p-1 bg-ft-canvas border border-ft-neutral/30 rounded-md"
-            role="tablist"
-            aria-label="Opciones de acceso"
-          >
-            <button
-              type="button"
-              role="tab"
-              data-testid="tab-join-login"
-              [attr.aria-selected]="authMode() === 'LOGIN'"
-              (click)="setAuthMode('LOGIN')"
-              class="py-2.5 px-3 text-xs font-mono font-semibold uppercase tracking-wider rounded-md cursor-pointer transition-colors"
-              [class]="
-                authMode() === 'LOGIN'
-                  ? 'bg-ft-accent text-ft-canvas'
-                  : 'text-ft-muted hover:text-ft-ink'
-              "
-            >
-              Iniciar sesión
-            </button>
-            <button
-              type="button"
-              role="tab"
-              data-testid="tab-join-register"
-              [attr.aria-selected]="authMode() === 'REGISTER'"
-              (click)="setAuthMode('REGISTER')"
-              class="py-2.5 px-3 text-xs font-mono font-semibold uppercase tracking-wider rounded-md cursor-pointer transition-colors"
-              [class]="
-                authMode() === 'REGISTER'
-                  ? 'bg-ft-accent text-ft-canvas'
-                  : 'text-ft-muted hover:text-ft-ink'
-              "
-            >
-              Crear cuenta
-            </button>
-          </div>
-
-          @if (authMode() === 'LOGIN') {
-            <form
-              [formGroup]="loginForm"
-              (ngSubmit)="onLoginSubmit()"
-              data-testid="join-login-form"
-              class="space-y-4"
-              novalidate
-            >
-              <div class="flex flex-col gap-1.5">
-                <label class="text-sm font-medium text-ft-ink" for="join_login_email">
-                  Correo electrónico <span class="text-ft-accent">*</span>
-                </label>
-                <input
-                  id="join_login_email"
-                  formControlName="email"
-                  type="email"
-                  placeholder="tu@empresa.com"
-                  class="w-full bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 text-sm text-ft-ink focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
-                />
-              </div>
-
-              <div class="flex flex-col gap-1.5">
-                <label class="text-sm font-medium text-ft-ink" for="join_login_password">
-                  Contraseña <span class="text-ft-accent">*</span>
-                </label>
-                <div class="relative flex items-center">
-                  <input
-                    id="join_login_password"
-                    formControlName="password"
-                    [type]="showLoginPassword() ? 'text' : 'password'"
-                    placeholder="Tu contraseña"
-                    class="w-full bg-ft-canvas border border-ft-neutral/40 pl-3.5 pr-11 py-2.5 text-sm text-ft-ink focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
-                  />
-                  <button
-                    type="button"
-                    (click)="toggleLoginPasswordVisibility()"
-                    aria-label="Mostrar u ocultar contraseña"
-                    class="absolute right-0 h-full px-3 text-ft-muted hover:text-ft-ink cursor-pointer"
-                  >
-                    <span class="material-symbols-outlined text-[20px]">
-                      {{ showLoginPassword() ? 'visibility_off' : 'visibility' }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                [disabled]="isSubmitting()"
-                class="ft-btn-tactile w-full bg-ft-accent border-2 border-ft-accent px-6 py-3.5 font-mono text-sm text-ft-canvas font-semibold hover:bg-ft-accent-hover hover:border-ft-accent-hover rounded-md cursor-pointer disabled:opacity-60"
-              >
-                {{ isSubmitting() ? 'Validando acceso...' : 'Iniciar sesión y enviar solicitud' }}
-              </button>
-
-              <p class="text-center text-xs text-ft-muted">
-                ¿No tienes cuenta todavía?
-                <button
-                  type="button"
-                  (click)="setAuthMode('REGISTER')"
-                  class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold cursor-pointer"
-                >
-                  Crear cuenta sin pagar
-                </button>
-              </p>
-            </form>
-          } @else {
-            <form
-              [formGroup]="registerForm"
-              (ngSubmit)="onRegisterSubmit()"
-              data-testid="join-register-form"
-              class="space-y-4"
-              novalidate
-            >
-              <div
-                class="bg-ft-canvas border border-ft-info/40 px-4 py-2.5 rounded-md text-xs text-ft-muted flex items-center justify-between gap-2"
-              >
-                <span>Rol asignado por la invitación:</span>
-                <strong class="font-mono text-ft-info">{{ roleLabel() }}</strong>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="flex flex-col gap-1.5 md:col-span-2">
-                  <label class="text-sm font-medium text-ft-ink" for="join_full_name">
-                    Nombre completo <span class="text-ft-accent">*</span>
-                  </label>
-                  <input
-                    id="join_full_name"
-                    formControlName="fullName"
-                    type="text"
-                    placeholder="Ej. Luis Ramírez"
-                    class="w-full bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 text-sm text-ft-ink focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
-                  />
-                </div>
-
-                <div class="flex flex-col gap-1.5">
-                  <label class="text-sm font-medium text-ft-ink" for="join_email">
-                    Correo electrónico <span class="text-ft-accent">*</span>
-                  </label>
-                  <input
-                    id="join_email"
-                    formControlName="email"
-                    type="email"
-                    placeholder="tecnico@empresa.com"
-                    class="w-full bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 text-sm text-ft-ink focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
-                  />
-                </div>
-
-                <div class="flex flex-col gap-1.5">
-                  <label class="text-sm font-medium text-ft-ink" for="join_phone">
-                    Teléfono / WhatsApp <span class="text-ft-accent">*</span>
-                  </label>
-                  <input
-                    id="join_phone"
-                    formControlName="phone"
-                    type="tel"
-                    placeholder="+57 300 123 4567"
-                    class="w-full bg-ft-canvas border border-ft-neutral/40 px-3.5 py-2.5 text-sm text-ft-ink focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
-                  />
-                </div>
-
-                <div class="flex flex-col gap-1.5 md:col-span-2">
-                  <label class="text-sm font-medium text-ft-ink" for="join_password">
-                    Contraseña (mín. 8 caracteres) <span class="text-ft-accent">*</span>
-                  </label>
-                  <div class="relative flex items-center">
-                    <input
-                      id="join_password"
-                      formControlName="password"
-                      [type]="showRegisterPassword() ? 'text' : 'password'"
-                      placeholder="Crea tu contraseña"
-                      class="w-full bg-ft-canvas border border-ft-neutral/40 pl-3.5 pr-11 py-2.5 text-sm text-ft-ink focus:outline-none focus:border-2 focus:border-ft-accent rounded-md"
-                    />
-                    <button
-                      type="button"
-                      (click)="toggleRegisterPasswordVisibility()"
-                      aria-label="Mostrar u ocultar contraseña"
-                      class="absolute right-0 h-full px-3 text-ft-muted hover:text-ft-ink cursor-pointer"
-                    >
-                      <span class="material-symbols-outlined text-[20px]">
-                        {{ showRegisterPassword() ? 'visibility_off' : 'visibility' }}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                [disabled]="isSubmitting()"
-                class="ft-btn-tactile w-full bg-ft-accent border-2 border-ft-accent px-6 py-3.5 font-mono text-sm text-ft-canvas font-semibold hover:bg-ft-accent-hover hover:border-ft-accent-hover rounded-md cursor-pointer disabled:opacity-60"
-              >
-                {{ isSubmitting() ? 'Creando cuenta...' : 'Crear cuenta y solicitar ingreso' }}
-              </button>
-
-              <p class="text-center text-xs text-ft-muted">
-                ¿Ya tienes cuenta?
-                <button
-                  type="button"
-                  (click)="setAuthMode('LOGIN')"
-                  class="text-ft-accent hover:text-ft-accent-hover underline underline-offset-4 font-semibold cursor-pointer"
-                >
-                  Iniciar sesión
-                </button>
-              </p>
-            </form>
-          }
         }
       </div>
     </section>
