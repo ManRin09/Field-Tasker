@@ -3,6 +3,7 @@ import { Router, Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { roleGuard } from './core/guards/role.guard';
+import { AuthService } from './core/services/auth.service';
 
 const loadPlaceholder = () =>
   import('./views/shared/route-placeholder-view.component').then(
@@ -39,12 +40,26 @@ const projectDetailChildren: Routes = [
   {
     path: '',
     pathMatch: 'full',
+    canActivate: [
+      authGuard,
+      (route) => {
+        const authService = inject(AuthService);
+        const router = inject(Router);
+        if (authService.getCurrentUser()?.role === 'TECH') {
+          const projectId = route.parent?.paramMap.get('id');
+          if (projectId) {
+            return router.createUrlTree(['/projects', projectId, 'actas']);
+          }
+        }
+        return true;
+      },
+    ],
     data: { section: 'resumen' },
     children: [],
   },
   {
     path: 'cuadrillas',
-    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR'])],
+    canActivate: [authGuard, roleGuard(['ADMIN'])],
     data: { section: 'cuadrillas' },
     children: [],
   },
@@ -245,7 +260,7 @@ export const routes: Routes = [
   {
     path: 'proyectos',
     title: 'Mis proyectos — FieldTasker',
-    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR'])],
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
     loadComponent: loadProjectsList,
   },
   {

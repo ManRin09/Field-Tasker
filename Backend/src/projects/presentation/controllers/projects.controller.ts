@@ -47,6 +47,11 @@ import { DeleteProjectUseCase } from '../../application/use-cases/delete-project
 import { GetProjectDetailUseCase } from '../../application/use-cases/get-project-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../application/use-cases/list-projects.use-case.js';
+import {
+  ManageProjectMembersUseCase,
+  type RemoveProjectMemberResult,
+  type UpdateProjectMemberStatusResult,
+} from '../../application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from '../../application/use-cases/rotate-project-qr.use-case.js';
 import { SubmitTaskFormResponseUseCase } from '../../application/use-cases/submit-task-form-response.use-case.js';
 import { UpdateProjectUseCase } from '../../application/use-cases/update-project.use-case.js';
@@ -85,6 +90,7 @@ export class ProjectsController {
     private readonly uploadProjectEvidenceUseCase: UploadProjectEvidenceUseCase,
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
     private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
+    private readonly manageProjectMembersUseCase: ManageProjectMembersUseCase,
     private readonly entitlementsService: EntitlementsService,
     private readonly qrCodeService: QrCodeService,
     private readonly jwtTokenStrategy: JwtTokenStrategy,
@@ -242,6 +248,60 @@ export class ProjectsController {
         actor,
         id,
         body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Patch(':id/members/:userId/approve')
+  async approveMember(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+  ): Promise<UpdateProjectMemberStatusResult> {
+    try {
+      return await this.manageProjectMembersUseCase.approveMember(
+        actor,
+        id,
+        userId,
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Patch(':id/members/:userId/reject')
+  async rejectMember(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+  ): Promise<UpdateProjectMemberStatusResult> {
+    try {
+      return await this.manageProjectMembersUseCase.rejectMember(
+        actor,
+        id,
+        userId,
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Delete(':id/members/:userId')
+  async removeMember(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+  ): Promise<RemoveProjectMemberResult> {
+    try {
+      return await this.manageProjectMembersUseCase.removeMember(
+        actor,
+        id,
+        userId,
       );
     } catch (error) {
       this.rethrowDomainError(error);

@@ -8,6 +8,7 @@ import type {
   ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
+  ProjectUserRole,
   TaskFormAnswerValue,
 } from '../entities/project.entity.js';
 
@@ -160,5 +161,23 @@ export interface ProjectsRepositoryPort {
   registerInvitedMember?(
     input: RegisterInvitedMemberInput,
   ): Promise<RegisteredInvitedMember>;
+  updateMemberStatusInTenant?(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    status: 'APPROVED' | 'REJECTED',
+    actorName: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly status: 'APPROVED' | 'REJECTED';
+    readonly role: ProjectUserRole;
+  } | null>;
+  removeMemberInTenant?(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    actorName: string,
+  ): Promise<'REMOVED' | 'NOT_FOUND' | 'CANNOT_REMOVE_ADMIN'>;
   getTenantUsageStats?(tenantId: string): Promise<TenantProjectUsageStats>;
 }

@@ -20,6 +20,7 @@ import type {
   ProjectCrewMember,
   ProjectEvidenceItem,
   ProjectInviteMatch,
+  ProjectPendingMember,
   ProjectRecord,
   ProjectStatus,
   ProjectTaskFormResponse,
@@ -43,9 +44,41 @@ import type {
   UploadEvidencePersistenceInput,
 } from '../../domain/ports/projects.repository.port.js';
 
-type PrismaProjectWithMembers = PrismaProjectModel & {
-  members?: readonly { userId: string }[];
+type PrismaProjectMemberWithUser = {
+  userId: string;
+  status: ProjectMemberStatus;
+  assignedAt: Date;
+  user: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    role: UserRole;
+    isActive: boolean;
+  };
 };
+
+type PrismaProjectWithMembers = PrismaProjectModel & {
+  members?: readonly PrismaProjectMemberWithUser[];
+};
+
+const PROJECT_MEMBERS_INCLUDE = {
+  members: {
+    include: {
+      user: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          role: true,
+          isActive: true,
+        },
+      },
+    },
+    orderBy: { assignedAt: 'asc' as const },
+  },
+} satisfies Prisma.ProjectInclude;
 
 interface RuntimeProjectArtifacts {
   tasks: ProjectTaskItem[];
@@ -99,21 +132,16 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         : {}),
     };
 
-    const [[tenantContext, crewMembers], rows] = await Promise.all([
+    const [[tenantContext], rows] = await Promise.all([
       this.loadTenantData(tenantId),
       this.prisma.project.findMany({
         where,
-        include: {
-          members: {
-            where: { status: ProjectMemberStatus.APPROVED },
-            select: { userId: true },
-          },
-        },
+        include: PROJECT_MEMBERS_INCLUDE,
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       }),
     ]);
 
-    return rows.map((row) => this.toRecord(row, crewMembers, tenantContext));
+    return rows.map((row) => this.toRecord(row, tenantContext));
   }
 
   async getTenantUsageStats(
@@ -154,23 +182,18 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     projectId: string,
     tenantId: string,
   ): Promise<ProjectRecord | null> {
-    const [[tenantContext, crewMembers], found] = await Promise.all([
+    const [[tenantContext], found] = await Promise.all([
       this.loadTenantData(tenantId),
       this.prisma.project.findFirst({
         where: {
           tenantId,
           OR: [{ id: projectId }, { code: projectId }],
         },
-        include: {
-          members: {
-            where: { status: ProjectMemberStatus.APPROVED },
-            select: { userId: true },
-          },
-        },
+        include: PROJECT_MEMBERS_INCLUDE,
       }),
     ]);
 
-    return found ? this.toRecord(found, crewMembers, tenantContext) : null;
+    return found ? this.toRecord(found, tenantContext) : null;
   }
 
   async existsOutsideTenant(
@@ -190,9 +213,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
   async createInTenant(
     input: CreateProjectPersistenceInput,
   ): Promise<ProjectRecord> {
-    const [tenantContext, crewMembers] = await this.loadTenantData(
-      input.tenantId,
-    );
+    const [tenantContext] = await this.loadTenantData(input.tenantId);
 
     const code = generateProjectCode();
     const created = await this.prisma.project.create({
@@ -213,11 +234,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         qrInviteCode: generateQrInviteCode(code),
         invitePlateCode: generateRandomPlateCode(),
       },
-      include: {
-        members: {
-          select: { userId: true },
-        },
-      },
+      include: PROJECT_MEMBERS_INCLUDE,
     });
 
     const artifacts = this.ensureArtifacts(created.id);
@@ -229,7 +246,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       occurredAt: created.createdAt.toISOString(),
     });
 
-    return this.toRecord(created, crewMembers, tenantContext);
+    return this.toRecord(created, tenantContext);
   }
 
   async updateInTenant(
@@ -280,11 +297,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
           ? { lastActaCode: data.lastActaCode }
           : {}),
       },
-      include: {
-        members: {
-          select: { userId: true },
-        },
-      },
+      include: PROJECT_MEMBERS_INCLUDE,
     });
 
     const artifacts = this.ensureArtifacts(updated.id);
@@ -296,8 +309,8 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       occurredAt: updated.updatedAt.toISOString(),
     });
 
-    const [tenantContext, crewMembers] = await this.loadTenantData(tenantId);
-    return this.toRecord(updated, crewMembers, tenantContext);
+    const [tenantContext] = await this.loadTenantData(tenantId);
+    return this.toRecord(updated, tenantContext);
   }
 
   async deleteInTenant(projectId: string, tenantId: string): Promise<boolean> {
@@ -845,6 +858,138 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     }
   }
 
+  async updateMemberStatusInTenant(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    status: 'APPROVED' | 'REJECTED',
+    actorName: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly status: 'APPROVED' | 'REJECTED';
+    readonly role: ProjectUserRole;
+  } | null> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const member = await this.prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      include: {
+        user: {
+          select: { fullName: true, role: true },
+        },
+      },
+    });
+    if (!member) {
+      return null;
+    }
+
+    await this.prisma.projectMember.update({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      data: {
+        status:
+          status === 'APPROVED'
+            ? ProjectMemberStatus.APPROVED
+            : ProjectMemberStatus.REJECTED,
+      },
+    });
+
+    const artifacts = this.ensureArtifacts(existing.id);
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'CREW',
+      actorName,
+      summary:
+        status === 'APPROVED'
+          ? `Aprobó el acceso de ${member.user.fullName} al proyecto.`
+          : `Rechazó la solicitud de ${member.user.fullName}.`,
+      occurredAt: new Date().toISOString(),
+    });
+
+    return {
+      projectId: existing.id,
+      userId: targetUserId,
+      status,
+      role: member.user.role as ProjectUserRole,
+    };
+  }
+
+  async removeMemberInTenant(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    actorName: string,
+  ): Promise<'REMOVED' | 'NOT_FOUND' | 'CANNOT_REMOVE_ADMIN'> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return 'NOT_FOUND';
+    }
+
+    const member = await this.prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      include: {
+        user: {
+          select: { fullName: true, role: true },
+        },
+      },
+    });
+    if (!member) {
+      return 'NOT_FOUND';
+    }
+
+    if (member.user.role === UserRole.ADMIN) {
+      return 'CANNOT_REMOVE_ADMIN';
+    }
+
+    await this.prisma.projectMember.deleteMany({
+      where: {
+        projectId: existing.id,
+        userId: targetUserId,
+      },
+    });
+
+    const artifacts = this.ensureArtifacts(existing.id);
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'CREW',
+      actorName,
+      summary: `Revocó el acceso de ${member.user.fullName} a este proyecto.`,
+      occurredAt: new Date().toISOString(),
+    });
+
+    return 'REMOVED';
+  }
+
   private ensureArtifacts(projectId: string): RuntimeProjectArtifacts {
     let artifacts = this.artifactsByProjectId.get(projectId);
     if (!artifacts) {
@@ -902,10 +1047,32 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
 
   private toRecord(
     row: PrismaProjectWithMembers,
-    crewMembers: readonly ProjectCrewMember[],
     tenantContext: ProjectTenantContext,
   ): ProjectRecord {
     const artifacts = this.artifactsByProjectId.get(row.id);
+    const rawMembers = row.members ?? [];
+    const approvedMembers = rawMembers.filter(
+      (member) => member.status === ProjectMemberStatus.APPROVED,
+    );
+    const pendingMembers: ProjectPendingMember[] = rawMembers
+      .filter((member) => member.status === ProjectMemberStatus.PENDING)
+      .map((member) => ({
+        userId: member.user.id,
+        fullName: member.user.fullName,
+        email: member.user.email,
+        phone: member.user.phone,
+        role: member.user.role as ProjectUserRole,
+        status: 'PENDING' as const,
+        requestedAt: member.assignedAt.toISOString(),
+      }));
+    const crewMembers: ProjectCrewMember[] = approvedMembers.map((member) => ({
+      userId: member.user.id,
+      fullName: member.user.fullName,
+      email: member.user.email,
+      phone: member.user.phone,
+      role: member.user.role as ProjectUserRole,
+      isActive: member.user.isActive,
+    }));
 
     return {
       id: row.id,
@@ -927,7 +1094,8 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         longitude: row.longitude,
         referenceNotes: row.referenceNotes,
       },
-      assignedMemberIds: row.members?.map((member) => member.userId) ?? [],
+      assignedMemberIds: approvedMembers.map((member) => member.userId),
+      pendingMembers,
       crewMembers,
       tasks: artifacts ? [...artifacts.tasks] : [],
       actas: artifacts ? [...artifacts.actas] : [],

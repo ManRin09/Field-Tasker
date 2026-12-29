@@ -11,6 +11,7 @@ import {
   ProjectActaNotFoundError,
   ProjectForbiddenError,
   ProjectInviteNotFoundError,
+  ProjectMemberNotFoundError,
   ProjectNotFoundError,
   ProjectTaskNotFoundError,
 } from '../../domain/errors/project-domain.errors.js';
@@ -32,7 +33,8 @@ export function rethrowProjectDomainError(error: unknown): never {
     error instanceof ProjectNotFoundError ||
     error instanceof ProjectTaskNotFoundError ||
     error instanceof ProjectActaNotFoundError ||
-    error instanceof ProjectInviteNotFoundError
+    error instanceof ProjectInviteNotFoundError ||
+    error instanceof ProjectMemberNotFoundError
   ) {
     throw new NotFoundException(error.message);
   }

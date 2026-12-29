@@ -1,5 +1,6 @@
 import {
   canTechRespondToTask,
+  isUserApprovedProjectMember,
   type ProjectActor,
   type ProjectRecord,
   type ProjectTaskFormResponse,
@@ -84,6 +85,15 @@ export class SubmitTaskFormResponseUseCase {
     task: ProjectTaskItem,
     input: SubmitTaskFormResponseInputDto,
   ): Promise<ProjectTaskFormResponse> {
+    if (
+      actor.role === 'SUPERVISOR' &&
+      !isUserApprovedProjectMember(project, actor.userId)
+    ) {
+      throw new ProjectForbiddenError(
+        'No cuentas con membresía aprobada para responder formularios de este proyecto.',
+      );
+    }
+
     if (
       actor.role === 'TECH' &&
       !canTechRespondToTask(project, task, actor.userId)

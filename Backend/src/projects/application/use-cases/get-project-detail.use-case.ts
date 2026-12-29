@@ -1,5 +1,5 @@
 import {
-  isTechAssignedToProject,
+  isUserApprovedProjectMember,
   type ProjectActor,
 } from '../../domain/entities/project.entity.js';
 import {
@@ -40,11 +40,11 @@ export class GetProjectDetailUseCase {
     }
 
     if (
-      actor.role === 'TECH' &&
-      !isTechAssignedToProject(project, actor.userId)
+      (actor.role === 'SUPERVISOR' || actor.role === 'TECH') &&
+      !isUserApprovedProjectMember(project, actor.userId)
     ) {
       throw new ProjectForbiddenError(
-        'Un técnico solo puede consultar proyectos en los que se encuentre asignado.',
+        'No cuentas con membresía aprobada para acceder a este proyecto.',
       );
     }
 

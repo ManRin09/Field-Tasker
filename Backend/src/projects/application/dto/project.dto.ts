@@ -4,6 +4,7 @@ import type {
   ProjectCrewMember,
   ProjectEvidenceItem,
   ProjectLocationInfo,
+  ProjectPendingMember,
   ProjectRecord,
   ProjectStatus,
   ProjectTaskItem,
@@ -39,6 +40,7 @@ export interface ProjectPermissionsDto {
   readonly canDeleteProject: boolean;
   readonly canManageSettings: boolean;
   readonly canManageCrewQr: boolean;
+  readonly canManageMembers: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
   readonly canDeleteTask: boolean;
@@ -65,6 +67,7 @@ export interface ProjectDetailDto {
   readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
+  readonly pendingMembers: readonly ProjectPendingMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
   readonly evidences: readonly ProjectEvidenceItem[];
@@ -178,6 +181,7 @@ export function resolveRolePermissions(
         canDeleteProject: true,
         canManageSettings: true,
         canManageCrewQr: true,
+        canManageMembers: true,
         canManageBilling: true,
         canAssignTasks: true,
         canDeleteTask: true,
@@ -191,6 +195,7 @@ export function resolveRolePermissions(
         canDeleteProject: false,
         canManageSettings: false,
         canManageCrewQr: false,
+        canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: true,
         canDeleteTask: false,
@@ -204,6 +209,7 @@ export function resolveRolePermissions(
         canDeleteProject: false,
         canManageSettings: false,
         canManageCrewQr: false,
+        canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: false,
         canDeleteTask: false,
@@ -333,6 +339,9 @@ export function mapProjectDetail(
       : null,
     location: project.location,
     crewMembers: project.crewMembers,
+    pendingMembers: permissions.canManageMembers
+      ? (project.pendingMembers ?? [])
+      : [],
     tasks: project.tasks,
     actas: project.actas,
     evidences: project.evidences,

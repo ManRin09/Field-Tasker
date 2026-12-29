@@ -25,7 +25,9 @@ import {
 import { AuthService } from '../../../core/services/auth.service';
 import {
   ProjectActaItem,
+  ProjectCrewMember,
   ProjectDetail,
+  ProjectPendingMember,
   ProjectStatus,
   ProjectTaskItem,
   ProjectTaskStatus,
@@ -144,6 +146,7 @@ export class ProjectDetailViewComponent {
   protected readonly uploadingEvidence = signal(false);
   protected readonly savingSettings = signal(false);
   protected readonly deletingProject = signal(false);
+  protected readonly processingMemberId = signal<string | null>(null);
   protected readonly selectedActaPdf = signal<{
     readonly code: string;
     readonly title: string;
@@ -164,6 +167,9 @@ export class ProjectDetailViewComponent {
   protected readonly visibleNavItems = computed<readonly SidebarNavItem[]>(() => {
     const perms = this.permissions();
     return ALL_NAV_ITEMS.filter((item) => {
+      if (item.key === 'resumen') {
+        return perms.canViewSummary;
+      }
       if (item.key === 'configuracion') {
         return perms.canManageSettings;
       }
@@ -786,6 +792,94 @@ export class ProjectDetailViewComponent {
       });
   }
 
+  protected approveMember(member: ProjectPendingMember): void {
+    const current = this.project();
+    if (!current || !this.permissions().canManageMembers || this.processingMemberId()) {
+      return;
+    }
+
+    this.processingMemberId.set(member.userId);
+    this.clearActionBanners();
+
+    this.projectsService
+      .approveProjectMember(current.id, member.userId)
+      .pipe(finalize(() => this.processingMemberId.set(null)))
+      .subscribe({
+        next: () => {
+          this.actionFeedback.set(`Solicitud de ${member.fullName} aprobada.`);
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible aprobar la solicitud.',
+          );
+        },
+      });
+  }
+
+  protected rejectMember(member: ProjectPendingMember): void {
+    const current = this.project();
+    if (!current || !this.permissions().canManageMembers || this.processingMemberId()) {
+      return;
+    }
+
+    this.processingMemberId.set(member.userId);
+    this.clearActionBanners();
+
+    this.projectsService
+      .rejectProjectMember(current.id, member.userId)
+      .pipe(finalize(() => this.processingMemberId.set(null)))
+      .subscribe({
+        next: () => {
+          this.actionFeedback.set(`Solicitud de ${member.fullName} rechazada.`);
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible rechazar la solicitud.',
+          );
+        },
+      });
+  }
+
+  protected removeMember(member: ProjectCrewMember): void {
+    const current = this.project();
+    if (
+      !current ||
+      !this.permissions().canManageMembers ||
+      member.role === 'ADMIN' ||
+      this.processingMemberId()
+    ) {
+      return;
+    }
+
+    this.processingMemberId.set(member.userId);
+    this.clearActionBanners();
+
+    this.projectsService
+      .removeProjectMember(current.id, member.userId)
+      .pipe(finalize(() => this.processingMemberId.set(null)))
+      .subscribe({
+        next: () => {
+          this.actionFeedback.set(
+            `Se revocó el acceso de ${member.fullName} a este proyecto.`,
+          );
+          this.refreshProjectOnly(current.id);
+        },
+        error: (error: unknown) => {
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible revocar el acceso del miembro.',
+          );
+        },
+      });
+  }
+
   protected formatBytes(sizeBytes: number): string {
     if (sizeBytes < 1024) {
       return `${sizeBytes} B`;
@@ -839,7 +933,25 @@ export class ProjectDetailViewComponent {
     const childData = this.route.firstChild?.snapshot?.data?.['section'] as
       | ProjectSectionKey
       | undefined;
-    this.activeSection.set(childData ?? 'resumen');
+    const isTech = this.permissions().isTechnician;
+    const resolved = childData ?? (isTech ? 'actas' : 'resumen');
+
+    if (
+      isTech &&
+      (resolved === 'resumen' || resolved === 'cuadrillas' || resolved === 'configuracion')
+    ) {
+      this.activeSection.set('actas');
+      const projectId =
+        this.project()?.id ??
+        this.loadedProjectId ??
+        this.route.snapshot.paramMap.get('id')?.trim();
+      if (projectId) {
+        void this.router.navigate(['/projects', projectId, 'actas'], { replaceUrl: true });
+      }
+      return;
+    }
+
+    this.activeSection.set(resolved);
   }
 
   private loadAuthenticatedProject(projectId: string): void {
@@ -880,6 +992,7 @@ export class ProjectDetailViewComponent {
 
           this.profile.set(profile);
           this.project.set(project);
+          this.syncActiveSection();
           this.setQrImageUrl(this.sanitizeQrImageSource(project.qrDataUrl));
           this.qrError.set(null);
           this.patchSettingsForm(project);

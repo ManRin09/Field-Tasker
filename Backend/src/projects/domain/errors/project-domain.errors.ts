@@ -59,3 +59,10 @@ export class InviteTenantInactiveError extends Error {
     this.name = 'InviteTenantInactiveError';
   }
 }
+
+export class ProjectMemberNotFoundError extends Error {
+  constructor(userId: string) {
+    super(`El miembro "${userId}" no fue encontrado en este proyecto.`);
+    this.name = 'ProjectMemberNotFoundError';
+  }
+}

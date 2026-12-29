@@ -1,5 +1,6 @@
 import {
   canTechRespondToTask,
+  isUserApprovedProjectMember,
   type ProjectActor,
 } from '../../domain/entities/project.entity.js';
 import {
@@ -36,6 +37,15 @@ export class ListTasksUseCase {
         throw new ProjectNotFoundError(normalizedProjectId);
       }
 
+      if (
+        (actor.role === 'SUPERVISOR' || actor.role === 'TECH') &&
+        !isUserApprovedProjectMember(project, actor.userId)
+      ) {
+        throw new ProjectForbiddenError(
+          'No cuentas con membresía aprobada para consultar tareas de este proyecto.',
+        );
+      }
+
       const visibleTasks =
         actor.role === 'TECH'
           ? project.tasks.filter((task) =>
@@ -55,6 +65,12 @@ export class ListTasksUseCase {
     const items: ProjectTaskSummaryDto[] = [];
 
     for (const project of projects) {
+      if (
+        (actor.role === 'SUPERVISOR' || actor.role === 'TECH') &&
+        !isUserApprovedProjectMember(project, actor.userId)
+      ) {
+        continue;
+      }
       for (const task of project.tasks) {
         if (
           actor.role === 'TECH' &&

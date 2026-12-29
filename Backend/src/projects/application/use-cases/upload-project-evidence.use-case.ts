@@ -1,6 +1,7 @@
 import {
   canTechRespondToTask,
   isTechAssignedToProject,
+  isUserApprovedProjectMember,
   type ProjectActor,
   type ProjectEvidenceItem,
   type ProjectRecord,
@@ -80,6 +81,15 @@ export class UploadProjectEvidenceUseCase {
     input: UploadEvidenceInputDto,
   ): Promise<ProjectEvidenceItem> {
     const taskId = input.taskId?.trim() || null;
+
+    if (
+      actor.role === 'SUPERVISOR' &&
+      !isUserApprovedProjectMember(project, actor.userId)
+    ) {
+      throw new ProjectForbiddenError(
+        'No cuentas con membresía aprobada para subir evidencia en este proyecto.',
+      );
+    }
 
     if (taskId) {
       const task = project.tasks.find((item) => item.id === taskId);

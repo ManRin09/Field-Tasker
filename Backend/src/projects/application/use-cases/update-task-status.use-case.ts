@@ -1,5 +1,6 @@
 import {
   canTechRespondToTask,
+  isUserApprovedProjectMember,
   isValidTaskStatusTransition,
   type ProjectActor,
   type ProjectRecord,
@@ -85,6 +86,15 @@ export class UpdateTaskStatusUseCase {
     task: ProjectTaskItem,
     input: UpdateTaskStatusInputDto,
   ): Promise<ProjectTaskItem> {
+    if (
+      actor.role === 'SUPERVISOR' &&
+      !isUserApprovedProjectMember(project, actor.userId)
+    ) {
+      throw new ProjectForbiddenError(
+        'No cuentas con membresía aprobada para actualizar tareas de este proyecto.',
+      );
+    }
+
     if (
       actor.role === 'TECH' &&
       !canTechRespondToTask(project, task, actor.userId)

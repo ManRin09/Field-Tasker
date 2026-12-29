@@ -117,6 +117,20 @@ function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenan
           isActive: true,
         },
       ],
+      pendingMembers:
+        role === 'ADMIN'
+          ? [
+              {
+                userId: 'user-pending',
+                fullName: 'Ana Pendiente',
+                email: 'ana@redesnorte.co',
+                phone: '+573009998877',
+                role: 'TECH',
+                status: 'PENDING',
+                requestedAt: '2026-12-26T12:00:00.000Z',
+              },
+            ]
+          : [],
       tasks: [
         {
           id: 'tsk-1',
@@ -160,6 +174,7 @@ function buildProjectDetailResponse(role: 'ADMIN' | 'SUPERVISOR' | 'TECH', tenan
         canDeleteProject: role === 'ADMIN',
         canManageSettings: role === 'ADMIN',
         canManageCrewQr: role === 'ADMIN',
+        canManageMembers: role === 'ADMIN',
         canManageBilling: role === 'ADMIN',
         canAssignTasks: role === 'ADMIN' || role === 'SUPERVISOR',
         canUpdateAssignedTaskStatus: true,
@@ -325,14 +340,94 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="btn-delete-task"]')).toBeNull();
     expect(el.querySelector('#btn-invite-qr')).toBeNull();
+    expect(el.querySelector('a[href="/projects/torre-norte/cuadrillas"]')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
     expect(el.querySelector('a[href="/facturacion"]')).toBeNull();
+
+    await harness.navigateByUrl('/projects/torre-norte/cuadrillas');
+    expect(router.url).toBe('/acceso-denegado');
 
     await harness.navigateByUrl('/projects/torre-norte/configuracion');
     expect(router.url).toBe('/acceso-denegado');
   });
 
-  it('enforces TECHNICIAN permissions: allows task status/form/evidence response, hides task create/delete and admin controls', async () => {
+  it('allows ADMIN to approve/reject pending members and remove approved crew members in Cuadrillas y QR', async () => {
+    authService.setSession(buildSessionUser('ADMIN'));
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte/cuadrillas');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .flush(buildEntitlementsResponse('PRO'));
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="pending-members-section"]')?.textContent).toContain(
+      'Ana Pendiente',
+    );
+    expect(el.querySelector('[data-testid="approved-members-section"]')?.textContent).toContain(
+      'Luis Técnico',
+    );
+
+    // Approve pending member
+    (el.querySelector('[data-testid="btn-approve-member"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    const approveReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/torre-norte/members/user-pending/approve`,
+    );
+    expect(approveReq.request.method).toBe('PATCH');
+    approveReq.flush({
+      success: true,
+      data: { projectId: 'torre-norte', userId: 'user-pending', status: 'APPROVED', role: 'TECH' },
+      timestamp: '2026-12-26T16:00:00.000Z',
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    harness.detectChanges();
+    expect(el.textContent).toContain('Solicitud de Ana Pendiente aprobada.');
+
+    // Reject pending member
+    (el.querySelector('[data-testid="btn-reject-member"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    const rejectReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/torre-norte/members/user-pending/reject`,
+    );
+    expect(rejectReq.request.method).toBe('PATCH');
+    rejectReq.flush({
+      success: true,
+      data: { projectId: 'torre-norte', userId: 'user-pending', status: 'REJECTED', role: 'TECH' },
+      timestamp: '2026-12-26T16:01:00.000Z',
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    harness.detectChanges();
+    expect(el.textContent).toContain('Solicitud de Ana Pendiente rechazada.');
+
+    // Remove approved member from project
+    (el.querySelector('[data-testid="btn-remove-member"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    const removeReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/torre-norte/members/user-tech`,
+    );
+    expect(removeReq.request.method).toBe('DELETE');
+    removeReq.flush({
+      success: true,
+      data: { removed: true, projectId: 'torre-norte', userId: 'user-tech' },
+      timestamp: '2026-12-26T16:02:00.000Z',
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    harness.detectChanges();
+    expect(el.textContent).toContain('Se revocó el acceso de Luis Técnico a este proyecto.');
+  });
+
+  it('restricts TECHNICIAN to Actas y Firmas, Evidencias y Fotos, and Ubicación en campo, redirecting from Resumen and hiding billing/QR/admin controls', async () => {
     authService.setSession(buildSessionUser('TECHNICIAN'));
 
     const harness = await RouterTestingHarness.create('/projects/torre-norte');
@@ -345,52 +440,21 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
+    expect(router.url).toBe('/projects/torre-norte/actas');
     const el = harness.routeNativeElement as HTMLElement;
-    expect(el.textContent).toContain('Instalación Torre Norte');
+    expect(el.textContent).toContain('Actas y Firmas del proyecto');
     expect(el.textContent).toContain('*Las cuentas de técnico no deben pagar*');
+
+    const navSections = Array.from(el.querySelectorAll('nav a[data-section]')).map((a) =>
+      a.getAttribute('data-section'),
+    );
+    expect(navSections).toEqual(['actas', 'evidencias', 'ubicacion']);
+
     expect(el.querySelector('#btn-invite-qr')).toBeNull();
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/cuadrillas"]')).toBeNull();
     expect(el.querySelector('a[href="/facturacion"]')).toBeNull();
-    expect(el.querySelector('[data-testid="create-task-form"]')).toBeNull();
-    expect(el.querySelector('[data-testid="btn-delete-task"]')).toBeNull();
-    expect(el.querySelector('[data-testid="select-task-status"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-task-form"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
-
-    // Open and submit dynamic form response for assigned task
-    (el.querySelector('[data-testid="btn-task-form"]') as HTMLButtonElement).click();
-    harness.detectChanges();
-    expect(el.querySelector('[data-testid="task-form-modal"]')).not.toBeNull();
-
-    (el.querySelector('[data-testid="task-form-modal"] form') as HTMLFormElement).dispatchEvent(
-      new Event('submit'),
-    );
-    harness.detectChanges();
-
-    const formReq = httpMock.expectOne(
-      `${apiBaseUrl}/projects/torre-norte/tasks/tsk-1/form-responses`,
-    );
-    expect(formReq.request.method).toBe('POST');
-    formReq.flush({
-      success: true,
-      data: {
-        id: 'frm-1',
-        taskId: 'tsk-1',
-        formName: 'Reporte de campo',
-        answers: { checklistVerificado: true, estadoSitio: 'Óptimo' },
-        notes: '',
-        submittedByUserId: 'user-tech',
-        submittedByName: 'tech@redesnorte.co',
-        submittedAt: '2026-12-26T16:00:00.000Z',
-      },
-      timestamp: '2026-12-26T16:00:00.000Z',
-    });
-    httpMock
-      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
-      .flush(buildProjectDetailResponse('TECH'));
-    harness.detectChanges();
-    expect(el.textContent).toContain('Formulario "Reporte de campo" registrado');
 
     await harness.navigateByUrl('/projects/torre-norte/cuadrillas');
     expect(router.url).toBe('/acceso-denegado');

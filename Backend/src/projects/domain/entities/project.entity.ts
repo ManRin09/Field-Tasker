@@ -23,6 +23,16 @@ export interface ProjectCrewMember {
   readonly isActive: boolean;
 }
 
+export interface ProjectPendingMember {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly role: ProjectUserRole;
+  readonly status: 'PENDING';
+  readonly requestedAt: string;
+}
+
 export type TaskFormAnswerValue = string | number | boolean;
 
 export interface ProjectTaskFormResponse {
@@ -122,6 +132,7 @@ export interface ProjectRecord {
   readonly invitePlateCode?: string;
   readonly location: ProjectLocationInfo;
   readonly assignedMemberIds?: readonly string[];
+  readonly pendingMembers?: readonly ProjectPendingMember[];
   readonly crewMembers: readonly ProjectCrewMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
@@ -132,14 +143,18 @@ export interface ProjectRecord {
   readonly updatedAt: string;
 }
 
+export function isUserApprovedProjectMember(
+  project: ProjectRecord,
+  userId: string,
+): boolean {
+  return Boolean(project.assignedMemberIds?.includes(userId));
+}
+
 export function isTechAssignedToProject(
   project: ProjectRecord,
   userId: string,
 ): boolean {
-  if (project.assignedMemberIds?.includes(userId)) {
-    return true;
-  }
-  return project.tasks.some((task) => task.assignedToUserId === userId);
+  return isUserApprovedProjectMember(project, userId);
 }
 
 export function canTechRespondToTask(
@@ -147,10 +162,10 @@ export function canTechRespondToTask(
   task: ProjectTaskItem,
   userId: string,
 ): boolean {
-  if (task.assignedToUserId !== null) {
-    return task.assignedToUserId === userId;
+  if (!isUserApprovedProjectMember(project, userId)) {
+    return false;
   }
-  return isTechAssignedToProject(project, userId);
+  return task.assignedToUserId === null || task.assignedToUserId === userId;
 }
 
 const VALID_TASK_STATUS_TRANSITIONS: Readonly<

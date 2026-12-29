@@ -135,8 +135,8 @@
         </div>
       }
 
-      <!-- Barra de uso y límites del plan + aviso de upgrade ante 403 -->
-      @if (entitlements() || upgradeNotice()) {
+      <!-- Barra de uso y límites del plan + aviso de upgrade ante 403 (oculta para TECH) -->
+      @if (!permissions().isTechnician && (entitlements() || upgradeNotice())) {
         <div class="mb-6">
           <app-plan-usage-bar
             [entitlements]="entitlements()"

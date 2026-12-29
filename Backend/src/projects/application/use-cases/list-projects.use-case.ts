@@ -1,5 +1,5 @@
 import {
-  isTechAssignedToProject,
+  isUserApprovedProjectMember,
   type ProjectActor,
 } from '../../domain/entities/project.entity.js';
 import type { ProjectsRepositoryPort } from '../../domain/ports/projects.repository.port.js';
@@ -21,11 +21,11 @@ export class ListProjectsUseCase {
       filters,
     );
     const visibleRecords =
-      actor.role === 'TECH'
-        ? records.filter((record) =>
-            isTechAssignedToProject(record, actor.userId),
-          )
-        : records;
+      actor.role === 'ADMIN'
+        ? records
+        : records.filter((record) =>
+            isUserApprovedProjectMember(record, actor.userId),
+          );
     return visibleRecords.map(mapProjectSummary);
   }
 }

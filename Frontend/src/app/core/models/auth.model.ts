@@ -35,7 +35,9 @@ export interface ProjectRolePermissions {
   readonly canDeleteProject: boolean;
   readonly canManageSettings: boolean;
   readonly canManageCrewQr: boolean;
+  readonly canViewSummary: boolean;
   readonly canViewCrewSection: boolean;
+  readonly canManageMembers: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
   readonly canDeleteTask: boolean;
@@ -56,7 +58,9 @@ export function resolveProjectPermissions(
         canDeleteProject: true,
         canManageSettings: true,
         canManageCrewQr: true,
+        canViewSummary: true,
         canViewCrewSection: true,
+        canManageMembers: true,
         canManageBilling: true,
         canAssignTasks: true,
         canDeleteTask: true,
@@ -72,7 +76,9 @@ export function resolveProjectPermissions(
         canDeleteProject: false,
         canManageSettings: false,
         canManageCrewQr: false,
-        canViewCrewSection: true,
+        canViewSummary: true,
+        canViewCrewSection: false,
+        canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: true,
         canDeleteTask: false,
@@ -88,7 +94,9 @@ export function resolveProjectPermissions(
         canDeleteProject: false,
         canManageSettings: false,
         canManageCrewQr: false,
+        canViewSummary: false,
         canViewCrewSection: false,
+        canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: false,
         canDeleteTask: false,
@@ -104,7 +112,9 @@ export function resolveProjectPermissions(
         canDeleteProject: false,
         canManageSettings: false,
         canManageCrewQr: false,
+        canViewSummary: false,
         canViewCrewSection: false,
+        canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: false,
         canDeleteTask: false,

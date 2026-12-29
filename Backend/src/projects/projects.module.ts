@@ -11,6 +11,7 @@ import { GetProjectDetailUseCase } from './application/use-cases/get-project-det
 import { JoinProjectByInviteUseCase } from './application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
 import { ListTasksUseCase } from './application/use-cases/list-tasks.use-case.js';
+import { ManageProjectMembersUseCase } from './application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from './application/use-cases/rotate-project-qr.use-case.js';
 import { SubmitTaskFormResponseUseCase } from './application/use-cases/submit-task-form-response.use-case.js';
 import { UpdateProjectUseCase } from './application/use-cases/update-project.use-case.js';
@@ -105,6 +106,12 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
       provide: RotateProjectQrUseCase,
       useFactory: (repo: ProjectsRepositoryPort) =>
         new RotateProjectQrUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: ManageProjectMembersUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new ManageProjectMembersUseCase(repo),
       inject: [PROJECTS_REPOSITORY_PORT],
     },
     {

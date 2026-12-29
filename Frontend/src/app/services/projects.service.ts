@@ -53,6 +53,72 @@ export class ProjectsService {
     );
   }
 
+  approveProjectMember(
+    projectId: string,
+    userId: string,
+  ): Observable<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly status: 'APPROVED' | 'REJECTED';
+    readonly role: string;
+  }> {
+    return this.http.patch<{
+      readonly projectId: string;
+      readonly userId: string;
+      readonly status: 'APPROVED' | 'REJECTED';
+      readonly role: string;
+    }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/approve`,
+      {},
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  rejectProjectMember(
+    projectId: string,
+    userId: string,
+  ): Observable<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly status: 'APPROVED' | 'REJECTED';
+    readonly role: string;
+  }> {
+    return this.http.patch<{
+      readonly projectId: string;
+      readonly userId: string;
+      readonly status: 'APPROVED' | 'REJECTED';
+      readonly role: string;
+    }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/reject`,
+      {},
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  removeProjectMember(
+    projectId: string,
+    userId: string,
+  ): Observable<{
+    readonly removed: true;
+    readonly projectId: string;
+    readonly userId: string;
+  }> {
+    return this.http.delete<{
+      readonly removed: true;
+      readonly projectId: string;
+      readonly userId: string;
+    }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
   createProject(payload: CreateProjectPayload): Observable<ProjectDetail> {
     return this.http.post<ProjectDetail>(`${this.apiBaseUrl}/projects`, payload, {
       context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),

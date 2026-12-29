@@ -26,6 +26,7 @@ function createSampleProject(tenantId = 'tenant-1'): ProjectRecord {
     description: 'Despliegue CCTV y fibra óptica.',
     status: 'ACTIVE',
     qrInviteCode: 'FT-QR-4092',
+    assignedMemberIds: ['sup-1', 'tech-1'],
     location: {
       address: 'Calle 127 #15-40',
       city: 'Bogotá',
@@ -159,8 +160,10 @@ describe('Projects RBAC & multi-tenant enforcement', () => {
 
     const techDetail = await useCase.execute(tech, 'torre-norte');
     expect(techDetail.qrInviteCode).toBeNull();
+    expect(techDetail.pendingMembers).toEqual([]);
     expect(techDetail.tenantContext.planCode).toBeNull();
     expect(techDetail.permissions.canAssignTasks).toBe(false);
+    expect(techDetail.permissions.canManageMembers).toBe(false);
     expect(techDetail.permissions.canUpdateAssignedTaskStatus).toBe(true);
     expect(techDetail.permissions.canUploadEvidence).toBe(true);
   });

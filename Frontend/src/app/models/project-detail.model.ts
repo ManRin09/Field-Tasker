@@ -33,6 +33,16 @@ export interface ProjectCrewMember {
   readonly isActive: boolean;
 }
 
+export interface ProjectPendingMember {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phone: string;
+  readonly role: UserRole;
+  readonly status: 'PENDING';
+  readonly requestedAt: string;
+}
+
 export type TaskFormAnswerValue = string | number | boolean;
 
 export interface ProjectTaskFormResponse {
@@ -101,6 +111,7 @@ export interface ProjectDetailPermissions {
   readonly canDeleteProject: boolean;
   readonly canManageSettings: boolean;
   readonly canManageCrewQr: boolean;
+  readonly canManageMembers?: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
   readonly canDeleteTask?: boolean;
@@ -127,6 +138,7 @@ export interface ProjectDetail {
   readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
+  readonly pendingMembers?: readonly ProjectPendingMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
   readonly evidences: readonly ProjectEvidenceItem[];

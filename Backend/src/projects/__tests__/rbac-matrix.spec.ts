@@ -11,6 +11,7 @@ import { DeleteProjectUseCase } from '../application/use-cases/delete-project.us
 import { GetProjectDetailUseCase } from '../application/use-cases/get-project-detail.use-case.js';
 import { ListProjectsUseCase } from '../application/use-cases/list-projects.use-case.js';
 import { ListTasksUseCase } from '../application/use-cases/list-tasks.use-case.js';
+import { ManageProjectMembersUseCase } from '../application/use-cases/manage-project-members.use-case.js';
 import { SubmitTaskFormResponseUseCase } from '../application/use-cases/submit-task-form-response.use-case.js';
 import { UpdateProjectUseCase } from '../application/use-cases/update-project.use-case.js';
 import { UpdateTaskStatusUseCase } from '../application/use-cases/update-task-status.use-case.js';
@@ -24,6 +25,8 @@ import {
   ProjectForbiddenError,
 } from '../domain/errors/project-domain.errors.js';
 import type { ProjectsRepositoryPort } from '../domain/ports/projects.repository.port.js';
+import { PrismaProjectsRepository } from '../infrastructure/persistence/prisma-projects.repository.js';
+import type { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { ProjectsController } from '../presentation/controllers/projects.controller.js';
 import { TasksController } from '../presentation/controllers/tasks.controller.js';
 
@@ -58,7 +61,7 @@ function buildFixtureProjects(): {
     status: 'ACTIVE',
     qrInviteCode: 'FT-QR-A01',
     location: baseLocation,
-    assignedMemberIds: ['tech-1'],
+    assignedMemberIds: ['sup-1', 'tech-1'],
     crewMembers: [
       {
         userId: 'tech-1',
@@ -117,7 +120,7 @@ function buildFixtureProjects(): {
     id: 'prj-unassigned',
     code: 'PRJ-B02',
     name: 'Subestación Sur',
-    assignedMemberIds: ['tech-2'],
+    assignedMemberIds: ['sup-1', 'tech-2'],
     tasks: [
       {
         id: 'tsk-unassigned-proj',
@@ -587,6 +590,9 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       [ProjectsController, 'updateProject'],
       [ProjectsController, 'updateProjectSettings'],
       [ProjectsController, 'deleteProject'],
+      [ProjectsController, 'approveMember'],
+      [ProjectsController, 'rejectMember'],
+      [ProjectsController, 'removeMember'],
       [ProjectsController, 'deleteTask'],
       [TasksController, 'deleteTask'],
     ];
@@ -664,5 +670,198 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
         ).toBe(true);
       }
     }
+  });
+
+  it('blocks PENDING/REJECTED users from listing or accessing projects, and restricts member approve/reject/remove strictly to ADMIN', async () => {
+    const { assignedProject, unassignedProject } = buildFixtureProjects();
+    const pendingTech: ProjectActor = {
+      userId: 'tech-pending',
+      tenantId: 'company-1',
+      role: 'TECH',
+      email: 'pending@company1.com',
+    };
+    const pendingSup: ProjectActor = {
+      userId: 'sup-pending',
+      tenantId: 'company-1',
+      role: 'SUPERVISOR',
+      email: 'sup-pending@company1.com',
+    };
+
+    const projectWithPending: ProjectRecord = {
+      ...assignedProject,
+      pendingMembers: [
+        {
+          userId: 'tech-pending',
+          fullName: 'Técnico Pendiente',
+          email: 'pending@company1.com',
+          phone: '+573001110000',
+          role: 'TECH',
+          status: 'PENDING',
+          requestedAt: '2026-12-26T15:00:00.000Z',
+        },
+      ],
+    };
+
+    const repo = createInMemoryRepo([projectWithPending, unassignedProject]);
+    const listProjects = new ListProjectsUseCase(repo);
+    const getDetail = new GetProjectDetailUseCase(repo);
+
+    // PENDING TECH and SUPERVISOR see no projects and receive 403 on direct access
+    expect(await listProjects.execute(pendingTech)).toEqual([]);
+    expect(await listProjects.execute(pendingSup)).toEqual([]);
+    await expect(
+      getDetail.execute(pendingTech, 'prj-assigned'),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(
+      getDetail.execute(pendingSup, 'prj-assigned'),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(
+      new CreateProjectTaskUseCase(repo).execute(pendingSup, 'prj-assigned', {
+        title: 'Tarea no aprobada',
+      }),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(
+      new ListTasksUseCase(repo).execute(pendingSup, 'prj-assigned'),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+
+    // ADMIN sees pendingMembers; SUPERVISOR & TECH receive []
+    const adminDetail = await getDetail.execute(admin, 'prj-assigned');
+    expect(adminDetail.pendingMembers).toHaveLength(1);
+    expect(adminDetail.permissions.canManageMembers).toBe(true);
+    const supDetail = await getDetail.execute(supervisor, 'prj-assigned');
+    expect(supDetail.pendingMembers).toEqual([]);
+    expect(supDetail.permissions.canManageMembers).toBe(false);
+
+    // Stateful Prisma mock proving:
+    // (a) only ADMIN can remove TECH or SUPERVISOR,
+    // (b) User record remains intact in DB,
+    // (c) revoked user loses project visibility and gets 403.
+    const usersTable = new Map<
+      string,
+      { id: string; fullName: string; email: string; phone: string; role: UserRole; isActive: boolean }
+    >([
+      ['admin-1', { id: 'admin-1', fullName: 'Admin Uno', email: 'admin@company1.com', phone: '1', role: 'ADMIN', isActive: true }],
+      ['sup-1', { id: 'sup-1', fullName: 'Sup Uno', email: 'sup@company1.com', phone: '2', role: 'SUPERVISOR', isActive: true }],
+      ['tech-1', { id: 'tech-1', fullName: 'Tech Uno', email: 'tech1@company1.com', phone: '3', role: 'TECH', isActive: true }],
+      ['tech-pending', { id: 'tech-pending', fullName: 'Tech Pend', email: 'pending@company1.com', phone: '4', role: 'TECH', isActive: true }],
+    ]);
+    const memberships = new Map<string, { projectId: string; userId: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; assignedAt: Date }>([
+      ['prj-assigned:admin-1', { projectId: 'prj-assigned', userId: 'admin-1', status: 'APPROVED', assignedAt: new Date() }],
+      ['prj-assigned:sup-1', { projectId: 'prj-assigned', userId: 'sup-1', status: 'APPROVED', assignedAt: new Date() }],
+      ['prj-assigned:tech-1', { projectId: 'prj-assigned', userId: 'tech-1', status: 'APPROVED', assignedAt: new Date() }],
+      ['prj-assigned:tech-pending', { projectId: 'prj-assigned', userId: 'tech-pending', status: 'PENDING', assignedAt: new Date() }],
+    ]);
+    const projectRow = {
+      id: 'prj-assigned',
+      tenantId: 'company-1',
+      code: 'PRJ-A01',
+      name: 'Torre Norte',
+      clientName: 'Cliente A',
+      description: 'CCTV',
+      status: 'ACTIVE',
+      progressPercent: 0,
+      lastActaCode: null,
+      qrInviteCode: 'FTQRA01',
+      invitePlateCode: '123456',
+      address: '',
+      city: 'Bogotá',
+      country: 'Colombia',
+      latitude: null,
+      longitude: null,
+      referenceNotes: '',
+      createdAt: new Date('2026-12-26T15:00:00.000Z'),
+      updatedAt: new Date('2026-12-26T15:00:00.000Z'),
+    };
+    const buildMembersInclude = () =>
+      Array.from(memberships.values())
+        .filter((m) => m.projectId === 'prj-assigned')
+        .map((m) => ({ ...m, user: usersTable.get(m.userId)! }));
+
+    const userDeleteSpy = vi.fn();
+    const prismaMock = {
+      tenant: { findUnique: vi.fn(async () => ({ name: 'Redes Norte S.A.S.', subscription: null })) },
+      user: {
+        findMany: vi.fn(async () => Array.from(usersTable.values())),
+        delete: userDeleteSpy,
+        deleteMany: userDeleteSpy,
+      },
+      project: {
+        findMany: vi.fn(async () => [{ ...projectRow, members: buildMembersInclude() }]),
+        findFirst: vi.fn(async ({ where }: { where: { tenantId?: unknown } }) => {
+          if (where.tenantId === 'company-1') {
+            return { ...projectRow, members: buildMembersInclude() };
+          }
+          return null;
+        }),
+      },
+      projectMember: {
+        findUnique: vi.fn(async ({ where }: { where: { projectId_userId: { projectId: string; userId: string } } }) => {
+          const key = `${where.projectId_userId.projectId}:${where.projectId_userId.userId}`;
+          const m = memberships.get(key);
+          return m ? { ...m, user: usersTable.get(m.userId)! } : null;
+        }),
+        update: vi.fn(async ({ where, data }: { where: { projectId_userId: { projectId: string; userId: string } }; data: { status: 'APPROVED' | 'REJECTED' } }) => {
+          const key = `${where.projectId_userId.projectId}:${where.projectId_userId.userId}`;
+          const current = memberships.get(key)!;
+          memberships.set(key, { ...current, status: data.status });
+          return memberships.get(key);
+        }),
+        deleteMany: vi.fn(async ({ where }: { where: { projectId: string; userId: string } }) => {
+          const key = `${where.projectId}:${where.userId}`;
+          const existed = memberships.delete(key);
+          return { count: existed ? 1 : 0 };
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const prismaRepo = new PrismaProjectsRepository(prismaMock);
+    const manageMembers = new ManageProjectMembersUseCase(prismaRepo);
+    const prismaList = new ListProjectsUseCase(prismaRepo);
+    const prismaDetail = new GetProjectDetailUseCase(prismaRepo);
+
+    // SUPERVISOR and TECH cannot approve, reject, or remove members
+    for (const restricted of [supervisor, tech]) {
+      await expect(
+        manageMembers.approveMember(restricted, 'prj-assigned', 'tech-pending'),
+      ).rejects.toBeInstanceOf(ProjectForbiddenError);
+      await expect(
+        manageMembers.rejectMember(restricted, 'prj-assigned', 'tech-pending'),
+      ).rejects.toBeInstanceOf(ProjectForbiddenError);
+      await expect(
+        manageMembers.removeMember(restricted, 'prj-assigned', 'tech-1'),
+      ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    }
+
+    // ADMIN approves tech-pending -> now visible in projects list and detail
+    expect(await prismaList.execute(pendingTech)).toEqual([]);
+    await expect(prismaDetail.execute(pendingTech, 'prj-assigned')).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(
+      manageMembers.approveMember(admin, 'prj-assigned', 'tech-pending'),
+    ).resolves.toMatchObject({ status: 'APPROVED', userId: 'tech-pending' });
+    expect((await prismaList.execute(pendingTech)).map((p) => p.id)).toEqual(['prj-assigned']);
+
+    // ADMIN cannot remove an ADMIN
+    await expect(
+      manageMembers.removeMember(admin, 'prj-assigned', 'admin-1'),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+
+    // ADMIN removes TECH and SUPERVISOR
+    await expect(
+      manageMembers.removeMember(admin, 'prj-assigned', 'tech-1'),
+    ).resolves.toEqual({ removed: true, projectId: 'prj-assigned', userId: 'tech-1' });
+    await expect(
+      manageMembers.removeMember(admin, 'prj-assigned', 'sup-1'),
+    ).resolves.toEqual({ removed: true, projectId: 'prj-assigned', userId: 'sup-1' });
+
+    // (b) User accounts STILL exist in DB (user delete never called)
+    expect(userDeleteSpy).not.toHaveBeenCalled();
+    expect(usersTable.has('tech-1')).toBe(true);
+    expect(usersTable.has('sup-1')).toBe(true);
+
+    // (c) Removed users no longer see project and get 403 on direct access
+    expect(await prismaList.execute(tech)).toEqual([]);
+    expect(await prismaList.execute(supervisor)).toEqual([]);
+    await expect(prismaDetail.execute(tech, 'prj-assigned')).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(prismaDetail.execute(supervisor, 'prj-assigned')).rejects.toBeInstanceOf(ProjectForbiddenError);
   });
 });

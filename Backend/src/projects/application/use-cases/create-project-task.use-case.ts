@@ -1,6 +1,7 @@
-import type {
-  ProjectActor,
-  ProjectTaskItem,
+import {
+  isUserApprovedProjectMember,
+  type ProjectActor,
+  type ProjectTaskItem,
 } from '../../domain/entities/project.entity.js';
 import {
   ProjectForbiddenError,
@@ -24,6 +25,30 @@ export class CreateProjectTaskUseCase {
     }
 
     const normalizedId = projectId.trim();
+    if (actor.role === 'SUPERVISOR') {
+      const project = await this.projectsRepository.findByIdInTenant(
+        normalizedId,
+        actor.tenantId,
+      );
+      if (!project) {
+        const existsOutside = await this.projectsRepository.existsOutsideTenant(
+          normalizedId,
+          actor.tenantId,
+        );
+        if (existsOutside) {
+          throw new ProjectForbiddenError(
+            'No tienes permisos para crear tareas en un proyecto de otra empresa.',
+          );
+        }
+        throw new ProjectNotFoundError(normalizedId);
+      }
+      if (!isUserApprovedProjectMember(project, actor.userId)) {
+        throw new ProjectForbiddenError(
+          'Solo puedes asignar tareas en proyectos donde tu membresía esté aprobada.',
+        );
+      }
+    }
+
     const task = await this.projectsRepository.createTaskInTenant(
       normalizedId,
       actor.tenantId,

@@ -300,7 +300,11 @@ describe('Core Route Guards', () => {
 
     authService.setSession(buildSessionUser('SUPERVISOR'));
     await harness.navigateByUrl('/registro');
-    expect(router.url).toBe('/proyectos');
+    expect(router.url).toBe('/projects');
+
+    authService.setSession(buildSessionUser('TECH'));
+    await harness.navigateByUrl('/login');
+    expect(router.url).toBe('/projects');
   });
 
   it('should redirect authenticated users visiting /login or /registro with invite param to /join?code=...', async () => {
@@ -319,6 +323,9 @@ describe('Core Route Guards', () => {
     expect(router.url).toBe('/campo');
 
     await harness.navigateByUrl('/proyectos');
+    expect(router.url).toBe('/proyectos');
+
+    await harness.navigateByUrl('/cuadrillas');
     expect(router.url).toBe('/acceso-denegado');
 
     authService.setSession(buildSessionUser('SUPERVISOR'));

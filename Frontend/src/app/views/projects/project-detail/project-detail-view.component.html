@@ -333,13 +333,15 @@
 
       <!-- Mensajes de feedback de acciones y avisos de límite/plan -->
       <div class="px-6 pt-4 space-y-2 ft-stagger-item" [style.--stagger-index]="0">
-        <app-plan-usage-bar
-          [entitlements]="entitlements()"
-          [upgradeNotice]="upgradeNotice()"
-          [canManageBilling]="permissions().canManageBilling"
-          [compact]="true"
-          (dismissNotice)="dismissUpgradeNotice()"
-        />
+        @if (!permissions().isTechnician) {
+          <app-plan-usage-bar
+            [entitlements]="entitlements()"
+            [upgradeNotice]="upgradeNotice()"
+            [canManageBilling]="permissions().canManageBilling"
+            [compact]="true"
+            (dismissNotice)="dismissUpgradeNotice()"
+          />
+        }
         @if (actionFeedback(); as feedback) {
           <div
             class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-4 py-2.5 text-xs text-emerald-200 rounded-[6px] flex items-center gap-2"
@@ -738,13 +740,95 @@
                 </div>
               }
 
-              <div class="bg-surface-container border border-surface-variant rounded-lg overflow-hidden">
+              @if (permissions().canManageMembers) {
+                <div
+                  data-testid="pending-members-section"
+                  class="bg-surface-container border border-ft-accent/50 rounded-lg overflow-hidden"
+                >
+                  <div class="px-5 py-4 border-b border-surface-variant flex items-center justify-between gap-3">
+                    <div>
+                      <h2 class="text-base font-bold text-ft-ink">
+                        Solicitudes pendientes de aprobación
+                      </h2>
+                      <p class="text-xs text-ft-muted">
+                        Acepta o rechaza técnicos y supervisores que ingresaron por QR, enlace o placa.
+                      </p>
+                    </div>
+                    <span
+                      class="px-2.5 py-0.5 font-mono text-xs border border-ft-accent/50 text-ft-accent rounded-[5px]"
+                    >
+                      {{ (currentProject.pendingMembers ?? []).length }} pendiente(s)
+                    </span>
+                  </div>
+                  @if ((currentProject.pendingMembers ?? []).length === 0) {
+                    <div class="p-6 text-sm text-ft-muted">
+                      No hay solicitudes pendientes en este proyecto.
+                    </div>
+                  } @else {
+                    <div class="divide-y divide-surface-variant">
+                      @for (pending of currentProject.pendingMembers ?? []; track pending.userId) {
+                        <div
+                          class="ft-stagger-item ft-row-interactive px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+                          [style.--stagger-index]="$index"
+                        >
+                          <div class="flex items-center gap-3">
+                            <span
+                              class="ft-crew-avatar w-9 h-9 bg-surface-container-high border border-ft-accent/60 text-ft-accent font-mono text-xs font-bold flex items-center justify-center shrink-0 rounded-full"
+                              [attr.data-tooltip]="pending.fullName"
+                              tabindex="0"
+                            >
+                              {{ memberInitials(pending.fullName) }}
+                            </span>
+                            <div>
+                              <p class="text-sm font-semibold text-ft-ink">{{ pending.fullName }}</p>
+                              <p class="text-xs text-ft-muted">
+                                {{ pending.email }} · {{ pending.phone }}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <span
+                              class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-[5px]"
+                            >
+                              {{ pending.role }}
+                            </span>
+                            <button
+                              type="button"
+                              data-testid="btn-approve-member"
+                              [disabled]="processingMemberId() === pending.userId"
+                              (click)="approveMember(pending)"
+                              class="ft-btn-tactile px-3.5 py-1.5 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
+                            >
+                              Aceptar
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="btn-reject-member"
+                              [disabled]="processingMemberId() === pending.userId"
+                              (click)="rejectMember(pending)"
+                              class="ft-btn-tactile px-3.5 py-1.5 text-xs font-mono font-semibold uppercase tracking-wider border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
+                            >
+                              Rechazar
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+
+              <div
+                data-testid="approved-members-section"
+                class="bg-surface-container border border-surface-variant rounded-lg overflow-hidden"
+              >
                 <div class="px-5 py-4 border-b border-surface-variant">
                   <h2 class="text-base font-bold text-ft-ink">Miembros de cuadrilla</h2>
                 </div>
                 @if (currentProject.crewMembers.length === 0) {
                   <div class="p-6 text-sm text-ft-muted">
-                    No hay técnicos ni supervisores asignados en esta empresa.
+                    No hay técnicos ni supervisores asignados en este proyecto.
                   </div>
                 } @else {
                   <div class="divide-y divide-surface-variant">
@@ -768,11 +852,24 @@
                             </p>
                           </div>
                         </div>
-                        <span
-                          class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-[5px]"
-                        >
-                          {{ member.role }}
-                        </span>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                          <span
+                            class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-[5px]"
+                          >
+                            {{ member.role }}
+                          </span>
+                          @if (permissions().canManageMembers && member.role !== 'ADMIN') {
+                            <button
+                              type="button"
+                              data-testid="btn-remove-member"
+                              [disabled]="processingMemberId() === member.userId"
+                              (click)="removeMember(member)"
+                              class="ft-btn-tactile px-3 py-1.5 text-xs font-mono font-semibold uppercase tracking-wider border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
+                            >
+                              Sacar del proyecto
+                            </button>
+                          }
+                        </div>
                       </div>
                     }
                   </div>

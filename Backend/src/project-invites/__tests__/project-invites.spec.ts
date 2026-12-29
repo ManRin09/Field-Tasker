@@ -22,6 +22,7 @@ import { DeleteProjectUseCase } from '../../projects/application/use-cases/delet
 import { GetProjectDetailUseCase } from '../../projects/application/use-cases/get-project-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../projects/application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../projects/application/use-cases/list-projects.use-case.js';
+import { ManageProjectMembersUseCase } from '../../projects/application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from '../../projects/application/use-cases/rotate-project-qr.use-case.js';
 import { SubmitTaskFormResponseUseCase } from '../../projects/application/use-cases/submit-task-form-response.use-case.js';
 import { UpdateProjectUseCase } from '../../projects/application/use-cases/update-project.use-case.js';
@@ -661,6 +662,7 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
         { provide: UploadProjectEvidenceUseCase, useValue: {} },
         { provide: RotateProjectQrUseCase, useValue: {} },
         { provide: JoinProjectByInviteUseCase, useValue: {} },
+        { provide: ManageProjectMembersUseCase, useValue: {} },
       ],
     }).compile();
 

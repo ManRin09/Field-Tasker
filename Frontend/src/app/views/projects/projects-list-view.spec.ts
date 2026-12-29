@@ -353,6 +353,11 @@ describe('ProjectsListViewComponent (Real API CRUD + JWT + Rounded UI)', () => {
       expect(el.querySelector('#card-create-project')).toBeNull();
       expect(el.querySelector('[data-testid="btn-edit-project"]')).toBeNull();
       expect(el.querySelector('[data-testid="btn-delete-project"]')).toBeNull();
+      if (role === 'TECH') {
+        expect(el.querySelector('[data-testid="plan-usage-panel"]')).toBeNull();
+      } else {
+        expect(el.querySelector('[data-testid="plan-usage-panel"]')).not.toBeNull();
+      }
 
       fixture.destroy();
     }
