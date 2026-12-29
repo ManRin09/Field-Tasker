@@ -243,7 +243,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(meReq.request.headers.has('Authorization')).toBe(false);
     const projectReq = httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`);
     expect(projectReq.request.withCredentials).toBe(true);
-    const entitlementsReq = httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`);
+    const entitlementsReq = httpMock.expectOne(
+      `${apiBaseUrl}/billing/entitlements?projectId=torre-norte`,
+    );
     expect(entitlementsReq.request.withCredentials).toBe(true);
 
     meReq.flush(buildProfileResponse('ADMIN'));
@@ -266,7 +268,10 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.textContent).toContain('Plan Pro');
     expect(el.querySelector('[data-testid="current-plan-badge"]')?.textContent?.trim()).toBe('PRO');
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('3 / 25');
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('Técnicos (proyecto)');
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('4 / 20');
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('Supervisores (proyecto)');
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('1 / 5');
 
     const qrBtn = el.querySelector('#btn-invite-qr') as HTMLButtonElement;
     expect(qrBtn).not.toBeNull();
@@ -329,7 +334,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('SUPERVISOR'));
     httpMock
-      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
@@ -360,7 +365,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN'));
     httpMock
-      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
@@ -387,8 +392,33 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     httpMock
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
+      .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
     expect(el.textContent).toContain('Solicitud de Ana Pendiente aprobada.');
+
+    // Approve hitting per-project limit (403 PLAN_LIMIT_REACHED maxTechnicians) shows upgrade notice
+    (el.querySelector('[data-testid="btn-approve-member"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte/members/user-pending/approve`)
+      .flush(
+        {
+          success: false,
+          statusCode: 403,
+          code: 'PLAN_LIMIT_REACHED',
+          limit: 'maxTechnicians',
+          message: 'Has alcanzado el límite máximo de técnicos aprobados en este proyecto.',
+          path: '/projects/torre-norte/members/user-pending/approve',
+          requestId: 'req-tech-limit',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    harness.detectChanges();
+    expect(el.querySelector('[data-testid="plan-upgrade-notice"]')?.textContent).toContain(
+      'técnicos aprobados en este proyecto',
+    );
 
     // Reject pending member
     (el.querySelector('[data-testid="btn-reject-member"]') as HTMLButtonElement).click();
@@ -436,7 +466,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN'));
     httpMock
-      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
     expect(el.textContent).toContain('Rol de Luis Técnico actualizado a Supervisor.');
@@ -480,6 +510,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     httpMock
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
+      .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
     expect(el.textContent).toContain('Se revocó el acceso de Luis Técnico a este proyecto.');
   });
@@ -493,7 +526,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('TECH'));
     httpMock
-      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
@@ -529,7 +562,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN', 'tenant-999'));
     httpMock
-      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
@@ -547,7 +580,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
       .flush(buildProjectDetailResponse('ADMIN'));
     httpMock
-      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
       .flush(buildEntitlementsResponse('BASIC'));
     harness.detectChanges();
 
@@ -604,7 +637,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
         data: { ...detail.data, qrJoinUrl: badUrl },
       });
       httpMock
-        .expectOne(`${apiBaseUrl}/billing/entitlements`)
+        .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
         .flush(buildEntitlementsResponse('PRO'));
       harness.detectChanges();
 

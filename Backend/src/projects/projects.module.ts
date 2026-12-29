@@ -114,8 +114,8 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
         repo: ProjectsRepositoryPort,
         entitlementsService: EntitlementsService,
       ) =>
-        new ManageProjectMembersUseCase(repo, (tenantId, role) =>
-          entitlementsService.assertCanAddMember(tenantId, role),
+        new ManageProjectMembersUseCase(repo, (tenantId, role, projectId) =>
+          entitlementsService.assertCanAddMember(tenantId, role, projectId),
         ),
       inject: [PROJECTS_REPOSITORY_PORT, EntitlementsService],
     },
@@ -125,8 +125,8 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
         repo: ProjectsRepositoryPort,
         entitlementsService: EntitlementsService,
       ) =>
-        new JoinProjectByInviteUseCase(repo, (tenantId, role) =>
-          entitlementsService.assertCanAddMember(tenantId, role),
+        new JoinProjectByInviteUseCase(repo, (tenantId, role, projectId) =>
+          entitlementsService.assertCanAddMember(tenantId, role, projectId),
         ),
       inject: [PROJECTS_REPOSITORY_PORT, EntitlementsService],
     },

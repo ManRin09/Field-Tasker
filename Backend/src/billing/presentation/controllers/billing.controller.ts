@@ -9,6 +9,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
@@ -47,8 +48,12 @@ export class BillingController {
   @Get('entitlements')
   async getTenantEntitlements(
     @CurrentUser() actor: AuthenticatedUser,
+    @Query('projectId') projectId?: string,
   ): Promise<TenantEntitlementsDto> {
-    return this.entitlementsService.getTenantEntitlements(actor.tenantId);
+    return this.entitlementsService.getTenantEntitlements(
+      actor.tenantId,
+      projectId,
+    );
   }
 
   @Roles(UserRole.ADMIN)

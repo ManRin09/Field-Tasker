@@ -1006,7 +1006,7 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
     ).resolves.toMatchObject({ previousRole: 'SUPERVISOR', role: 'TECH', changed: true });
     expect(usersTable.get('tech-1')?.role).toBe('TECH');
 
-    // (c) Block promotion when plan maxSupervisors limit is reached
+    // (c) Block promotion when plan maxSupervisors limit is reached for that project
     usersTable.set('sup-2', { id: 'sup-2', fullName: 'Sup Dos', email: 'sup2@company1.com', phone: '5', role: 'SUPERVISOR', isActive: true });
     await expect(
       manageMembers.updateMemberRole(admin, 'prj-assigned', 'tech-1', 'SUPERVISOR'),
@@ -1015,5 +1015,71 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       response: expect.objectContaining({ code: 'PLAN_LIMIT_REACHED', limit: 'maxSupervisors' }),
     });
     expect(usersTable.get('tech-1')?.role).toBe('TECH');
+
+    // (e) Per-project quota isolation: Project A full does NOT block approving or promoting in Project B
+    const projectLimitChecker = vi.fn(async (_tenantId: string, role: 'TECH' | 'SUPERVISOR', projectId: string) => {
+      if (projectId === 'prj-a' && role === 'SUPERVISOR') {
+        throw new ForbiddenException({
+          code: 'PLAN_LIMIT_REACHED',
+          limit: 'maxSupervisors',
+          message: 'Has alcanzado el límite máximo de supervisores aprobados en este proyecto.',
+        });
+      }
+      if (projectId === 'prj-a' && role === 'TECH') {
+        throw new ForbiddenException({
+          code: 'PLAN_LIMIT_REACHED',
+          limit: 'maxTechnicians',
+          message: 'Has alcanzado el límite máximo de técnicos aprobados en este proyecto.',
+        });
+      }
+    });
+    const scopedMembersRepo: ProjectsRepositoryPort = {
+      ...createInMemoryRepo([
+        { ...buildFixtureProjects().assignedProject, id: 'prj-a' },
+        { ...buildFixtureProjects().assignedProject, id: 'prj-b' },
+      ]),
+      findMemberInTenant: vi.fn(async (projectId: string, _tenantId: string, userId: string) => ({
+        projectId,
+        userId,
+        fullName: 'Miembro Prueba',
+        role: (userId === 'pending-tech' ? 'TECH' : 'TECH') as UserRole,
+        status: (userId === 'pending-tech' ? 'PENDING' : 'APPROVED') as 'PENDING' | 'APPROVED',
+      })),
+      updateMemberStatusInTenant: vi.fn(async (projectId: string, _tenantId: string, userId: string, status: 'APPROVED' | 'REJECTED') => ({
+        projectId,
+        userId,
+        status,
+        role: 'TECH' as UserRole,
+      })),
+      updateMemberRoleInTenant: vi.fn(async (projectId: string, _tenantId: string, userId: string, role: 'TECH' | 'SUPERVISOR') => ({
+        projectId,
+        userId,
+        role,
+      })),
+    };
+    const scopedManageMembers = new ManageProjectMembersUseCase(scopedMembersRepo, projectLimitChecker);
+
+    // Approve pending TECH: blocked in prj-a, allowed in prj-b
+    await expect(
+      scopedManageMembers.approveMember(admin, 'prj-a', 'pending-tech'),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'PLAN_LIMIT_REACHED', limit: 'maxTechnicians' }),
+    });
+    await expect(
+      scopedManageMembers.approveMember(admin, 'prj-b', 'pending-tech'),
+    ).resolves.toMatchObject({ projectId: 'prj-b', userId: 'pending-tech', status: 'APPROVED' });
+
+    // Promote TECH -> SUPERVISOR: blocked in prj-a, allowed in prj-b
+    await expect(
+      scopedManageMembers.updateMemberRole(admin, 'prj-a', 'tech-1', 'SUPERVISOR'),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'PLAN_LIMIT_REACHED', limit: 'maxSupervisors' }),
+    });
+    await expect(
+      scopedManageMembers.updateMemberRole(admin, 'prj-b', 'tech-1', 'SUPERVISOR'),
+    ).resolves.toMatchObject({ projectId: 'prj-b', userId: 'tech-1', role: 'SUPERVISOR', changed: true });
+    expect(projectLimitChecker).toHaveBeenCalledWith('company-1', 'SUPERVISOR', 'prj-b');
   });
 });

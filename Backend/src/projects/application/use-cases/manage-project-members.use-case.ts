@@ -12,6 +12,7 @@ import type { ProjectsRepositoryPort } from '../../domain/ports/projects.reposit
 export type MemberRoleLimitChecker = (
   tenantId: string,
   role: 'TECH' | 'SUPERVISOR',
+  projectId: string,
 ) => Promise<void>;
 
 export interface UpdateProjectMemberStatusResult {
@@ -107,7 +108,11 @@ export class ManageProjectMembersUseCase {
     }
 
     if (this.assertCanChangeMemberRole) {
-      await this.assertCanChangeMemberRole(actor.tenantId, targetRole);
+      await this.assertCanChangeMemberRole(
+        actor.tenantId,
+        targetRole,
+        project.id,
+      );
     }
 
     const updated = await this.projectsRepository.updateMemberRoleInTenant(
@@ -176,6 +181,35 @@ export class ManageProjectMembersUseCase {
     this.assertAdmin(actor);
     const project = await this.requireProjectInTenant(actor, projectId);
     const normalizedUserId = targetUserId.trim();
+
+    if (status === 'APPROVED' && this.projectsRepository.findMemberInTenant) {
+      const member = await this.projectsRepository.findMemberInTenant(
+        project.id,
+        actor.tenantId,
+        normalizedUserId,
+      );
+      if (!member) {
+        throw new ProjectMemberNotFoundError(normalizedUserId);
+      }
+      if (member.status === 'APPROVED') {
+        return {
+          projectId: project.id,
+          userId: normalizedUserId,
+          status: 'APPROVED',
+          role: member.role,
+        };
+      }
+      if (
+        this.assertCanChangeMemberRole &&
+        (member.role === 'TECH' || member.role === 'SUPERVISOR')
+      ) {
+        await this.assertCanChangeMemberRole(
+          actor.tenantId,
+          member.role,
+          project.id,
+        );
+      }
+    }
 
     if (!this.projectsRepository.updateMemberStatusInTenant) {
       throw new ProjectMemberNotFoundError(normalizedUserId);

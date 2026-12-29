@@ -17,6 +17,8 @@ interface UsageMetricItem {
   readonly percent: number;
   readonly reached: boolean;
   readonly warning: boolean;
+  readonly isPerProjectHint: boolean;
+  readonly displayText: string;
 }
 
 @Component({
@@ -31,6 +33,7 @@ export class PlanUsageBarComponent {
   readonly upgradeNotice = input<PlanUpgradeNotice | null>(null);
   readonly canManageBilling = input<boolean>(false);
   readonly compact = input<boolean>(false);
+  readonly scope = input<'tenant' | 'project'>('tenant');
 
   readonly dismissNotice = output<void>();
 
@@ -45,44 +48,75 @@ export class PlanUsageBarComponent {
       return [];
     }
 
-    const items: Array<{ key: string; label: string; used: number; max: number | null }> = [
+    const isProjectScope = this.scope() === 'project';
+    const items: Array<{
+      key: string;
+      label: string;
+      used: number;
+      max: number | null;
+      perProjectHint: boolean;
+    }> = [
       {
         key: 'projects',
         label: 'Proyectos',
         used: data.usage.projects,
         max: data.limits.maxProjects,
+        perProjectHint: false,
       },
       {
         key: 'technicians',
-        label: 'Técnicos',
+        label: isProjectScope ? 'Técnicos (proyecto)' : 'Técnicos',
         used: data.usage.technicians,
         max: data.limits.maxTechnicians,
+        perProjectHint: !isProjectScope,
       },
       {
         key: 'supervisors',
-        label: 'Supervisores',
+        label: isProjectScope ? 'Supervisores (proyecto)' : 'Supervisores',
         used: data.usage.supervisors,
         max: data.limits.maxSupervisors,
+        perProjectHint: !isProjectScope,
       },
       {
         key: 'evidences',
         label: 'Evidencias / mes',
         used: data.usage.evidencesThisMonth,
         max: data.limits.maxEvidencesPerMonth,
+        perProjectHint: false,
       },
     ];
 
     return items.map((item) => {
       const unlimited = isUnlimited(item.max);
+      if (item.perProjectHint) {
+        return {
+          key: item.key,
+          label: item.label,
+          used: item.used,
+          max: item.max,
+          unlimited,
+          percent: 0,
+          reached: false,
+          warning: false,
+          isPerProjectHint: true,
+          displayText: unlimited ? 'Ilimitado / proyecto' : `Hasta ${item.max} / proyecto`,
+        };
+      }
+
       const percent = computeUsagePercent(item.used, item.max);
       const reached = !unlimited && item.max !== null && item.used >= item.max;
       const warning = !unlimited && !reached && percent >= 80;
       return {
-        ...item,
+        key: item.key,
+        label: item.label,
+        used: item.used,
+        max: item.max,
         unlimited,
         percent,
         reached,
         warning,
+        isPerProjectHint: false,
+        displayText: unlimited ? `${item.used} / Ilimitado` : `${item.used} / ${item.max}`,
       };
     });
   });

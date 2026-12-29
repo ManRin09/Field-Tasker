@@ -89,26 +89,29 @@
               class="font-mono text-xs font-bold"
               [class.text-red-400]="metric.reached"
               [class.text-amber-300]="metric.warning"
-              [class.text-ft-ink]="!metric.reached && !metric.warning"
+              [class.text-secondary]="metric.isPerProjectHint"
+              [class.text-ft-ink]="!metric.reached && !metric.warning && !metric.isPerProjectHint"
             >
-              @if (metric.unlimited) {
-                {{ metric.used }} / Ilimitado
-              } @else {
-                {{ metric.used }} / {{ metric.max }}
-              }
+              {{ metric.displayText }}
             </span>
           </div>
 
-          <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
-            <div
-              class="ft-progress-fill h-full rounded-[4px]"
-              [class.bg-red-500]="metric.reached"
-              [class.bg-amber-400]="metric.warning"
-              [class.bg-primary-container]="!metric.reached && !metric.warning && !metric.unlimited"
-              [class.bg-emerald-500]="metric.unlimited"
-              [style.width.%]="metric.unlimited ? 100 : metric.percent"
-            ></div>
-          </div>
+          @if (metric.isPerProjectHint) {
+            <p class="font-mono text-[10px] text-ft-muted">
+              Cupo independiente por proyecto
+            </p>
+          } @else {
+            <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
+              <div
+                class="ft-progress-fill h-full rounded-[4px]"
+                [class.bg-red-500]="metric.reached"
+                [class.bg-amber-400]="metric.warning"
+                [class.bg-primary-container]="!metric.reached && !metric.warning && !metric.unlimited"
+                [class.bg-emerald-500]="metric.unlimited"
+                [style.width.%]="metric.unlimited ? 100 : metric.percent"
+              ></div>
+            </div>
+          }
         </div>
       }
     </div>

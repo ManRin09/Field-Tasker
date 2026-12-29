@@ -21,6 +21,7 @@ function extractInviteCode(rawInput: string): string {
 export type MemberLimitChecker = (
   tenantId: string,
   role: InvitedCrewRole,
+  projectId: string,
 ) => Promise<void>;
 
 export class JoinProjectByInviteUseCase {
@@ -89,7 +90,7 @@ export class JoinProjectByInviteUseCase {
 
     // Technicians and invited supervisors never pay; limits belong to the ADMIN's tenant.
     if (this.assertCanAddMember) {
-      await this.assertCanAddMember(match.tenantId, role);
+      await this.assertCanAddMember(match.tenantId, role, match.projectId);
     }
 
     const normalizedEmail = input.email.trim().toLowerCase();

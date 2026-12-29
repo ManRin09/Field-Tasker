@@ -602,7 +602,7 @@ export class ProjectDetailViewComponent {
           this.entitlementsService.dismissUpgradeNotice();
           this.actionFeedback.set(`Evidencia "${evidence.title}" cargada correctamente.`);
           this.refreshProjectOnly(current.id);
-          this.entitlementsService.refresh();
+          this.entitlementsService.refresh(current.id);
         },
         error: (error: unknown) => {
           const notice = this.entitlementsService.handleEntitlementError(error);
@@ -806,10 +806,16 @@ export class ProjectDetailViewComponent {
       .pipe(finalize(() => this.processingMemberId.set(null)))
       .subscribe({
         next: () => {
+          this.entitlementsService.dismissUpgradeNotice();
           this.actionFeedback.set(`Solicitud de ${member.fullName} aprobada.`);
           this.refreshProjectOnly(current.id);
+          this.entitlementsService.refresh(current.id);
         },
         error: (error: unknown) => {
+          const notice = this.entitlementsService.handleEntitlementError(error);
+          if (notice) {
+            return;
+          }
           this.actionError.set(
             error instanceof ApiRequestError
               ? error.message
@@ -890,7 +896,7 @@ export class ProjectDetailViewComponent {
             `Rol de ${member.fullName} actualizado a ${roleLabel}.`,
           );
           this.refreshProjectOnly(current.id);
-          this.entitlementsService.refresh();
+          this.entitlementsService.refresh(current.id);
         },
         error: (error: unknown) => {
           if (selectEl) {
@@ -932,6 +938,7 @@ export class ProjectDetailViewComponent {
             `Se revocó el acceso de ${member.fullName} a este proyecto.`,
           );
           this.refreshProjectOnly(current.id);
+          this.entitlementsService.refresh(current.id);
         },
         error: (error: unknown) => {
           this.actionError.set(
@@ -1033,7 +1040,9 @@ export class ProjectDetailViewComponent {
     forkJoin({
       profile: this.projectsService.getAuthProfile(),
       project: this.projectsService.getProjectDetail(projectId),
-      entitlements: this.entitlementsService.fetchEntitlements().pipe(catchError(() => of(null))),
+      entitlements: this.entitlementsService
+        .fetchEntitlements(projectId)
+        .pipe(catchError(() => of(null))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

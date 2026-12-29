@@ -5,7 +5,11 @@ import {
   Optional,
   forwardRef,
 } from '@nestjs/common';
-import { SubscriptionStatus, UserRole } from '@prisma/client';
+import {
+  ProjectMemberStatus,
+  SubscriptionStatus,
+  UserRole,
+} from '@prisma/client';
 import {
   PROJECTS_REPOSITORY_PORT,
   type ProjectsRepositoryPort,
@@ -34,6 +38,7 @@ export interface TenantEntitlementsDto {
   readonly plan: BillingPlanCode;
   readonly planName: string;
   readonly status: SubscriptionStatus | 'INACTIVE';
+  readonly projectId?: string | null;
   readonly limits: PlanNumericLimits;
   readonly usage: TenantEntitlementUsage;
   readonly features: PlanFeatureFlags;
@@ -43,9 +48,9 @@ const LIMIT_MESSAGES: Readonly<Record<NumericLimitKey, string>> = {
   maxProjects:
     'Has alcanzado el límite máximo de proyectos incluidos en tu plan actual. Actualiza tu plan para crear más proyectos.',
   maxSupervisors:
-    'Has alcanzado el límite máximo de supervisores incluidos en tu plan actual. Actualiza tu plan para invitar más supervisores.',
+    'Has alcanzado el límite máximo de supervisores aprobados en este proyecto para tu plan actual. Actualiza tu plan para sumar más supervisores a este proyecto.',
   maxTechnicians:
-    'Has alcanzado el límite máximo de técnicos activos incluidos en tu plan actual. Las cuentas de técnico no pagan; actualiza el plan de la empresa para sumar más técnicos.',
+    'Has alcanzado el límite máximo de técnicos aprobados en este proyecto para tu plan actual. Las cuentas de técnico no pagan; actualiza el plan de la empresa para sumar más técnicos a este proyecto.',
   maxEvidencesPerMonth:
     'Has alcanzado el límite mensual de evidencias de tu plan actual. Actualiza tu plan para continuar subiendo evidencias este mes.',
 };
@@ -72,8 +77,10 @@ export class EntitlementsService {
 
   async getTenantEntitlements(
     tenantId: string,
+    projectId?: string,
   ): Promise<TenantEntitlementsDto> {
     const normalizedTenantId = tenantId.trim();
+    const normalizedProjectId = projectId?.trim() || null;
 
     const [subscription, supervisorCount, technicianCount, projectStats] =
       await Promise.all([
@@ -81,20 +88,20 @@ export class EntitlementsService {
           where: { tenantId: normalizedTenantId },
           select: { planCode: true, status: true },
         }),
-        this.prisma.user.count({
-          where: {
-            tenantId: normalizedTenantId,
-            role: UserRole.SUPERVISOR,
-            isActive: true,
-          },
-        }),
-        this.prisma.user.count({
-          where: {
-            tenantId: normalizedTenantId,
-            role: UserRole.TECH,
-            isActive: true,
-          },
-        }),
+        normalizedProjectId
+          ? this.countProjectMembersByRole(
+              normalizedTenantId,
+              normalizedProjectId,
+              UserRole.SUPERVISOR,
+            )
+          : Promise.resolve(0),
+        normalizedProjectId
+          ? this.countProjectMembersByRole(
+              normalizedTenantId,
+              normalizedProjectId,
+              UserRole.TECH,
+            )
+          : Promise.resolve(0),
         this.projectsRepository?.getTenantUsageStats
           ? this.projectsRepository.getTenantUsageStats(normalizedTenantId)
           : Promise.resolve({ projects: 0, evidencesThisMonth: 0 }),
@@ -109,6 +116,7 @@ export class EntitlementsService {
       plan: planConfig.code,
       planName: planConfig.displayName,
       status,
+      projectId: normalizedProjectId,
       limits: { ...planConfig.limits },
       usage: {
         projects: projectStats.projects,
@@ -118,6 +126,27 @@ export class EntitlementsService {
       },
       features: { ...planConfig.features },
     };
+  }
+
+  private async countProjectMembersByRole(
+    tenantId: string,
+    projectId: string,
+    role: UserRole,
+  ): Promise<number> {
+    const normalizedProjectId = projectId.trim();
+    return this.prisma.projectMember.count({
+      where: {
+        status: ProjectMemberStatus.APPROVED,
+        project: {
+          tenantId,
+          OR: [{ id: normalizedProjectId }, { code: normalizedProjectId }],
+        },
+        user: {
+          role,
+          isActive: true,
+        },
+      },
+    });
   }
 
   async assertCanCreateProject(tenantId: string): Promise<void> {
@@ -137,10 +166,20 @@ export class EntitlementsService {
   async assertCanAddMember(
     tenantId: string,
     role: MemberEntitlementRole,
+    projectId?: string,
   ): Promise<void> {
     const normalizedRole = role.trim().toUpperCase();
-    const entitlements = await this.getTenantEntitlements(tenantId);
+    const normalizedProjectId = projectId?.trim() || undefined;
+    const entitlements = await this.getTenantEntitlements(
+      tenantId,
+      normalizedProjectId,
+    );
     this.assertActiveSubscription(entitlements);
+
+    // Technician and supervisor caps are enforced strictly per project (APPROVED members only).
+    if (!normalizedProjectId) {
+      return;
+    }
 
     if (normalizedRole === 'SUPERVISOR') {
       const limit = entitlements.limits.maxSupervisors;

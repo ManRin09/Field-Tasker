@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, of, tap, type Observable } from 'rxjs';
 import { API_BASE_URL } from '../core/config/api.config';
@@ -20,6 +20,7 @@ export class EntitlementsService {
   private readonly entitlementsSignal = signal<TenantEntitlements | null>(null);
   private readonly loadingSignal = signal(false);
   private readonly upgradeNoticeSignal = signal<PlanUpgradeNotice | null>(null);
+  private activeProjectId: string | null = null;
 
   readonly entitlements = this.entitlementsSignal.asReadonly();
   readonly loading = this.loadingSignal.asReadonly();
@@ -30,9 +31,16 @@ export class EntitlementsService {
     return current ? formatPlanDisplayName(current.planName || current.plan) : null;
   });
 
-  fetchEntitlements(): Observable<TenantEntitlements> {
+  fetchEntitlements(projectId?: string): Observable<TenantEntitlements> {
+    const normalizedProjectId = projectId?.trim() || null;
+    this.activeProjectId = normalizedProjectId;
     this.loadingSignal.set(true);
-    return this.http.get<TenantEntitlements>(`${this.apiBaseUrl}/billing/entitlements`).pipe(
+
+    const options = normalizedProjectId
+      ? { params: new HttpParams().set('projectId', normalizedProjectId) }
+      : {};
+
+    return this.http.get<TenantEntitlements>(`${this.apiBaseUrl}/billing/entitlements`, options).pipe(
       tap({
         next: (data) => {
           this.entitlementsSignal.set(data);
@@ -45,8 +53,10 @@ export class EntitlementsService {
     );
   }
 
-  refresh(): void {
-    this.fetchEntitlements()
+  refresh(projectId?: string): void {
+    const targetProjectId =
+      projectId !== undefined ? projectId : (this.activeProjectId ?? undefined);
+    this.fetchEntitlements(targetProjectId)
       .pipe(catchError(() => of(null)))
       .subscribe();
   }
@@ -98,5 +108,6 @@ export class EntitlementsService {
     this.entitlementsSignal.set(null);
     this.loadingSignal.set(false);
     this.upgradeNoticeSignal.set(null);
+    this.activeProjectId = null;
   }
 }

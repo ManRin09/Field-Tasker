@@ -39,6 +39,7 @@ export interface TenantEntitlements {
   readonly plan: BillingPlanCode;
   readonly planName: string;
   readonly status: 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'EXPIRED' | 'INACTIVE';
+  readonly projectId?: string | null;
   readonly limits: PlanNumericLimits;
   readonly usage: TenantEntitlementUsage;
   readonly features: PlanFeatureFlags;

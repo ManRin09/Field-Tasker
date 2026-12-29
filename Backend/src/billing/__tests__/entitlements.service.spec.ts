@@ -1,6 +1,10 @@
 import { type ArgumentsHost, type ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { SubscriptionStatus, UserRole } from '@prisma/client';
+import {
+  ProjectMemberStatus,
+  SubscriptionStatus,
+  UserRole,
+} from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpExceptionFilter } from '../../core/filters/http-exception.filter.js';
 import type { ProjectsRepositoryPort } from '../../projects/domain/ports/projects.repository.port.js';
@@ -12,24 +16,45 @@ import { PLAN_LIMITS } from '../plan-limits.js';
 function createPrismaMock(options: {
   planCode?: 'BASIC' | 'PRO' | 'PRO_PLUS';
   status?: SubscriptionStatus;
-  supervisors?: number;
-  technicians?: number;
+  membersByProject?: Record<
+    string,
+    {
+      supervisors?: number;
+      technicians?: number;
+      pending?: number;
+      rejected?: number;
+    }
+  >;
 }) {
   const {
     planCode = 'BASIC',
     status = SubscriptionStatus.ACTIVE,
-    supervisors = 0,
-    technicians = 0,
+    membersByProject = {},
   } = options;
 
   return {
     subscription: {
       findUnique: vi.fn().mockResolvedValue({ planCode, status }),
     },
-    user: {
+    projectMember: {
       count: vi.fn(
-        async (args: { where?: { role?: UserRole } }) =>
-          args.where?.role === UserRole.SUPERVISOR ? supervisors : technicians,
+        async (args: {
+          where?: {
+            status?: ProjectMemberStatus;
+            project?: { OR?: Array<{ id?: string; code?: string }> };
+            user?: { role?: UserRole };
+          };
+        }) => {
+          if (args.where?.status !== ProjectMemberStatus.APPROVED) {
+            return 0;
+          }
+          const projectId = args.where.project?.OR?.[0]?.id ?? '';
+          const entry = membersByProject[projectId];
+          if (!entry) return 0;
+          return args.where.user?.role === UserRole.SUPERVISOR
+            ? (entry.supervisors ?? 0)
+            : (entry.technicians ?? 0);
+        },
       ),
     },
   } as unknown as PrismaService;
@@ -77,18 +102,28 @@ describe('PLAN_LIMITS matrix', () => {
 });
 
 describe('EntitlementsService', () => {
-  it('returns plan, status, limits, real usage, and features for a tenant', async () => {
+  it('returns plan, status, limits, real per-project usage, and features for a tenant', async () => {
     const service = new EntitlementsService(
-      createPrismaMock({ planCode: 'PRO', supervisors: 2, technicians: 7 }),
+      createPrismaMock({
+        planCode: 'PRO',
+        membersByProject: {
+          'prj-a': { supervisors: 2, technicians: 7, pending: 4, rejected: 2 },
+          'prj-b': { supervisors: 1, technicians: 3 },
+        },
+      }),
       createProjectsRepoMock(4, 120),
     );
 
-    const result = await service.getTenantEntitlements('tenant-pro');
+    const projectResult = await service.getTenantEntitlements(
+      'tenant-pro',
+      'prj-a',
+    );
 
-    expect(result).toEqual({
+    expect(projectResult).toEqual({
       plan: 'PRO',
       planName: 'PRO',
       status: 'ACTIVE',
+      projectId: 'prj-a',
       limits: PLAN_LIMITS.PRO.limits,
       usage: {
         projects: 4,
@@ -97,6 +132,15 @@ describe('EntitlementsService', () => {
         evidencesThisMonth: 120,
       },
       features: PLAN_LIMITS.PRO.features,
+    });
+
+    const tenantResult = await service.getTenantEntitlements('tenant-pro');
+    expect(tenantResult.projectId).toBeNull();
+    expect(tenantResult.usage).toEqual({
+      projects: 4,
+      supervisors: 0,
+      technicians: 0,
+      evidencesThisMonth: 120,
     });
   });
 
@@ -126,14 +170,21 @@ describe('EntitlementsService', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('enforces maxSupervisors and maxTechnicians limits against the ADMIN tenant', async () => {
+  it('enforces maxSupervisors and maxTechnicians strictly per project (APPROVED only), so Project A full does not block Project B', async () => {
     const service = new EntitlementsService(
-      createPrismaMock({ planCode: 'BASIC', supervisors: 1, technicians: 5 }),
-      createProjectsRepoMock(1, 0),
+      createPrismaMock({
+        planCode: 'BASIC',
+        membersByProject: {
+          'prj-a': { supervisors: 1, technicians: 5, pending: 3, rejected: 1 },
+          'prj-b': { supervisors: 0, technicians: 0 },
+        },
+      }),
+      createProjectsRepoMock(2, 0),
     );
 
+    // Project A is at limit -> blocked
     await expect(
-      service.assertCanAddMember('tenant-basic', 'SUPERVISOR'),
+      service.assertCanAddMember('tenant-basic', 'SUPERVISOR', 'prj-a'),
     ).rejects.toMatchObject({
       status: 403,
       response: expect.objectContaining({
@@ -143,7 +194,7 @@ describe('EntitlementsService', () => {
     });
 
     await expect(
-      service.assertCanAddMember('tenant-basic', 'TECHNICIAN'),
+      service.assertCanAddMember('tenant-basic', 'TECHNICIAN', 'prj-a'),
     ).rejects.toMatchObject({
       status: 403,
       response: expect.objectContaining({
@@ -151,6 +202,20 @@ describe('EntitlementsService', () => {
         limit: 'maxTechnicians',
       }),
     });
+
+    // Project B has independent quota -> allowed
+    await expect(
+      service.assertCanAddMember('tenant-basic', 'SUPERVISOR', 'prj-b'),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      service.assertCanAddMember('tenant-basic', 'TECHNICIAN', 'prj-b'),
+    ).resolves.toBeUndefined();
+
+    // Standalone check without projectId only verifies active subscription
+    await expect(
+      service.assertCanAddMember('tenant-basic', 'SUPERVISOR'),
+    ).resolves.toBeUndefined();
   });
 
   it('enforces maxEvidencesPerMonth limit on BASIC', async () => {

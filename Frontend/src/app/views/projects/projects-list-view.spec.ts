@@ -184,6 +184,12 @@ describe('ProjectsListViewComponent (Real API CRUD + JWT + Rounded UI)', () => {
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).not.toContain(
       'ACTIVE',
     );
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain(
+      'Hasta 20 / proyecto',
+    );
+    expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain(
+      'Hasta 5 / proyecto',
+    );
 
     // Footer must NOT include the removed left tagline
     const footer = el.querySelector('footer');
