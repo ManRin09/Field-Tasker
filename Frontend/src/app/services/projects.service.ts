@@ -119,6 +119,32 @@ export class ProjectsService {
     );
   }
 
+  updateProjectMemberRole(
+    projectId: string,
+    userId: string,
+    role: 'TECH' | 'SUPERVISOR',
+  ): Observable<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly previousRole: string;
+    readonly role: 'TECH' | 'SUPERVISOR';
+    readonly changed: boolean;
+  }> {
+    return this.http.patch<{
+      readonly projectId: string;
+      readonly userId: string;
+      readonly previousRole: string;
+      readonly role: 'TECH' | 'SUPERVISOR';
+      readonly changed: boolean;
+    }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/role`,
+      { role },
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
   createProject(payload: CreateProjectPayload): Observable<ProjectDetail> {
     return this.http.post<ProjectDetail>(`${this.apiBaseUrl}/projects`, payload, {
       context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),

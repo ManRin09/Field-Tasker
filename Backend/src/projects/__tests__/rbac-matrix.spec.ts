@@ -1,6 +1,8 @@
 import { type ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { UserRole } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { describe, expect, it, vi } from 'vitest';
 import { RolesGuard } from '../../core/guards/roles.guard.js';
 import type { AuthenticatedRequest } from '../../core/types/authenticated-user.type.js';
@@ -28,6 +30,7 @@ import type { ProjectsRepositoryPort } from '../domain/ports/projects.repository
 import { PrismaProjectsRepository } from '../infrastructure/persistence/prisma-projects.repository.js';
 import type { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { ProjectsController } from '../presentation/controllers/projects.controller.js';
+import { UpdateProjectMemberRoleRequestDto } from '../presentation/dto/project-requests.dto.js';
 import { TasksController } from '../presentation/controllers/tasks.controller.js';
 
 function buildFixtureProjects(): {
@@ -592,6 +595,7 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       [ProjectsController, 'deleteProject'],
       [ProjectsController, 'approveMember'],
       [ProjectsController, 'rejectMember'],
+      [ProjectsController, 'updateMemberRole'],
       [ProjectsController, 'removeMember'],
       [ProjectsController, 'deleteTask'],
       [TasksController, 'deleteTask'],
@@ -863,5 +867,153 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
     expect(await prismaList.execute(supervisor)).toEqual([]);
     await expect(prismaDetail.execute(tech, 'prj-assigned')).rejects.toBeInstanceOf(ProjectForbiddenError);
     await expect(prismaDetail.execute(supervisor, 'prj-assigned')).rejects.toBeInstanceOf(ProjectForbiddenError);
+  });
+
+  it('allows only ADMIN to switch member role TECH <-> SUPERVISOR, enforces plan limits, and rejects ADMIN assignment', async () => {
+    const usersTable = new Map<
+      string,
+      { id: string; fullName: string; email: string; phone: string; role: UserRole; isActive: boolean }
+    >([
+      ['admin-1', { id: 'admin-1', fullName: 'Admin Uno', email: 'admin@company1.com', phone: '1', role: 'ADMIN', isActive: true }],
+      ['tech-1', { id: 'tech-1', fullName: 'Tech Uno', email: 'tech1@company1.com', phone: '3', role: 'TECH', isActive: true }],
+      ['sup-1', { id: 'sup-1', fullName: 'Sup Uno', email: 'sup1@company1.com', phone: '2', role: 'SUPERVISOR', isActive: true }],
+    ]);
+    const memberships = new Map<string, { projectId: string; userId: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; assignedAt: Date }>([
+      ['prj-assigned:admin-1', { projectId: 'prj-assigned', userId: 'admin-1', status: 'APPROVED', assignedAt: new Date() }],
+      ['prj-assigned:tech-1', { projectId: 'prj-assigned', userId: 'tech-1', status: 'APPROVED', assignedAt: new Date() }],
+      ['prj-assigned:sup-1', { projectId: 'prj-assigned', userId: 'sup-1', status: 'APPROVED', assignedAt: new Date() }],
+    ]);
+    const projectRow = {
+      id: 'prj-assigned',
+      tenantId: 'company-1',
+      code: 'PRJ-A01',
+      name: 'Torre Norte',
+      clientName: 'Cliente A',
+      description: 'CCTV',
+      status: 'ACTIVE',
+      progressPercent: 0,
+      lastActaCode: null,
+      qrInviteCode: 'FTQRA01',
+      invitePlateCode: '123456',
+      address: '',
+      city: 'Bogotá',
+      country: 'Colombia',
+      latitude: null,
+      longitude: null,
+      referenceNotes: '',
+      createdAt: new Date('2026-12-26T15:00:00.000Z'),
+      updatedAt: new Date('2026-12-26T15:00:00.000Z'),
+    };
+    const buildMembersInclude = () =>
+      Array.from(memberships.values()).map((m) => ({
+        ...m,
+        user: usersTable.get(m.userId)!,
+      }));
+
+    const prismaMock = {
+      tenant: { findUnique: vi.fn(async () => ({ name: 'Redes Norte S.A.S.', subscription: null })) },
+      user: {
+        findMany: vi.fn(async () => Array.from(usersTable.values())),
+        updateMany: vi.fn(async ({ where, data }: { where: { id: string; tenantId: string }; data: { role: UserRole } }) => {
+          const user = usersTable.get(where.id);
+          if (!user || where.tenantId !== 'company-1') return { count: 0 };
+          usersTable.set(where.id, { ...user, role: data.role });
+          return { count: 1 };
+        }),
+      },
+      project: {
+        findMany: vi.fn(async () => [{ ...projectRow, members: buildMembersInclude() }]),
+        findFirst: vi.fn(async ({ where }: { where: { tenantId?: unknown } }) =>
+          where.tenantId === 'company-1' ? { ...projectRow, members: buildMembersInclude() } : null,
+        ),
+      },
+      projectMember: {
+        findUnique: vi.fn(async ({ where }: { where: { projectId_userId: { projectId: string; userId: string } } }) => {
+          const m = memberships.get(`${where.projectId_userId.projectId}:${where.projectId_userId.userId}`);
+          return m ? { ...m, user: usersTable.get(m.userId)! } : null;
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const prismaRepo = new PrismaProjectsRepository(prismaMock);
+    const limitChecker = vi.fn(async (_tenantId: string, role: 'TECH' | 'SUPERVISOR') => {
+      if (role === 'SUPERVISOR') {
+        const activeSupervisors = Array.from(usersTable.values()).filter((u) => u.role === 'SUPERVISOR').length;
+        if (activeSupervisors >= 2) {
+          throw new ForbiddenException({
+            code: 'PLAN_LIMIT_REACHED',
+            limit: 'maxSupervisors',
+            message: 'Has alcanzado el límite máximo de supervisores incluidos en tu plan actual.',
+          });
+        }
+      }
+    });
+    const manageMembers = new ManageProjectMembersUseCase(prismaRepo, limitChecker);
+
+    // (d) Reject assigning ADMIN via DTO validation
+    const invalidDto = plainToInstance(UpdateProjectMemberRoleRequestDto, { role: 'ADMIN' });
+    const dtoErrors = await validate(invalidDto);
+    expect(dtoErrors.length).toBeGreaterThan(0);
+
+    // Valid DTO alias normalization ("Técnico" -> "TECH")
+    const validAliasDto = plainToInstance(UpdateProjectMemberRoleRequestDto, { role: 'Técnico' });
+    expect(await validate(validAliasDto)).toHaveLength(0);
+    expect(validAliasDto.toApplicationDto().role).toBe('TECH');
+
+    // (b) SUPERVISOR and TECH receive 403
+    for (const restricted of [supervisor, tech]) {
+      await expect(
+        manageMembers.updateMemberRole(restricted, 'prj-assigned', 'tech-1', 'SUPERVISOR'),
+      ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    }
+
+    // (d) Use case rejects assigning ADMIN or modifying an ADMIN's role
+    await expect(
+      manageMembers.updateMemberRole(admin, 'prj-assigned', 'tech-1', 'ADMIN'),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(
+      manageMembers.updateMemberRole(admin, 'prj-assigned', 'admin-1', 'TECH'),
+    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+
+    // (a) ADMIN promotes TECH -> SUPERVISOR (now 2 supervisors -> hits limit of 2)
+    await expect(
+      manageMembers.updateMemberRole(admin, 'prj-assigned', 'tech-1', 'SUPERVISOR'),
+    ).resolves.toEqual({
+      projectId: 'prj-assigned',
+      userId: 'tech-1',
+      previousRole: 'TECH',
+      role: 'SUPERVISOR',
+      changed: true,
+    });
+    expect(usersTable.get('tech-1')?.role).toBe('SUPERVISOR');
+
+    // Idempotent when already holding the target role (does not trigger limit checker)
+    limitChecker.mockClear();
+    await expect(
+      manageMembers.updateMemberRole(admin, 'prj-assigned', 'tech-1', 'SUPERVISOR'),
+    ).resolves.toEqual({
+      projectId: 'prj-assigned',
+      userId: 'tech-1',
+      previousRole: 'SUPERVISOR',
+      role: 'SUPERVISOR',
+      changed: false,
+    });
+    expect(limitChecker).not.toHaveBeenCalled();
+
+    // Demote back to TECH, then add another supervisor to saturate limit
+    await expect(
+      manageMembers.updateMemberRole(admin, 'prj-assigned', 'tech-1', 'TECH'),
+    ).resolves.toMatchObject({ previousRole: 'SUPERVISOR', role: 'TECH', changed: true });
+    expect(usersTable.get('tech-1')?.role).toBe('TECH');
+
+    // (c) Block promotion when plan maxSupervisors limit is reached
+    usersTable.set('sup-2', { id: 'sup-2', fullName: 'Sup Dos', email: 'sup2@company1.com', phone: '5', role: 'SUPERVISOR', isActive: true });
+    await expect(
+      manageMembers.updateMemberRole(admin, 'prj-assigned', 'tech-1', 'SUPERVISOR'),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'PLAN_LIMIT_REACHED', limit: 'maxSupervisors' }),
+    });
+    expect(usersTable.get('tech-1')?.role).toBe('TECH');
   });
 });

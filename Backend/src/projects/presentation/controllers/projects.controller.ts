@@ -50,6 +50,7 @@ import { ListProjectsUseCase } from '../../application/use-cases/list-projects.u
 import {
   ManageProjectMembersUseCase,
   type RemoveProjectMemberResult,
+  type UpdateProjectMemberRoleResult,
   type UpdateProjectMemberStatusResult,
 } from '../../application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from '../../application/use-cases/rotate-project-qr.use-case.js';
@@ -69,6 +70,7 @@ import {
   JoinProjectByInviteRequestDto,
   ListProjectsQueryDto,
   SubmitTaskFormResponseRequestDto,
+  UpdateProjectMemberRoleRequestDto,
   UpdateProjectRequestDto,
   UpdateTaskStatusRequestDto,
   UploadEvidenceRequestDto,
@@ -284,6 +286,26 @@ export class ProjectsController {
         actor,
         id,
         userId,
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN)
+  @Patch(':id/members/:userId/role')
+  async updateMemberRole(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() body: UpdateProjectMemberRoleRequestDto,
+  ): Promise<UpdateProjectMemberRoleResult> {
+    try {
+      return await this.manageProjectMembersUseCase.updateMemberRole(
+        actor,
+        id,
+        userId,
+        body.toApplicationDto().role,
       );
     } catch (error) {
       this.rethrowDomainError(error);

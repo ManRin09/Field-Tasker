@@ -9,6 +9,11 @@ import {
 } from '../../domain/errors/project-domain.errors.js';
 import type { ProjectsRepositoryPort } from '../../domain/ports/projects.repository.port.js';
 
+export type MemberRoleLimitChecker = (
+  tenantId: string,
+  role: 'TECH' | 'SUPERVISOR',
+) => Promise<void>;
+
 export interface UpdateProjectMemberStatusResult {
   readonly projectId: string;
   readonly userId: string;
@@ -22,8 +27,19 @@ export interface RemoveProjectMemberResult {
   readonly userId: string;
 }
 
+export interface UpdateProjectMemberRoleResult {
+  readonly projectId: string;
+  readonly userId: string;
+  readonly previousRole: ProjectUserRole;
+  readonly role: 'TECH' | 'SUPERVISOR';
+  readonly changed: boolean;
+}
+
 export class ManageProjectMembersUseCase {
-  constructor(private readonly projectsRepository: ProjectsRepositoryPort) {}
+  constructor(
+    private readonly projectsRepository: ProjectsRepositoryPort,
+    private readonly assertCanChangeMemberRole?: MemberRoleLimitChecker,
+  ) {}
 
   async approveMember(
     actor: ProjectActor,
@@ -39,6 +55,79 @@ export class ManageProjectMembersUseCase {
     targetUserId: string,
   ): Promise<UpdateProjectMemberStatusResult> {
     return this.changeMemberStatus(actor, projectId, targetUserId, 'REJECTED');
+  }
+
+  async updateMemberRole(
+    actor: ProjectActor,
+    projectId: string,
+    targetUserId: string,
+    targetRole: string,
+  ): Promise<UpdateProjectMemberRoleResult> {
+    this.assertAdmin(actor);
+
+    if (targetRole !== 'TECH' && targetRole !== 'SUPERVISOR') {
+      throw new ProjectForbiddenError(
+        'Solo se permite asignar el rol TECH o SUPERVISOR.',
+      );
+    }
+
+    const project = await this.requireProjectInTenant(actor, projectId);
+    const normalizedUserId = targetUserId.trim();
+
+    if (
+      !this.projectsRepository.findMemberInTenant ||
+      !this.projectsRepository.updateMemberRoleInTenant
+    ) {
+      throw new ProjectMemberNotFoundError(normalizedUserId);
+    }
+
+    const member = await this.projectsRepository.findMemberInTenant(
+      project.id,
+      actor.tenantId,
+      normalizedUserId,
+    );
+    if (!member) {
+      throw new ProjectMemberNotFoundError(normalizedUserId);
+    }
+
+    if (member.role === 'ADMIN') {
+      throw new ProjectForbiddenError(
+        'No se puede modificar el rol de un administrador.',
+      );
+    }
+
+    if (member.role === targetRole) {
+      return {
+        projectId: project.id,
+        userId: normalizedUserId,
+        previousRole: member.role,
+        role: targetRole,
+        changed: false,
+      };
+    }
+
+    if (this.assertCanChangeMemberRole) {
+      await this.assertCanChangeMemberRole(actor.tenantId, targetRole);
+    }
+
+    const updated = await this.projectsRepository.updateMemberRoleInTenant(
+      project.id,
+      actor.tenantId,
+      normalizedUserId,
+      targetRole,
+      actor.email,
+    );
+    if (!updated) {
+      throw new ProjectMemberNotFoundError(normalizedUserId);
+    }
+
+    return {
+      projectId: project.id,
+      userId: normalizedUserId,
+      previousRole: member.role,
+      role: targetRole,
+      changed: true,
+    };
   }
 
   async removeMember(

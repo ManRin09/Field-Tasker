@@ -110,9 +110,14 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
     },
     {
       provide: ManageProjectMembersUseCase,
-      useFactory: (repo: ProjectsRepositoryPort) =>
-        new ManageProjectMembersUseCase(repo),
-      inject: [PROJECTS_REPOSITORY_PORT],
+      useFactory: (
+        repo: ProjectsRepositoryPort,
+        entitlementsService: EntitlementsService,
+      ) =>
+        new ManageProjectMembersUseCase(repo, (tenantId, role) =>
+          entitlementsService.assertCanAddMember(tenantId, role),
+        ),
+      inject: [PROJECTS_REPOSITORY_PORT, EntitlementsService],
     },
     {
       provide: JoinProjectByInviteUseCase,

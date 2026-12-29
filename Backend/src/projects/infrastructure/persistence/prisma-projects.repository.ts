@@ -990,6 +990,123 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     return 'REMOVED';
   }
 
+  async findMemberInTenant(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly fullName: string;
+    readonly role: ProjectUserRole;
+    readonly status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  } | null> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const member = await this.prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      include: {
+        user: {
+          select: { fullName: true, role: true },
+        },
+      },
+    });
+    if (!member) {
+      return null;
+    }
+
+    return {
+      projectId: existing.id,
+      userId: targetUserId,
+      fullName: member.user.fullName,
+      role: member.user.role as ProjectUserRole,
+      status: member.status,
+    };
+  }
+
+  async updateMemberRoleInTenant(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    role: 'TECH' | 'SUPERVISOR',
+    actorName: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly role: 'TECH' | 'SUPERVISOR';
+  } | null> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const member = await this.prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      include: {
+        user: {
+          select: { fullName: true, role: true },
+        },
+      },
+    });
+    if (!member || member.user.role === UserRole.ADMIN) {
+      return null;
+    }
+
+    const prismaRole =
+      role === 'SUPERVISOR' ? UserRole.SUPERVISOR : UserRole.TECH;
+
+    const updated = await this.prisma.user.updateMany({
+      where: {
+        id: targetUserId,
+        tenantId,
+      },
+      data: { role: prismaRole },
+    });
+    if (updated.count === 0) {
+      return null;
+    }
+
+    const artifacts = this.ensureArtifacts(existing.id);
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'CREW',
+      actorName,
+      summary: `Cambió el rol de ${member.user.fullName} a ${role}.`,
+      occurredAt: new Date().toISOString(),
+    });
+
+    return {
+      projectId: existing.id,
+      userId: targetUserId,
+      role,
+    };
+  }
+
   private ensureArtifacts(projectId: string): RuntimeProjectArtifacts {
     let artifacts = this.artifactsByProjectId.get(projectId);
     if (!artifacts) {

@@ -506,3 +506,19 @@ export class JoinProjectByInviteRequestDto {
     };
   }
 }
+
+export class UpdateProjectMemberRoleRequestDto {
+  @Transform(({ value }: { value: unknown }) => {
+    const normalized = normalizeUserRole(value);
+    return normalized ?? value;
+  })
+  @IsIn(['TECH', 'SUPERVISOR'], {
+    message:
+      'Solo se permite asignar los roles TECH o SUPERVISOR a un miembro del proyecto.',
+  })
+  role: 'TECH' | 'SUPERVISOR';
+
+  toApplicationDto(): { readonly role: 'TECH' | 'SUPERVISOR' } {
+    return { role: this.role };
+  }
+}

@@ -408,6 +408,63 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     harness.detectChanges();
     expect(el.textContent).toContain('Solicitud de Ana Pendiente rechazada.');
 
+    // Change approved member role TECH -> SUPERVISOR
+    const roleSelect = el.querySelector('[data-testid="select-member-role"]') as HTMLSelectElement;
+    expect(roleSelect).not.toBeNull();
+    expect(roleSelect.value).toBe('TECH');
+    roleSelect.value = 'SUPERVISOR';
+    roleSelect.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+
+    const roleReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/torre-norte/members/user-tech/role`,
+    );
+    expect(roleReq.request.method).toBe('PATCH');
+    expect(roleReq.request.body).toEqual({ role: 'SUPERVISOR' });
+    roleReq.flush({
+      success: true,
+      data: {
+        projectId: 'torre-norte',
+        userId: 'user-tech',
+        previousRole: 'TECH',
+        role: 'SUPERVISOR',
+        changed: true,
+      },
+      timestamp: '2026-12-26T16:01:30.000Z',
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements`)
+      .flush(buildEntitlementsResponse('PRO'));
+    harness.detectChanges();
+    expect(el.textContent).toContain('Rol de Luis Técnico actualizado a Supervisor.');
+
+    // Plan limit reached (403 PLAN_LIMIT_REACHED) reverts selector and shows upgrade notice
+    roleSelect.value = 'SUPERVISOR';
+    roleSelect.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte/members/user-tech/role`)
+      .flush(
+        {
+          success: false,
+          statusCode: 403,
+          code: 'PLAN_LIMIT_REACHED',
+          limit: 'maxSupervisors',
+          message: 'Has alcanzado el límite máximo de supervisores incluidos en tu plan actual.',
+          path: '/projects/torre-norte/members/user-tech/role',
+          requestId: 'req-sup-limit',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    harness.detectChanges();
+    expect(roleSelect.value).toBe('TECH');
+    expect(el.querySelector('[data-testid="plan-upgrade-notice"]')?.textContent).toContain(
+      'supervisores',
+    );
+
     // Remove approved member from project
     (el.querySelector('[data-testid="btn-remove-member"]') as HTMLButtonElement).click();
     harness.detectChanges();

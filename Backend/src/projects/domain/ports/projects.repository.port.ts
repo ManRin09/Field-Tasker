@@ -179,5 +179,27 @@ export interface ProjectsRepositoryPort {
     targetUserId: string,
     actorName: string,
   ): Promise<'REMOVED' | 'NOT_FOUND' | 'CANNOT_REMOVE_ADMIN'>;
+  findMemberInTenant?(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly fullName: string;
+    readonly role: ProjectUserRole;
+    readonly status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  } | null>;
+  updateMemberRoleInTenant?(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    role: 'TECH' | 'SUPERVISOR',
+    actorName: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly role: 'TECH' | 'SUPERVISOR';
+  } | null>;
   getTenantUsageStats?(tenantId: string): Promise<TenantProjectUsageStats>;
 }

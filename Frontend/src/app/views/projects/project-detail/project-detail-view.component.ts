@@ -846,6 +846,69 @@ export class ProjectDetailViewComponent {
       });
   }
 
+  protected onMemberRoleChange(
+    member: ProjectCrewMember,
+    nextRoleRaw: string,
+    selectEl?: HTMLSelectElement,
+  ): void {
+    const current = this.project();
+    if (
+      !current ||
+      !this.permissions().canManageMembers ||
+      member.role === 'ADMIN' ||
+      this.processingMemberId()
+    ) {
+      if (selectEl) {
+        selectEl.value = member.role;
+      }
+      return;
+    }
+
+    const nextRole = normalizeUserRole(nextRoleRaw);
+    if (nextRole !== 'TECH' && nextRole !== 'SUPERVISOR') {
+      if (selectEl) {
+        selectEl.value = member.role;
+      }
+      return;
+    }
+
+    if (nextRole === member.role) {
+      return;
+    }
+
+    this.processingMemberId.set(member.userId);
+    this.clearActionBanners();
+
+    this.projectsService
+      .updateProjectMemberRole(current.id, member.userId, nextRole)
+      .pipe(finalize(() => this.processingMemberId.set(null)))
+      .subscribe({
+        next: () => {
+          this.entitlementsService.dismissUpgradeNotice();
+          const roleLabel = nextRole === 'SUPERVISOR' ? 'Supervisor' : 'Técnico';
+          this.actionFeedback.set(
+            `Rol de ${member.fullName} actualizado a ${roleLabel}.`,
+          );
+          this.refreshProjectOnly(current.id);
+          this.entitlementsService.refresh();
+        },
+        error: (error: unknown) => {
+          if (selectEl) {
+            selectEl.value = member.role;
+          }
+          const notice = this.entitlementsService.handleEntitlementError(error);
+          if (notice) {
+            return;
+          }
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible actualizar el rol del miembro.',
+          );
+        },
+      });
+  }
+
   protected removeMember(member: ProjectCrewMember): void {
     const current = this.project();
     if (

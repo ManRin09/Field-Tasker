@@ -825,6 +825,11 @@
               >
                 <div class="px-5 py-4 border-b border-surface-variant">
                   <h2 class="text-base font-bold text-ft-ink">Miembros de cuadrilla</h2>
+                  @if (permissions().canManageMembers) {
+                    <p class="text-xs text-ft-muted mt-0.5">
+                      Cambiar entre Técnico y Supervisor actualiza el rol de la cuenta en tu empresa según el cupo de tu plan.
+                    </p>
+                  }
                 </div>
                 @if (currentProject.crewMembers.length === 0) {
                   <div class="p-6 text-sm text-ft-muted">
@@ -853,12 +858,18 @@
                           </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 shrink-0">
-                          <span
-                            class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-[5px]"
-                          >
-                            {{ member.role }}
-                          </span>
                           @if (permissions().canManageMembers && member.role !== 'ADMIN') {
+                            <select
+                              [value]="member.role"
+                              [disabled]="processingMemberId() === member.userId"
+                              (change)="onMemberRoleChange(member, $any($event.target).value, $any($event.target))"
+                              aria-label="Rol del miembro"
+                              data-testid="select-member-role"
+                              class="ft-input-field ft-focus-ring bg-surface-container-lowest border border-surface-variant px-2.5 py-1.5 text-xs font-mono text-ft-ink rounded-[6px] cursor-pointer disabled:opacity-60"
+                            >
+                              <option value="TECH">Técnico</option>
+                              <option value="SUPERVISOR">Supervisor</option>
+                            </select>
                             <button
                               type="button"
                               data-testid="btn-remove-member"
@@ -868,6 +879,12 @@
                             >
                               Sacar del proyecto
                             </button>
+                          } @else {
+                            <span
+                              class="px-2.5 py-1 font-mono text-xs border border-surface-variant text-secondary rounded-[5px]"
+                            >
+                              {{ member.role }}
+                            </span>
                           }
                         </div>
                       </div>
