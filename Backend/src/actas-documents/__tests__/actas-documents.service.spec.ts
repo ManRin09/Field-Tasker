@@ -1,9 +1,16 @@
-import { ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../core/types/authenticated-user.type.js';
 import type { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { ActasDocumentsService } from '../application/services/actas-documents.service.js';
+import { ActasDocumentsController } from '../presentation/controllers/actas-documents.controller.js';
+import { CreateFolderRequestDto } from '../presentation/dto/actas-documents-requests.dto.js';
 import {
   ACTAS_MODULE_NAME,
   TASK_EVIDENCES_ROOT_FOLDER_NAME,
@@ -471,5 +478,76 @@ describe('ActasDocumentsService', () => {
 
     await service.deleteFile(admin, uploaded.id);
     expect(tenantState.storageUsedBytes).toBe(BigInt(1000));
+  });
+
+  it('validates CreateFolderRequestDto with global ValidationPipe and maps duplicate/invalid errors to 409/400 (never 500)', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    });
+
+    const valid = (await pipe.transform(
+      { name: '  Actas 2026  ', parentId: null, projectId: 'prj-1' },
+      { type: 'body', metatype: CreateFolderRequestDto },
+    )) as CreateFolderRequestDto;
+    expect(valid.name).toBe('Actas 2026');
+    expect(valid.parentId).toBeNull();
+    expect(valid.projectId).toBe('prj-1');
+
+    await expect(
+      pipe.transform(
+        { name: '   ' },
+        { type: 'body', metatype: CreateFolderRequestDto },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const createFolderMock = vi
+      .fn()
+      .mockRejectedValueOnce(new DuplicateFolderNameError('Actas 2026'))
+      .mockRejectedValueOnce(
+        new InvalidFolderMoveError('El nombre de la carpeta no puede estar vacío.'),
+      );
+    const controller = new ActasDocumentsController({
+      createFolder: createFolderMock,
+    } as unknown as ActasDocumentsService);
+
+    await expect(
+      controller.createFolder(admin, {
+        name: 'Actas 2026',
+        parentId: null,
+        projectId: 'prj-1',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(createFolderMock).toHaveBeenCalledWith(admin, {
+      name: 'Actas 2026',
+      parentId: null,
+      projectId: 'prj-1',
+    });
+
+    await expect(
+      controller.createFolder(admin, {
+        name: '///',
+        parentId: null,
+        projectId: 'prj-1',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('maps Prisma 7 adapter-pg nested 23505 unique errors to DuplicateFolderNameError (409)', async () => {
+    const { service, folders } = createInMemoryHarness();
+    await service.createFolder(admin, { name: 'Actas 2026', projectId: 'prj-1' });
+
+    const prismaMock = (service as unknown as { prisma: { documentFolder: { findFirst: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> } } }).prisma;
+    prismaMock.documentFolder.findFirst.mockResolvedValueOnce(null);
+    prismaMock.documentFolder.create.mockRejectedValueOnce({
+      code: 'P2002',
+      meta: { driverAdapterError: { cause: { originalCode: '23505' } } },
+    });
+
+    await expect(
+      service.createFolder(admin, { name: 'Actas 2026', projectId: 'prj-1' }),
+    ).rejects.toBeInstanceOf(DuplicateFolderNameError);
+    expect(folders).toHaveLength(1);
   });
 });

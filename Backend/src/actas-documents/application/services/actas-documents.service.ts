@@ -42,12 +42,24 @@ type FolderWithCounts = DocumentFolder & {
 };
 
 function isPrismaUniqueError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'P2002'
-  );
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const record = error as Record<string, unknown>;
+  if (record['code'] === 'P2002' || record['code'] === '23505') {
+    return true;
+  }
+  const meta = record['meta'];
+  if (typeof meta === 'object' && meta !== null) {
+    const adapterError = (meta as Record<string, unknown>)['driverAdapterError'];
+    if (typeof adapterError === 'object' && adapterError !== null) {
+      const cause = (adapterError as Record<string, unknown>)['cause'];
+      if (typeof cause === 'object' && cause !== null) {
+        return (cause as Record<string, unknown>)['originalCode'] === '23505';
+      }
+    }
+  }
+  return false;
 }
 
 function buildFileDownloadUrl(fileId: string): string {
@@ -201,6 +213,13 @@ export class ActasDocumentsService {
       readonly projectId?: string | null;
     },
   ): Promise<FolderItemDto> {
+    const tenantId = actor.tenantId?.trim();
+    if (!tenantId) {
+      throw new ActasProjectForbiddenError(
+        'Contexto de empresa (tenantId) requerido para crear carpetas.',
+      );
+    }
+
     const cleanName = sanitizeFolderName(input.name);
     if (!cleanName) {
       throw new InvalidFolderMoveError(
@@ -209,7 +228,7 @@ export class ActasDocumentsService {
     }
 
     const resolvedProjectId = await this.resolveProjectIdInTenant(
-      actor.tenantId,
+      tenantId,
       input.projectId,
     );
     const parentId = input.parentId?.trim() || null;
@@ -218,7 +237,7 @@ export class ActasDocumentsService {
       const parent = await this.prisma.documentFolder.findFirst({
         where: {
           id: parentId,
-          tenantId: actor.tenantId,
+          tenantId,
           projectId: resolvedProjectId,
           module: ACTAS_MODULE_NAME,
         },
@@ -230,7 +249,7 @@ export class ActasDocumentsService {
     }
 
     await this.assertUniqueFolderName({
-      tenantId: actor.tenantId,
+      tenantId,
       projectId: resolvedProjectId,
       parentId,
       name: cleanName,
@@ -239,7 +258,7 @@ export class ActasDocumentsService {
     try {
       const created = await this.prisma.documentFolder.create({
         data: {
-          tenantId: actor.tenantId,
+          tenantId,
           projectId: resolvedProjectId,
           parentId,
           name: cleanName,
