@@ -51,7 +51,10 @@ export interface PlanChangeValidationResponse {
 export interface SubscriptionOverview {
   readonly subscription: SubscriptionStatus;
   readonly usage: {
+    readonly projects?: number;
     readonly activeTechnicians: number;
+    readonly activeSupervisors?: number;
+    readonly evidencesThisMonth?: number;
     readonly storageUsedBytes: number;
     readonly storageLimitBytes: number;
   };

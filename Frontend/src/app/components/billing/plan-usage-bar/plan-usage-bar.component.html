@@ -21,7 +21,8 @@
     <div class="flex items-center gap-2 shrink-0">
       @if (canManageBilling()) {
         <a
-          routerLink="/planes"
+          routerLink="/facturacion"
+          [queryParams]="{ tab: 'compare' }"
           class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-ft-accent text-ft-canvas hover:bg-ft-accent-hover rounded-[6px]"
         >
           Actualizar a {{ notice.recommendedPlan }}
@@ -41,16 +42,12 @@
 
 @if (entitlements(); as data) {
   <section
-    class="bg-surface-container border border-surface-variant rounded-lg"
-    [class.p-4]="compact()"
-    [class.p-5]="!compact()"
-    aria-label="Consumo y límites del plan"
+    class="bg-surface-container border border-surface-variant rounded-lg px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"
+    aria-label="Resumen del plan actual"
     data-testid="plan-usage-panel"
   >
-    <div
-      class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-4 border-b border-surface-variant"
-    >
-      <div class="flex flex-wrap items-center gap-2.5">
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 min-w-0">
+      <div class="flex items-center gap-2.5 shrink-0">
         <span class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">
           Plan actual
         </span>
@@ -62,58 +59,33 @@
         </span>
       </div>
 
-      @if (canManageBilling()) {
-        <a
-          routerLink="/planes"
-          class="text-xs font-mono text-primary hover:text-primary-container underline underline-offset-4 transition-colors"
-        >
-          Ver planes y beneficios
-        </a>
-      }
-    </div>
-
-    <div
-      class="grid gap-4"
-      [class.grid-cols-2]="compact()"
-      [class.grid-cols-1]="!compact()"
-      [class.sm:grid-cols-2]="!compact()"
-      [class.lg:grid-cols-4]="!compact()"
-    >
-      @for (metric of metrics(); track metric.key) {
-        <div
-          class="ft-kpi-hover bg-surface-container-low border border-surface-variant p-3.5 rounded-lg"
-        >
-          <div class="flex items-baseline justify-between gap-2 mb-2">
-            <span class="text-xs font-medium text-ft-muted">{{ metric.label }}</span>
-            <span
-              class="font-mono text-xs font-bold"
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+        @for (metric of metrics(); track metric.key) {
+          <span class="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+            <span class="text-ft-muted">{{ metric.label }}:</span>
+            <strong
+              class="font-mono font-semibold"
               [class.text-red-400]="metric.reached"
               [class.text-amber-300]="metric.warning"
               [class.text-secondary]="metric.isPerProjectHint"
               [class.text-ft-ink]="!metric.reached && !metric.warning && !metric.isPerProjectHint"
             >
               {{ metric.displayText }}
-            </span>
-          </div>
-
-          @if (metric.isPerProjectHint) {
-            <p class="font-mono text-[10px] text-ft-muted">
-              Cupo independiente por proyecto
-            </p>
-          } @else {
-            <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
-              <div
-                class="ft-progress-fill h-full rounded-[4px]"
-                [class.bg-red-500]="metric.reached"
-                [class.bg-amber-400]="metric.warning"
-                [class.bg-primary-container]="!metric.reached && !metric.warning && !metric.unlimited"
-                [class.bg-emerald-500]="metric.unlimited"
-                [style.width.%]="metric.unlimited ? 100 : metric.percent"
-              ></div>
-            </div>
-          }
-        </div>
-      }
+            </strong>
+          </span>
+        }
+      </div>
     </div>
+
+    @if (canManageBilling()) {
+      <a
+        routerLink="/facturacion"
+        data-testid="btn-manage-plan"
+        class="ft-btn-tactile inline-flex items-center justify-center gap-1.5 shrink-0 px-3.5 py-1.5 text-xs font-mono font-semibold border border-primary-container/70 text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-md transition-colors"
+      >
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
+        <span>Gestionar plan y consumo</span>
+      </a>
+    }
   </section>
 }

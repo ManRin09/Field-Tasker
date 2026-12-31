@@ -46,7 +46,10 @@ function buildOverview(overrides?: Partial<SubscriptionOverview>): SubscriptionO
       isExpired: true,
     },
     usage: {
+      projects: 20,
       activeTechnicians: 8,
+      activeSupervisors: 4,
+      evidencesThisMonth: 2000,
       storageUsedBytes: 12 * 1024 * 1024 * 1024,
       storageLimitBytes: 50 * 1024 * 1024 * 1024,
     },
@@ -207,9 +210,22 @@ describe('BillingSubscriptionViewComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="billing-hero-panel"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="billing-plan-code"]')?.textContent?.trim()).toBe('PRO');
+    expect(el.querySelector('[data-testid="billing-status-badge"]')?.textContent?.trim()).toBe(
+      'VENCIDA',
+    );
+    expect(el.querySelector('[data-testid="btn-hero-change-plan"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-hero-manage-crew"]')?.getAttribute('href')).toBe(
+      '/usuarios',
+    );
+    expect(el.querySelector('[data-testid="btn-hero-view-storage"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="billing-expired-banner"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="billing-active-techs"]')?.textContent?.trim()).toBe('8');
     expect(el.querySelector('[data-testid="billing-storage-text"]')?.textContent).toContain('12 GB');
+    expect(el.querySelector('[data-testid="billing-quota-projects"]')?.getAttribute('data-alert-level')).toBe('warning');
+    expect(el.querySelector('[data-testid="billing-quota-supervisors"]')?.textContent).toContain('4');
+    expect(el.querySelector('[data-testid="billing-quota-evidences"]')?.getAttribute('data-alert-level')).toBe('full');
 
     // Benefits markers on LITE card (included + excluded)
     const liteBenefits = el.querySelectorAll('[data-testid="plan-benefits-LITE"] li');
@@ -316,6 +332,63 @@ describe('BillingSubscriptionViewComponent', () => {
 
     const errBox = el.querySelector('[data-testid="billing-change-error"]');
     expect(errBox?.textContent).toContain('Desactiva 1 técnico activo antes de bajar de plan.');
+  });
+
+  it('defaults ACTIVE subscription to Beneficios tab, renders 80%/95%/100% alerts across meters, and switches to Comparar planes tab', () => {
+    const fixture = TestBed.createComponent(BillingSubscriptionViewComponent);
+    fixture.detectChanges();
+
+    const activeOverview = buildOverview({
+      subscription: {
+        planCode: 'PRO',
+        planName: 'Pro',
+        status: 'ACTIVE',
+        expiresAt: '2027-01-25T00:00:00.000Z',
+        daysRemaining: 26,
+        isExpiringSoon: false,
+        isExpired: false,
+      },
+      usage: {
+        projects: 20, // 20/25 = 80% (warning)
+        activeTechnicians: 19, // 19/20 = 95% (critical)
+        activeSupervisors: 2, // 2/5 = 40% (normal)
+        evidencesThisMonth: 2000, // 2000/2000 = 100% (full)
+        storageUsedBytes: 48 * 1024 * 1024 * 1024, // 96% (critical)
+        storageLimitBytes: 50 * 1024 * 1024 * 1024,
+      },
+    });
+
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/subscription/overview`)
+      .flush({ success: true, data: activeOverview, timestamp: '2026-12-30T19:00:00.000Z' });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="billing-status-badge"]')?.textContent?.trim()).toBe(
+      'ACTIVA',
+    );
+    expect(el.querySelector('[data-testid="billing-quota-projects"]')?.getAttribute('data-alert-level')).toBe('warning');
+    expect(el.querySelector('[data-testid="billing-quota-technicians"]')?.getAttribute('data-alert-level')).toBe('critical');
+    expect(el.querySelector('[data-testid="billing-quota-supervisors"]')?.getAttribute('data-alert-level')).toBe('normal');
+    expect(el.querySelector('[data-testid="billing-quota-evidences"]')?.getAttribute('data-alert-level')).toBe('full');
+    expect(el.querySelector('[data-testid="billing-storage-section"]')?.getAttribute('data-alert-level')).toBe('critical');
+    expect(el.querySelector('[data-testid="billing-storage-section"]')?.textContent).toContain('95%');
+
+    // Beneficios tab is active by default for ACTIVE plan
+    expect(el.querySelector('[data-testid="current-plan-benefits-panel"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="current-benefits-included"]')?.textContent).toContain(
+      'Carpetas jerárquicas completas en Actas y Firmas',
+    );
+    expect(el.querySelector('[data-testid="current-benefits-excluded"]')?.textContent).toContain(
+      'Soporte prioritario',
+    );
+    expect(el.querySelector('[data-testid="plan-comparison-panel"]')).toBeNull();
+
+    // Switch to Comparar planes / Downgrade tab
+    (el.querySelector('[data-testid="tab-compare"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="current-plan-benefits-panel"]')).toBeNull();
+    expect(el.querySelector('[data-testid="plan-comparison-panel"]')).not.toBeNull();
   });
 });
 

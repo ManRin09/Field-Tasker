@@ -255,6 +255,8 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('Instalación Torre Norte');
+    expect(el.querySelector('header')?.textContent).not.toContain('EN EJECUCIÓN');
+    expect(el.querySelector('#btn-quick-actions')).not.toBeNull();
     expect(el.textContent).toContain('Volver a Mis proyectos');
     expect(el.textContent).toContain('Avance');
     expect(el.textContent).toContain('68%');
@@ -267,6 +269,10 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(el.textContent).toContain('Configuración');
     expect(el.textContent).toContain('Plan Pro');
     expect(el.querySelector('[data-testid="current-plan-badge"]')?.textContent?.trim()).toBe('PRO');
+    const managePlanLink = el.querySelector('[data-testid="btn-manage-plan"]') as HTMLAnchorElement;
+    expect(managePlanLink).not.toBeNull();
+    expect(managePlanLink.getAttribute('href')).toBe('/facturacion');
+    expect(el.querySelector('a[href="/planes"]')).toBeNull();
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('3 / 25');
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('Técnicos (proyecto)');
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('4 / 20');

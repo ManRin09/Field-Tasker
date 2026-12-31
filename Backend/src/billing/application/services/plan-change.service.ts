@@ -4,8 +4,14 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { PaymentStatus, UserRole } from '@prisma/client';
+import {
+  PROJECTS_REPOSITORY_PORT,
+  type ProjectsRepositoryPort,
+} from '../../../projects/domain/ports/projects.repository.port.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type BillingPlanCode,
@@ -81,7 +87,10 @@ export interface PlanEligibilityItemDto {
 export interface SubscriptionOverviewDto {
   readonly subscription: SubscriptionStatusDto;
   readonly usage: {
+    readonly projects: number;
     readonly activeTechnicians: number;
+    readonly activeSupervisors: number;
+    readonly evidencesThisMonth: number;
     readonly storageUsedBytes: number;
     readonly storageLimitBytes: number;
   };
@@ -145,6 +154,9 @@ export class PlanChangeService {
     private readonly prisma: PrismaService,
     @Inject(PAYMENT_GATEWAY_PORT)
     private readonly paymentGateway: PaymentGatewayPort,
+    @Optional()
+    @Inject(forwardRef(() => PROJECTS_REPOSITORY_PORT))
+    private readonly projectsRepository?: ProjectsRepositoryPort,
   ) {}
 
   async validatePlanChange(
@@ -188,7 +200,21 @@ export class PlanChangeService {
     tenantId: string,
   ): Promise<SubscriptionOverviewDto> {
     const normalizedTenantId = tenantId.trim();
-    const [tenant, subscription, activeTechniciansCount] = await Promise.all([
+    const projectStatsPromise = this.projectsRepository?.getTenantUsageStats
+      ? this.projectsRepository.getTenantUsageStats(normalizedTenantId)
+      : this.prisma.project?.count
+        ? this.prisma.project
+            .count({ where: { tenantId: normalizedTenantId } })
+            .then((projects) => ({ projects, evidencesThisMonth: 0 }))
+        : Promise.resolve({ projects: 0, evidencesThisMonth: 0 });
+
+    const [
+      tenant,
+      subscription,
+      activeTechniciansCount,
+      activeSupervisorsCount,
+      projectStats,
+    ] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: normalizedTenantId },
         select: { id: true, storageUsedBytes: true, storageLimitBytes: true },
@@ -204,6 +230,14 @@ export class PlanChangeService {
           isActive: true,
         },
       }),
+      this.prisma.user.count({
+        where: {
+          tenantId: normalizedTenantId,
+          role: UserRole.SUPERVISOR,
+          isActive: true,
+        },
+      }),
+      projectStatsPromise,
     ]);
 
     if (!tenant) {
@@ -256,7 +290,10 @@ export class PlanChangeService {
     return {
       subscription: status,
       usage: {
+        projects: projectStats.projects,
         activeTechnicians: activeTechniciansCount,
+        activeSupervisors: activeSupervisorsCount,
+        evidencesThisMonth: projectStats.evidencesThisMonth,
         storageUsedBytes: Number(tenant.storageUsedBytes),
         storageLimitBytes: Number(tenant.storageLimitBytes),
       },

@@ -22,26 +22,17 @@
       <div class="space-y-6" role="status" data-testid="projects-loading">
         <span class="sr-only">Cargando proyectos de tu empresa...</span>
 
-        <!-- Skeleton barra de uso de plan -->
-        <div class="bg-surface-container border border-surface-variant p-5 rounded-none space-y-4">
-          <div class="flex items-center justify-between gap-4 pb-3 border-b border-surface-variant">
-            <div class="flex items-center gap-3">
-              <div class="ft-skeleton h-3 w-20 rounded-sm"></div>
-              <div class="ft-skeleton h-5 w-16 rounded-none"></div>
-            </div>
-            <div class="ft-skeleton h-3 w-32 rounded-sm"></div>
+        <!-- Skeleton barra compacta de resumen del plan -->
+        <div
+          class="bg-surface-container border border-surface-variant px-4 py-3 rounded-lg flex flex-wrap items-center justify-between gap-3"
+        >
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="ft-skeleton h-5 w-28 rounded-sm"></div>
+            <div class="ft-skeleton h-3.5 w-24 rounded-sm"></div>
+            <div class="ft-skeleton h-3.5 w-28 rounded-sm"></div>
+            <div class="ft-skeleton h-3.5 w-28 rounded-sm"></div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            @for (slot of [0, 1, 2, 3]; track slot) {
-              <div class="bg-surface-container-low border border-surface-variant p-3 space-y-2.5">
-                <div class="flex justify-between gap-2">
-                  <div class="ft-skeleton h-3 w-16 rounded-sm"></div>
-                  <div class="ft-skeleton h-3 w-10 rounded-sm"></div>
-                </div>
-                <div class="ft-skeleton h-1.5 w-full"></div>
-              </div>
-            }
-          </div>
+          <div class="ft-skeleton h-7 w-44 rounded-md"></div>
         </div>
 
         <!-- Skeleton subheader y filtros -->

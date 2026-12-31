@@ -345,6 +345,15 @@ describe('PlanChangeService (downgrade validation)', () => {
     const service = new PlanChangeService(prisma, paymentGateway);
     const overview = await service.getSubscriptionOverview('t1');
 
+    expect(overview.usage).toEqual({
+      projects: 0,
+      activeTechnicians: 2,
+      activeSupervisors: 2,
+      evidencesThisMonth: 0,
+      storageUsedBytes: 1 * 1024 * 1024 * 1024,
+      storageLimitBytes: 50 * 1024 * 1024 * 1024,
+    });
+
     expect(overview.plans.map((p) => p.planCode)).toEqual([
       'LITE',
       'PRO',

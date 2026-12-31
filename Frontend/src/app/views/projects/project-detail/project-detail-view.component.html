@@ -233,16 +233,9 @@
         class="bg-surface-container border-b border-surface-variant px-6 py-4 flex flex-wrap items-center justify-between gap-4"
       >
         <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-3">
-            <h1 class="text-xl sm:text-2xl font-bold text-ft-ink tracking-tight truncate">
-              {{ currentProject.name }}
-            </h1>
-            <span
-              class="px-2.5 py-0.5 font-mono text-[11px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 rounded-[6px]"
-            >
-              {{ projectStatusLabel(currentProject.status) }}
-            </span>
-          </div>
+          <h1 class="text-xl sm:text-2xl font-bold text-ft-ink tracking-tight truncate">
+            {{ currentProject.name }}
+          </h1>
           <p class="text-xs text-ft-muted mt-1">
             {{ currentProject.clientName }} · {{ currentProject.location.city }},
             {{ currentProject.location.country }}

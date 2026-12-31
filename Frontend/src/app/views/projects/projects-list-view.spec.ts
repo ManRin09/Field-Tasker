@@ -190,6 +190,14 @@ describe('ProjectsListViewComponent (Real API CRUD + JWT + Rounded UI)', () => {
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain(
       'Hasta 5 / proyecto',
     );
+    const managePlanLink = el.querySelector('[data-testid="btn-manage-plan"]') as HTMLAnchorElement;
+    expect(managePlanLink).not.toBeNull();
+    expect(managePlanLink.getAttribute('href')).toBe('/facturacion');
+    expect(el.querySelector('[data-testid="plan-usage-panel"] a[href="/planes"]')).toBeNull();
+    expect(el.querySelector('[data-filter="all"]')?.textContent).toContain('Todos');
+    expect(el.querySelector('[data-filter="en-ejecucion"]')?.textContent).toContain('En ejecución');
+    expect(el.querySelector('[data-filter="por-firmar"]')?.textContent).toContain('Por firmar');
+    expect(el.querySelector('[data-filter="cerrado"]')?.textContent).toContain('Cerrados');
 
     // Footer must NOT include the removed left tagline
     const footer = el.querySelector('footer');

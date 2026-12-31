@@ -940,19 +940,6 @@ export class ProjectDetailViewComponent {
     }
   }
 
-  protected projectStatusLabel(status: ProjectStatus): string {
-    switch (status) {
-      case 'ACTIVE':
-        return 'EN EJECUCIÓN';
-      case 'PENDING_SIGNATURE':
-        return 'POR FIRMAR';
-      case 'PAUSED':
-        return 'PAUSADO';
-      case 'COMPLETED':
-        return 'COMPLETADO';
-    }
-  }
-
   private syncActiveSection(): void {
     const childData = this.route.firstChild?.snapshot?.data?.['section'] as
       | ProjectSectionKey
