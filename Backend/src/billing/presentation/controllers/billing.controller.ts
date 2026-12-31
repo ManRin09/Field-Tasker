@@ -32,7 +32,8 @@ import { InvalidPlanError } from '../../domain/entities/plan.entity.js';
 import {
   EntitlementsService,
   type TenantEntitlementsDto,
-} from '../../entitlements.service.js';
+} from '../../application/services/entitlements.service.js';
+import { computeSubscriptionExpiryStatus } from '../../domain/utils/subscription-expiry.util.js';
 import { CreateCheckoutRequestDto } from '../dto/create-checkout-request.dto.js';
 
 @Controller('billing')
@@ -74,7 +75,19 @@ export class BillingController {
         'No se encontró una suscripción activa para la empresa.',
       );
     }
-    return subscription;
+    const expiry = computeSubscriptionExpiryStatus({
+      planCode: subscription.planCode,
+      status: subscription.status,
+      expiresAt: subscription.currentPeriodEnd,
+    });
+    return {
+      ...subscription,
+      planName: expiry.planName,
+      expiresAt: expiry.expiresAt,
+      daysRemaining: expiry.daysRemaining,
+      isExpiringSoon: expiry.isExpiringSoon,
+      isExpired: expiry.isExpired,
+    };
   }
 
   @Public()

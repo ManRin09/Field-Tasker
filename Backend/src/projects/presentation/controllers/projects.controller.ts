@@ -21,11 +21,11 @@ import {
   buildAuthCookieOptions,
 } from '../../../Auth/infrastructure/security/auth-cookie.util.js';
 import { JwtTokenStrategy } from '../../../Auth/infrastructure/security/jwt-token.strategy.js';
-import { EntitlementsService } from '../../../billing/entitlements.service.js';
+import { EntitlementsService } from '../../../billing/application/services/entitlements.service.js';
 import {
   FeatureFlagGuard,
   RequireFeature,
-} from '../../../billing/guards/feature-flag.guard.js';
+} from '../../../billing/infrastructure/guards/feature-flag.guard.js';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';

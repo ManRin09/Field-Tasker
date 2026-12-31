@@ -13,8 +13,8 @@ import {
 import {
   PROJECTS_REPOSITORY_PORT,
   type ProjectsRepositoryPort,
-} from '../projects/domain/ports/projects.repository.port.js';
-import { PrismaService } from '../shared/prisma/prisma.service.js';
+} from '../../../projects/domain/ports/projects.repository.port.js';
+import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type BillingPlanCode,
   getPlanConfig,
@@ -23,7 +23,7 @@ import {
   type PlanFeatureFlags,
   type PlanFeatureKey,
   type PlanNumericLimits,
-} from './plan-limits.js';
+} from '../../domain/constants/plan-limits.js';
 
 export type MemberEntitlementRole = 'SUPERVISOR' | 'TECH' | 'TECHNICIAN';
 

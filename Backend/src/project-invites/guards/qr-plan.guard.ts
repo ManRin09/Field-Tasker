@@ -4,7 +4,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { EntitlementsService } from '../../billing/entitlements.service.js';
+import { EntitlementsService } from '../../billing/application/services/entitlements.service.js';
 import type { AuthenticatedRequest } from '../../core/types/authenticated-user.type.js';
 
 @Injectable()

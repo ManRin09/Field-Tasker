@@ -9,7 +9,7 @@ import { Test } from '@nestjs/testing';
 import type { ProjectMemberStatus, UserRole } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { JwtTokenStrategy } from '../../Auth/infrastructure/security/jwt-token.strategy.js';
-import { EntitlementsService } from '../../billing/entitlements.service.js';
+import { EntitlementsService } from '../../billing/application/services/entitlements.service.js';
 import { RolesGuard } from '../../core/guards/roles.guard.js';
 import type {
   AuthenticatedRequest,

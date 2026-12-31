@@ -9,9 +9,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { HttpExceptionFilter } from '../../core/filters/http-exception.filter.js';
 import type { ProjectsRepositoryPort } from '../../projects/domain/ports/projects.repository.port.js';
 import type { PrismaService } from '../../shared/prisma/prisma.service.js';
-import { EntitlementsService } from '../entitlements.service.js';
-import { FeatureFlagGuard } from '../guards/feature-flag.guard.js';
-import { PLAN_LIMITS } from '../plan-limits.js';
+import { EntitlementsService } from '../application/services/entitlements.service.js';
+import { FeatureFlagGuard } from '../infrastructure/guards/feature-flag.guard.js';
+import { PLAN_LIMITS } from '../domain/constants/plan-limits.js';
 
 function createPrismaMock(options: {
   planCode?: 'BASIC' | 'PRO' | 'PRO_PLUS';

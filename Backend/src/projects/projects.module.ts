@@ -1,7 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { AuthModule } from '../Auth/auth.module.js';
 import { BillingModule } from '../billing/billing.module.js';
-import { EntitlementsService } from '../billing/entitlements.service.js';
+import { EntitlementsService } from '../billing/application/services/entitlements.service.js';
 import { ProjectInvitesModule } from '../project-invites/project-invites.module.js';
 import { CreateProjectTaskUseCase } from './application/use-cases/create-project-task.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';

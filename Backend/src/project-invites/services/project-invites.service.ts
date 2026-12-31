@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type ProjectMemberStatus } from '@prisma/client';
-import { EntitlementsService } from '../../billing/entitlements.service.js';
+import { EntitlementsService } from '../../billing/application/services/entitlements.service.js';
 import type { AuthenticatedUser } from '../../core/types/authenticated-user.type.js';
 import type {
   CreateProjectInviteDto,

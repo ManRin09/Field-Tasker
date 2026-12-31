@@ -6,9 +6,9 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { AuthenticatedRequest } from '../../core/types/authenticated-user.type.js';
-import { EntitlementsService } from '../entitlements.service.js';
-import type { PlanFeatureKey } from '../plan-limits.js';
+import type { AuthenticatedRequest } from '../../../core/types/authenticated-user.type.js';
+import { EntitlementsService } from '../../application/services/entitlements.service.js';
+import type { PlanFeatureKey } from '../../domain/constants/plan-limits.js';
 
 export const REQUIRED_FEATURE_KEY = 'requiredPlanFeature';
 

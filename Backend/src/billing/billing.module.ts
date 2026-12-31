@@ -19,22 +19,29 @@ import {
   WEBHOOK_EVENT_STORE_PORT,
   type WebhookEventStorePort,
 } from './domain/ports/webhook-event.store.port.js';
-import { EntitlementsService } from './entitlements.service.js';
-import { FeatureFlagGuard } from './guards/feature-flag.guard.js';
+import { EntitlementsService } from './application/services/entitlements.service.js';
+import { FeatureFlagGuard } from './infrastructure/guards/feature-flag.guard.js';
+import { SubscriptionStatusService } from './application/services/subscription-status.service.js';
 import { WompiHttpGateway } from './infrastructure/gateways/wompi-http.gateway.js';
 import { WompiSignatureVerifier } from './infrastructure/gateways/wompi-signature.verifier.js';
 import { PrismaAccountActivationAdapter } from './infrastructure/persistence/prisma-account-activation.adapter.js';
 import { PrismaPendingSignupRepository } from './infrastructure/persistence/prisma-pending-signup.repository.js';
 import { PrismaWebhookEventStore } from './infrastructure/persistence/prisma-webhook-event.store.js';
 import { BillingController } from './presentation/controllers/billing.controller.js';
+import { SubscriptionsController } from './presentation/controllers/subscriptions.controller.js';
 import { WompiWebhooksController } from './presentation/controllers/wompi-webhooks.controller.js';
 
 @Module({
   imports: [forwardRef(() => ProjectsModule)],
-  controllers: [BillingController, WompiWebhooksController],
+  controllers: [
+    BillingController,
+    SubscriptionsController,
+    WompiWebhooksController,
+  ],
   providers: [
     WompiSignatureVerifier,
     EntitlementsService,
+    SubscriptionStatusService,
     FeatureFlagGuard,
     {
       provide: PENDING_SIGNUP_REPOSITORY_PORT,
@@ -109,6 +116,7 @@ import { WompiWebhooksController } from './presentation/controllers/wompi-webhoo
     ProcessWompiWebhookUseCase,
     GetCheckoutStatusUseCase,
     EntitlementsService,
+    SubscriptionStatusService,
     FeatureFlagGuard,
   ],
 })
