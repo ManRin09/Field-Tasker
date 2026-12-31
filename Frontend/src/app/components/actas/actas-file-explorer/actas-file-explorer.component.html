@@ -1,0 +1,693 @@
+<section
+  class="bg-surface-container border border-surface-variant rounded-lg overflow-hidden"
+  aria-label="Explorador de carpetas y archivos de Actas y Firmas"
+  data-testid="actas-file-explorer"
+>
+  <!-- Barra superior: breadcrumbs + acciones -->
+  <div
+    class="px-5 py-4 border-b border-surface-variant flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface-container-low/60"
+  >
+    <div class="flex flex-wrap items-center gap-2 min-w-0">
+      @if (canGoUp()) {
+        <button
+          type="button"
+          (click)="goUpOneLevel()"
+          aria-label="Subir un nivel"
+          class="ft-btn-tactile p-1.5 text-ft-muted hover:text-ft-ink border border-surface-variant hover:border-primary-container rounded-[6px] cursor-pointer"
+          data-testid="btn-go-up-folder"
+        >
+          <span class="material-symbols-outlined text-[18px] block">arrow_upward</span>
+        </button>
+      }
+
+      <nav aria-label="Ruta de carpetas" class="flex flex-wrap items-center gap-1 text-xs sm:text-sm">
+        @for (crumb of breadcrumbs(); track crumb.id ?? 'root'; let isLast = $last) {
+          @if (!$first) {
+            <span class="material-symbols-outlined text-[16px] text-ft-neutral" aria-hidden="true">
+              chevron_right
+            </span>
+          }
+          <button
+            type="button"
+            (click)="openFolder(crumb.id)"
+            [disabled]="isLast"
+            [attr.data-testid]="isLast ? 'breadcrumb-current' : 'breadcrumb-link'"
+            class="px-2 py-1 rounded-[5px] transition-colors truncate max-w-[200px]"
+            [class.font-semibold]="isLast"
+            [class.text-ft-ink]="isLast"
+            [class.cursor-default]="isLast"
+            [class.text-secondary]="!isLast"
+            [class.hover:bg-surface-container-high]="!isLast"
+            [class.cursor-pointer]="!isLast"
+          >
+            {{ crumb.name }}
+          </button>
+        }
+      </nav>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      @if (canManage()) {
+        <button
+          type="button"
+          (click)="openCreateFolderModal()"
+          data-testid="btn-new-folder"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono font-semibold uppercase tracking-wider border border-surface-variant bg-surface-container-high text-ft-ink hover:border-primary-container rounded-md cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[16px]">create_new_folder</span>
+          <span>Nueva carpeta</span>
+        </button>
+      }
+
+      @if (canUpload()) {
+        <button
+          type="button"
+          (click)="openUploadModal()"
+          data-testid="btn-upload-file"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[16px]">upload_file</span>
+          <span>Subir archivo</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Mensajes de feedback / error -->
+  @if (feedbackMessage(); as msg) {
+    <div
+      class="mx-5 mt-4 px-4 py-2.5 bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 rounded-md flex items-center justify-between gap-3 text-xs text-emerald-200"
+      role="status"
+    >
+      <span>{{ msg }}</span>
+      <button
+        type="button"
+        (click)="dismissFeedback()"
+        class="font-mono uppercase text-[11px] hover:text-white cursor-pointer"
+      >
+        Cerrar
+      </button>
+    </div>
+  }
+
+  @if (errorMessage(); as err) {
+    <div
+      class="mx-5 mt-4 px-4 py-2.5 bg-red-950/50 border border-red-500/50 border-l-4 border-l-red-400 rounded-md flex items-center justify-between gap-3 text-xs text-red-200"
+      role="alert"
+    >
+      <span>{{ err }}</span>
+      <button
+        type="button"
+        (click)="dismissError()"
+        class="font-mono uppercase text-[11px] hover:text-white cursor-pointer"
+      >
+        Cerrar
+      </button>
+    </div>
+  }
+
+  <!-- Contenido principal -->
+  <div class="p-5">
+    @if (loading()) {
+      <div class="space-y-3" role="status" data-testid="explorer-loading">
+        <span class="sr-only">Cargando carpetas y archivos...</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          @for (slot of [0, 1, 2]; track slot) {
+            <div class="ft-skeleton h-16 rounded-lg"></div>
+          }
+        </div>
+        <div class="ft-skeleton h-12 rounded-md"></div>
+        <div class="ft-skeleton h-12 rounded-md"></div>
+      </div>
+    } @else if (folders().length === 0 && files().length === 0) {
+      <div
+        class="border border-dashed border-surface-variant rounded-lg p-8 text-center space-y-2"
+        data-testid="explorer-empty"
+      >
+        <span class="material-symbols-outlined text-[36px] text-ft-neutral">folder_open</span>
+        <p class="text-sm font-semibold text-ft-ink">Esta carpeta está vacía</p>
+        <p class="text-xs text-ft-muted">
+          Crea una carpeta para organizar tus documentos o sube archivos PDF, imágenes o soportes.
+        </p>
+      </div>
+    } @else {
+      <div class="space-y-6">
+        <!-- Carpetas -->
+        @if (folders().length > 0) {
+          <div class="space-y-2.5">
+            <h3 class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">
+              Carpetas ({{ folders().length }})
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              @for (folder of folders(); track folder.id) {
+                <div
+                  class="relative border rounded-lg p-3.5 transition-colors flex items-start justify-between gap-2"
+                  [class.bg-surface-container-low]="!folder.isAutoGenerated"
+                  [class.border-surface-variant]="!folder.isAutoGenerated"
+                  [class.hover:border-primary-container]="!folder.isAutoGenerated"
+                  [class.bg-sky-950/30]="folder.isAutoGenerated"
+                  [class.border-sky-500/40]="folder.isAutoGenerated"
+                  [class.hover:border-sky-400]="folder.isAutoGenerated"
+                  [attr.data-testid]="'folder-card-' + folder.id"
+                  [attr.data-auto-generated]="folder.isAutoGenerated"
+                >
+                  <button
+                    type="button"
+                    (click)="openFolder(folder.id)"
+                    class="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <span
+                      class="material-symbols-outlined text-[24px] shrink-0 mt-0.5"
+                      [class.text-sky-400]="folder.isAutoGenerated"
+                      [class.text-amber-400]="!folder.isAutoGenerated"
+                      aria-hidden="true"
+                    >
+                      {{ folder.isAutoGenerated ? 'folder_special' : 'folder' }}
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-sm font-semibold text-ft-ink truncate">
+                          {{ folder.name }}
+                        </span>
+                        @if (folder.isAutoGenerated) {
+                          <span
+                            class="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/40 rounded-[4px]"
+                            data-testid="badge-auto-folder"
+                          >
+                            {{ folder.taskId ? 'TAREA' : 'AUTO' }}
+                          </span>
+                        }
+                      </div>
+                      <p class="font-mono text-[10px] text-ft-muted mt-1">
+                        {{ folder.childFolderCount }} subcarp. · {{ folder.fileCount }} arch.
+                      </p>
+                    </div>
+                  </button>
+
+                  @if (canManage()) {
+                    <div class="relative shrink-0">
+                      <button
+                        type="button"
+                        (click)="toggleItemMenu('folder-' + folder.id)"
+                        [attr.aria-label]="'Acciones para carpeta ' + folder.name"
+                        [attr.data-testid]="'btn-folder-menu-' + folder.id"
+                        class="p-1 text-ft-muted hover:text-ft-ink rounded-[4px] cursor-pointer"
+                      >
+                        <span class="material-symbols-outlined text-[18px] block">more_vert</span>
+                      </button>
+
+                      @if (openMenuKey() === 'folder-' + folder.id) {
+                        <div
+                          class="ft-dropdown-panel absolute right-0 mt-1 w-44 bg-surface-container-high border border-surface-variant rounded-md p-1 z-30"
+                          role="menu"
+                        >
+                          <button
+                            type="button"
+                            (click)="openFolder(folder.id)"
+                            class="w-full text-left px-2.5 py-1.5 text-xs text-ft-ink hover:bg-surface-container rounded-[4px] flex items-center gap-2 cursor-pointer"
+                          >
+                            <span class="material-symbols-outlined text-[15px]">folder_open</span>
+                            Abrir
+                          </button>
+                          <button
+                            type="button"
+                            (click)="openRenameFolder(folder)"
+                            class="w-full text-left px-2.5 py-1.5 text-xs text-ft-ink hover:bg-surface-container rounded-[4px] flex items-center gap-2 cursor-pointer"
+                          >
+                            <span class="material-symbols-outlined text-[15px]">edit</span>
+                            Renombrar
+                          </button>
+                          <button
+                            type="button"
+                            (click)="openMoveFolder(folder)"
+                            data-testid="action-move-folder"
+                            class="w-full text-left px-2.5 py-1.5 text-xs text-ft-ink hover:bg-surface-container rounded-[4px] flex items-center gap-2 cursor-pointer"
+                          >
+                            <span class="material-symbols-outlined text-[15px]">drive_file_move</span>
+                            Mover
+                          </button>
+                          <button
+                            type="button"
+                            (click)="openDeleteFolder(folder)"
+                            data-testid="action-delete-folder"
+                            class="w-full text-left px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-950/60 rounded-[4px] flex items-center gap-2 cursor-pointer"
+                          >
+                            <span class="material-symbols-outlined text-[15px]">delete</span>
+                            Eliminar
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Archivos -->
+        @if (files().length > 0) {
+          <div class="space-y-2.5">
+            <h3 class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">
+              Archivos ({{ files().length }})
+            </h3>
+            <div class="divide-y divide-surface-variant border border-surface-variant rounded-lg">
+              @for (file of files(); track file.id) {
+                <div
+                  class="ft-row-interactive px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
+                  [attr.data-testid]="'file-row-' + file.id"
+                >
+                  <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <span
+                      class="material-symbols-outlined text-[22px] shrink-0"
+                      [class.text-red-400]="file.mimeType === 'application/pdf'"
+                      [class.text-sky-400]="file.mimeType.startsWith('image/')"
+                      [class.text-ft-muted]="
+                        file.mimeType !== 'application/pdf' && !file.mimeType.startsWith('image/')
+                      "
+                      aria-hidden="true"
+                    >
+                      {{ resolveFileIcon(file.mimeType) }}
+                    </span>
+
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-semibold text-ft-ink truncate">
+                          {{ file.title }}
+                        </span>
+                        <span
+                          class="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider bg-surface-container-high border border-surface-variant text-ft-muted rounded-[4px]"
+                        >
+                          {{ resolveFileTypeLabel(file.mimeType) }}
+                        </span>
+                        @if (file.disk === 'metadata') {
+                          <span
+                            class="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider bg-sky-500/15 border border-sky-400/40 text-sky-300 rounded-[4px]"
+                          >
+                            EVIDENCIA
+                          </span>
+                        }
+                      </div>
+                      <p class="font-mono text-[11px] text-ft-muted truncate mt-0.5">
+                        {{ file.originalName }} · {{ formatFileSize(file.sizeBytes) }}
+                        @if (file.uploadedByName) {
+                          · {{ file.uploadedByName }}
+                        }
+                        · {{ formatDate(file.createdAt) }}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    @if (file.hasBinaryContent) {
+                      <button
+                        type="button"
+                        (click)="downloadFile(file, false)"
+                        title="Ver archivo"
+                        aria-label="Ver archivo"
+                        class="ft-btn-tactile px-2.5 py-1.5 font-mono text-[11px] border border-surface-variant text-ft-ink hover:border-secondary rounded-[5px] cursor-pointer"
+                      >
+                        Ver
+                      </button>
+                      <button
+                        type="button"
+                        (click)="downloadFile(file, true)"
+                        title="Descargar archivo"
+                        aria-label="Descargar archivo"
+                        class="ft-btn-tactile px-2.5 py-1.5 font-mono text-[11px] border border-secondary/50 text-secondary hover:bg-secondary/10 rounded-[5px] cursor-pointer"
+                      >
+                        Descargar
+                      </button>
+                    }
+
+                    @if (canManage()) {
+                      <div class="relative">
+                        <button
+                          type="button"
+                          (click)="toggleItemMenu('file-' + file.id)"
+                          [attr.aria-label]="'Acciones para archivo ' + file.title"
+                          [attr.data-testid]="'btn-file-menu-' + file.id"
+                          class="p-1.5 text-ft-muted hover:text-ft-ink rounded-[4px] cursor-pointer"
+                        >
+                          <span class="material-symbols-outlined text-[18px] block">more_vert</span>
+                        </button>
+
+                        @if (openMenuKey() === 'file-' + file.id) {
+                          <div
+                            class="ft-dropdown-panel absolute right-0 mt-1 w-40 bg-surface-container-high border border-surface-variant rounded-md p-1 z-30"
+                            role="menu"
+                          >
+                            <button
+                              type="button"
+                              (click)="openRenameFile(file)"
+                              class="w-full text-left px-2.5 py-1.5 text-xs text-ft-ink hover:bg-surface-container rounded-[4px] flex items-center gap-2 cursor-pointer"
+                            >
+                              <span class="material-symbols-outlined text-[15px]">edit</span>
+                              Renombrar
+                            </button>
+                            <button
+                              type="button"
+                              (click)="openMoveFile(file)"
+                              data-testid="action-move-file"
+                              class="w-full text-left px-2.5 py-1.5 text-xs text-ft-ink hover:bg-surface-container rounded-[4px] flex items-center gap-2 cursor-pointer"
+                            >
+                              <span class="material-symbols-outlined text-[15px]">drive_file_move</span>
+                              Mover
+                            </button>
+                            <button
+                              type="button"
+                              (click)="openDeleteFile(file)"
+                              data-testid="action-delete-file"
+                              class="w-full text-left px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-950/60 rounded-[4px] flex items-center gap-2 cursor-pointer"
+                            >
+                              <span class="material-symbols-outlined text-[15px]">delete</span>
+                              Eliminar
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
+
+<!-- Modal: Nueva carpeta -->
+@if (createFolderOpen()) {
+  <div
+    class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    data-testid="modal-create-folder"
+  >
+    <div class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-lg">
+      <h2 class="text-lg font-bold text-ft-ink mb-4">Nueva carpeta</h2>
+      <form [formGroup]="createFolderForm" (ngSubmit)="submitCreateFolder()" class="space-y-4">
+        <div>
+          <label for="actas_folder_name" class="block text-xs text-ft-ink mb-1">
+            Nombre de la carpeta <span class="text-primary-container">*</span>
+          </label>
+          <input
+            id="actas_folder_name"
+            type="text"
+            formControlName="name"
+            placeholder="Ej. Contratos 2026"
+            class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+          />
+        </div>
+        @if (folderFormError(); as err) {
+          <p class="text-xs text-red-200 bg-red-950/50 border border-red-500/40 px-3 py-2 rounded-md" role="alert">
+            {{ err }}
+          </p>
+        }
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            (click)="closeCreateFolderModal()"
+            class="px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="savingFolder()"
+            data-testid="btn-confirm-create-folder"
+            class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+          >
+            {{ savingFolder() ? 'Creando...' : 'Crear carpeta' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modal: Subir archivo -->
+@if (uploadModalOpen()) {
+  <div
+    class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    data-testid="modal-upload-file"
+  >
+    <div class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-lg">
+      <h2 class="text-lg font-bold text-ft-ink mb-1">Subir archivo</h2>
+      <p class="text-xs text-ft-muted mb-4">
+        Formatos permitidos: PDF, imágenes (WEBP, JPG, PNG), Word, Excel, CSV o TXT (máx. 10 MB c/u).
+      </p>
+      <form [formGroup]="uploadForm" (ngSubmit)="submitUploadFiles()" class="space-y-4">
+        <div>
+          <label for="actas_upload_title" class="block text-xs text-ft-ink mb-1">
+            Título (opcional para un archivo)
+          </label>
+          <input
+            id="actas_upload_title"
+            type="text"
+            formControlName="title"
+            placeholder="Ej. Acta de entrega firmada"
+            class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+          />
+        </div>
+        <div>
+          <label for="actas_upload_input" class="block text-xs text-ft-ink mb-1">
+            Seleccionar archivos <span class="text-primary-container">*</span>
+          </label>
+          <input
+            id="actas_upload_input"
+            type="file"
+            multiple
+            accept=".pdf,.webp,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.txt,.csv"
+            (change)="onFilesSelected($event)"
+            class="w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-md"
+          />
+          @if (selectedFiles().length > 0) {
+            <p class="font-mono text-[11px] text-secondary mt-1.5">
+              {{ selectedFiles().length }} archivo(s) seleccionado(s)
+            </p>
+          }
+        </div>
+        @if (uploadError(); as err) {
+          <p class="text-xs text-red-200 bg-red-950/50 border border-red-500/40 px-3 py-2 rounded-md" role="alert">
+            {{ err }}
+          </p>
+        }
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            (click)="closeUploadModal()"
+            class="px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="uploadingFiles()"
+            data-testid="btn-confirm-upload-file"
+            class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+          >
+            {{ uploadingFiles() ? 'Subiendo...' : 'Subir' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modal: Renombrar -->
+@if (renameTarget(); as target) {
+  <div
+    class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    data-testid="modal-rename"
+  >
+    <div class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-lg">
+      <h2 class="text-lg font-bold text-ft-ink mb-4">
+        Renombrar {{ target.kind === 'folder' ? 'carpeta' : 'archivo' }}
+      </h2>
+      <form [formGroup]="renameForm" (ngSubmit)="submitRename()" class="space-y-4">
+        <div>
+          <label for="actas_rename_input" class="block text-xs text-ft-ink mb-1">
+            Nuevo nombre
+          </label>
+          <input
+            id="actas_rename_input"
+            type="text"
+            formControlName="name"
+            class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+          />
+        </div>
+        @if (renameError(); as err) {
+          <p class="text-xs text-red-200 bg-red-950/50 border border-red-500/40 px-3 py-2 rounded-md" role="alert">
+            {{ err }}
+          </p>
+        }
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            (click)="closeRenameModal()"
+            class="px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="renaming()"
+            class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+          >
+            {{ renaming() ? 'Guardando...' : 'Guardar' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modal: Mover -->
+@if (moveTarget(); as target) {
+  <div
+    class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    data-testid="modal-move"
+  >
+    <div class="ft-modal-panel w-full max-w-md bg-surface-container border border-primary-container/60 p-6 rounded-lg space-y-4">
+      <h2 class="text-lg font-bold text-ft-ink">
+        Mover {{ target.kind === 'folder' ? 'carpeta' : 'archivo' }}
+      </h2>
+      <p class="text-xs text-ft-muted">
+        Selecciona el directorio de destino:
+      </p>
+
+      <div class="max-h-60 overflow-y-auto space-y-1 border border-surface-variant rounded-md p-2 bg-surface-container-lowest">
+        <button
+          type="button"
+          (click)="selectMoveDestination(null)"
+          [disabled]="isRootCurrentForMove()"
+          data-testid="move-option-root"
+          class="w-full text-left px-3 py-2 text-xs rounded-md flex items-center gap-2 transition-colors"
+          [class.bg-primary-container/20]="selectedDestinationId() === null"
+          [class.border]="selectedDestinationId() === null"
+          [class.border-primary-container]="selectedDestinationId() === null"
+          [class.text-ft-ink]="!isRootCurrentForMove()"
+          [class.text-ft-neutral]="isRootCurrentForMove()"
+          [class.cursor-pointer]="!isRootCurrentForMove()"
+        >
+          <span class="material-symbols-outlined text-[16px]">home</span>
+          <span>Actas y Firmas (Raíz)</span>
+        </button>
+
+        @for (opt of moveOptions(); track opt.id) {
+          <button
+            type="button"
+            (click)="selectMoveDestination(opt.id)"
+            [disabled]="opt.disabled || opt.isCurrentLocation"
+            [attr.data-testid]="'move-option-' + opt.id"
+            class="w-full text-left px-3 py-2 text-xs rounded-md flex items-center gap-2 transition-colors disabled:opacity-40"
+            [class.bg-primary-container/20]="selectedDestinationId() === opt.id"
+            [class.border]="selectedDestinationId() === opt.id"
+            [class.border-primary-container]="selectedDestinationId() === opt.id"
+            [class.text-ft-ink]="!opt.disabled && !opt.isCurrentLocation"
+            [class.cursor-pointer]="!opt.disabled && !opt.isCurrentLocation"
+          >
+            <span class="material-symbols-outlined text-[16px] shrink-0">
+              {{ opt.isAutoGenerated ? 'folder_special' : 'folder' }}
+            </span>
+            <span class="truncate">{{ opt.path }}</span>
+          </button>
+        }
+      </div>
+
+      @if (moveError(); as err) {
+        <p class="text-xs text-red-200 bg-red-950/50 border border-red-500/40 px-3 py-2 rounded-md" role="alert">
+          {{ err }}
+        </p>
+      }
+
+      <div class="flex justify-end gap-2">
+        <button
+          type="button"
+          (click)="closeMoveModal()"
+          class="px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          (click)="submitMove()"
+          [disabled]="moving()"
+          data-testid="btn-confirm-move"
+          class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+        >
+          {{ moving() ? 'Moviendo...' : 'Mover aquí' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modal: Eliminar -->
+@if (deleteTarget(); as target) {
+  <div
+    class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    data-testid="modal-delete"
+  >
+    <div class="ft-modal-panel w-full max-w-md bg-surface-container border border-red-500/60 p-6 rounded-lg space-y-4">
+      <h2 class="text-lg font-bold text-ft-ink">
+        Eliminar {{ target.kind === 'folder' ? 'carpeta' : 'archivo' }}
+      </h2>
+      <p class="text-sm text-ft-muted leading-relaxed">
+        ¿Seguro que deseas eliminar
+        <strong class="text-ft-ink">
+          {{ target.kind === 'folder' ? target.item.name : target.item.title }}
+        </strong>?
+      </p>
+
+      @if (deleteError(); as err) {
+        <p class="text-xs text-red-200 bg-red-950/50 border border-red-500/40 px-3 py-2 rounded-md" role="alert">
+          {{ err }}
+        </p>
+      }
+
+      <div class="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          (click)="closeDeleteModal()"
+          class="px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+        >
+          Cancelar
+        </button>
+
+        @if (deleteRequiresRecursive() && canDeleteRecursive()) {
+          <button
+            type="button"
+            (click)="confirmDelete(true)"
+            [disabled]="deleting()"
+            data-testid="btn-confirm-recursive-delete"
+            class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-red-600 text-white hover:bg-red-500 rounded-md cursor-pointer disabled:opacity-60"
+          >
+            {{ deleting() ? 'Eliminando...' : 'Eliminar todo el contenido' }}
+          </button>
+        } @else {
+          <button
+            type="button"
+            (click)="confirmDelete(false)"
+            [disabled]="deleting() || deleteRequiresRecursive()"
+            data-testid="btn-confirm-delete"
+            class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-red-600 text-white hover:bg-red-500 rounded-md cursor-pointer disabled:opacity-60"
+          >
+            {{ deleting() ? 'Eliminando...' : 'Eliminar' }}
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}

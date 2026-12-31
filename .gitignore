@@ -12,6 +12,9 @@ build/
 .env.*
 !.env.example
 
+# Local uploaded files
+uploads/
+
 # OS and logs
 .DS_Store
 Thumbs.db

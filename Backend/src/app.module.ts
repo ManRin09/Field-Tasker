@@ -16,6 +16,7 @@ import { ResponseTransformInterceptor } from './core/interceptors/response-trans
 import { TimeoutInterceptor } from './core/interceptors/timeout.interceptor.js';
 import { RawBodyMiddleware } from './core/middlewares/raw-body.middleware.js';
 import { RequestLoggerMiddleware } from './core/middlewares/request-logger.middleware.js';
+import { ActasDocumentsModule } from './actas-documents/actas-documents.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { ProjectInvitesModule } from './project-invites/project-invites.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
@@ -26,6 +27,7 @@ import { PrismaModule } from './shared/prisma/prisma.module.js';
   imports: [
     PrismaModule,
     AuthModule,
+    ActasDocumentsModule,
     ProjectInvitesModule,
     BillingModule,
     ProjectsModule,

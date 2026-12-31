@@ -13,6 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { catchError, combineLatest, filter, finalize, forkJoin, of, startWith } from 'rxjs';
+import { ActasFileExplorerComponent } from '../../../components/actas/actas-file-explorer/actas-file-explorer.component';
 import { PlanUsageBarComponent } from '../../../components/billing/plan-usage-bar/plan-usage-bar.component';
 import { HasRoleDirective } from '../../../core/directives/has-role.directive';
 import {
@@ -103,7 +104,13 @@ function isLocalOrInvalidInviteUrl(rawUrl: string): boolean {
 
 @Component({
   selector: 'app-project-detail-view',
-  imports: [RouterLink, ReactiveFormsModule, PlanUsageBarComponent, HasRoleDirective],
+  imports: [
+    RouterLink,
+    ReactiveFormsModule,
+    PlanUsageBarComponent,
+    ActasFileExplorerComponent,
+    HasRoleDirective,
+  ],
   templateUrl: './project-detail-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },

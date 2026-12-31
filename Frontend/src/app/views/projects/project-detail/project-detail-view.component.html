@@ -883,37 +883,46 @@
           }
 
           @case ('actas') {
-            <section class="bg-surface-container border border-surface-variant rounded-lg overflow-hidden">
-              <div class="px-5 py-4 border-b border-surface-variant">
-                <h2 class="text-base font-bold text-ft-ink">Actas y Firmas del proyecto</h2>
-              </div>
-              @if (currentProject.actas.length === 0) {
-                <div class="p-6 text-sm text-ft-muted">
-                  Aún no hay actas registradas para este proyecto.
+            <div class="space-y-6">
+              <app-actas-file-explorer
+                [projectId]="currentProject.id"
+                [canManage]="!permissions().isTechnician"
+                [canDeleteRecursive]="permissions().canDeleteProject"
+                [canUpload]="permissions().canUploadEvidence"
+              />
+
+              <section class="bg-surface-container border border-surface-variant rounded-lg overflow-hidden">
+                <div class="px-5 py-4 border-b border-surface-variant">
+                  <h2 class="text-base font-bold text-ft-ink">Actas y Firmas del proyecto</h2>
                 </div>
-              } @else {
-                <div class="divide-y divide-surface-variant">
-                  @for (acta of currentProject.actas; track acta.id) {
-                    <div class="ft-row-interactive px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <span class="font-mono text-xs text-primary">{{ acta.code }}</span>
-                        <h3 class="text-sm font-semibold text-ft-ink">{{ acta.title }}</h3>
-                        <p class="text-xs text-ft-muted">
-                          Cliente firmante: {{ acta.clientSignerName }}
-                        </p>
+                @if (currentProject.actas.length === 0) {
+                  <div class="p-6 text-sm text-ft-muted">
+                    Aún no hay actas registradas para este proyecto.
+                  </div>
+                } @else {
+                  <div class="divide-y divide-surface-variant">
+                    @for (acta of currentProject.actas; track acta.id) {
+                      <div class="ft-row-interactive px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                          <span class="font-mono text-xs text-primary">{{ acta.code }}</span>
+                          <h3 class="text-sm font-semibold text-ft-ink">{{ acta.title }}</h3>
+                          <p class="text-xs text-ft-muted">
+                            Cliente firmante: {{ acta.clientSignerName }}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          (click)="openActaPdf(acta)"
+                          class="ft-btn-tactile px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer"
+                        >
+                          VER PDF
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        (click)="openActaPdf(acta)"
-                        class="ft-btn-tactile px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer"
-                      >
-                        VER PDF
-                      </button>
-                    </div>
-                  }
-                </div>
-              }
-            </section>
+                    }
+                  </div>
+                }
+              </section>
+            </div>
           }
 
           @case ('evidencias') {

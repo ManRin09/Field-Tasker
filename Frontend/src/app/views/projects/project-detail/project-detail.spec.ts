@@ -503,6 +503,21 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .flush(buildEntitlementsResponse('PRO'));
     harness.detectChanges();
 
+    httpMock
+      .expectOne(`${apiBaseUrl}/actas-y-firmas/folders?projectId=torre-norte`)
+      .flush({
+        success: true,
+        data: {
+          currentFolder: null,
+          breadcrumbs: [{ id: null, name: 'Actas y Firmas' }],
+          folders: [],
+          files: [],
+          allFolders: [],
+        },
+        timestamp: '2026-12-30T19:00:00.000Z',
+      });
+    harness.detectChanges();
+
     expect(router.url).toBe('/projects/torre-norte/actas');
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('Actas y Firmas del proyecto');

@@ -274,11 +274,8 @@ export const routes: Routes = [
     path: 'actas',
     title: 'Actas PDF — FieldTasker',
     canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR'])],
-    loadComponent: loadPlaceholder,
-    data: {
-      heading: 'Actas de entrega',
-      description: 'Consulta y descarga de actas firmadas listas para radicar cobros.',
-    },
+    loadComponent: () =>
+      import('./views/actas/actas-view.component').then((m) => m.ActasViewComponent),
   },
   {
     path: 'cuadrillas',

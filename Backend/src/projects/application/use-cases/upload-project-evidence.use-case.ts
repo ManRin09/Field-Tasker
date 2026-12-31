@@ -14,8 +14,27 @@ import {
 import type { ProjectsRepositoryPort } from '../../domain/ports/projects.repository.port.js';
 import type { UploadEvidenceInputDto } from '../dto/project.dto.js';
 
+export interface EvidenceActasRegistrationInput {
+  readonly tenantId: string;
+  readonly projectId: string;
+  readonly taskId: string | null;
+  readonly taskName: string | null;
+  readonly evidenceId: string;
+  readonly title: string;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly uploadedById: string;
+  readonly uploadedByName: string;
+}
+
 export class UploadProjectEvidenceUseCase {
-  constructor(private readonly projectsRepository: ProjectsRepositoryPort) {}
+  constructor(
+    private readonly projectsRepository: ProjectsRepositoryPort,
+    private readonly registerEvidenceInActas?: (
+      input: EvidenceActasRegistrationInput,
+    ) => Promise<void>,
+  ) {}
 
   async execute(
     actor: ProjectActor,
@@ -91,14 +110,17 @@ export class UploadProjectEvidenceUseCase {
       );
     }
 
+    const matchedTask = taskId
+      ? project.tasks.find((item) => item.id === taskId)
+      : undefined;
+
     if (taskId) {
-      const task = project.tasks.find((item) => item.id === taskId);
-      if (!task) {
+      if (!matchedTask) {
         throw new ProjectTaskNotFoundError(taskId);
       }
       if (
         actor.role === 'TECH' &&
-        !canTechRespondToTask(project, task, actor.userId)
+        !canTechRespondToTask(project, matchedTask, actor.userId)
       ) {
         throw new ProjectForbiddenError(
           'Un técnico solo puede adjuntar evidencia a sus tareas asignadas.',
@@ -128,6 +150,22 @@ export class UploadProjectEvidenceUseCase {
 
     if (!created) {
       throw new ProjectNotFoundError(project.id);
+    }
+
+    if (this.registerEvidenceInActas) {
+      await this.registerEvidenceInActas({
+        tenantId: actor.tenantId,
+        projectId: project.id,
+        taskId,
+        taskName: matchedTask?.title ?? null,
+        evidenceId: created.id,
+        title: created.title,
+        fileName: created.fileName,
+        mimeType: created.mimeType,
+        sizeBytes: created.sizeBytes,
+        uploadedById: actor.userId,
+        uploadedByName: created.uploadedByName,
+      });
     }
 
     return created;

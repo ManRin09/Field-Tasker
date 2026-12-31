@@ -1,4 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { ActasDocumentsModule } from '../actas-documents/actas-documents.module.js';
+import { ActasDocumentsService } from '../actas-documents/application/services/actas-documents.service.js';
 import { AuthModule } from '../Auth/auth.module.js';
 import { BillingModule } from '../billing/billing.module.js';
 import { EntitlementsService } from '../billing/application/services/entitlements.service.js';
@@ -28,6 +30,7 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
 @Module({
   imports: [
     AuthModule,
+    ActasDocumentsModule,
     forwardRef(() => BillingModule),
     forwardRef(() => ProjectInvitesModule),
   ],
@@ -98,9 +101,14 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
     },
     {
       provide: UploadProjectEvidenceUseCase,
-      useFactory: (repo: ProjectsRepositoryPort) =>
-        new UploadProjectEvidenceUseCase(repo),
-      inject: [PROJECTS_REPOSITORY_PORT],
+      useFactory: (
+        repo: ProjectsRepositoryPort,
+        actasDocumentsService: ActasDocumentsService,
+      ) =>
+        new UploadProjectEvidenceUseCase(repo, async (input) => {
+          await actasDocumentsService.registerTaskEvidenceFile(input);
+        }),
+      inject: [PROJECTS_REPOSITORY_PORT, ActasDocumentsService],
     },
     {
       provide: RotateProjectQrUseCase,
