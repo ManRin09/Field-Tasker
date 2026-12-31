@@ -294,35 +294,8 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     expect(qrImg.getAttribute('src')).toContain('data:image/png;base64,');
     const downloadBtn = el.querySelector('[data-testid="btn-download-qr"]') as HTMLButtonElement;
     expect(downloadBtn.disabled).toBe(false);
-
-    // Regenerating QR updates both code and rendered <img src> immediately without hyphens
-    const rotatedDataUrl =
-      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9QzwAEjDAGACSVAQTj9n1qAAAAAElFTkSuQmCC';
-    const rotateBtn = Array.from(el.querySelectorAll('#qr-panel button')).find((btn) =>
-      btn.textContent?.includes('Regenerar QR'),
-    ) as HTMLButtonElement;
-    rotateBtn.click();
-    harness.detectChanges();
-    expect(el.querySelector('[data-testid="qr-loading"]')).not.toBeNull();
-
-    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte/qr-invite`).flush({
-      success: true,
-      data: {
-        projectId: 'torre-norte',
-        qrInviteCode: 'FTTN9999',
-        qrJoinUrl: 'https://fieldtasker.onrender.com/join?code=FTTN9999',
-        qrDataUrl: rotatedDataUrl,
-      },
-      timestamp: '2026-12-26T21:00:00.000Z',
-    });
-    harness.detectChanges();
-
-    expect(el.querySelector('#qr-panel')?.textContent).toContain('FTTN9999');
-    expect(el.querySelector('[data-testid="qr-join-url"]')?.textContent?.trim()).toBe(
-      'https://fieldtasker.onrender.com/join?code=FTTN9999',
-    );
-    const updatedImg = el.querySelector('[data-testid="qr-code-image"]') as HTMLImageElement;
-    expect(updatedImg.getAttribute('src')).toBe(rotatedDataUrl);
+    expect(el.querySelector('#qr-panel')?.textContent).not.toContain('Regenerar QR');
+    expect(el.textContent).not.toContain('Regenerar código QR');
   });
 
   it('enforces SUPERVISOR permissions: hides Configuración/QR/billing/task-delete, allows task create & respond, blocks /configuracion route', async () => {
@@ -574,7 +547,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
   it('shows inline plan upgrade notice on 403 FEATURE_NOT_AVAILABLE without breaking navigation', async () => {
     authService.setSession(buildSessionUser('ADMIN'));
 
-    const harness = await RouterTestingHarness.create('/projects/torre-norte');
+    const harness = await RouterTestingHarness.create('/projects/torre-norte/cuadrillas');
     httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('ADMIN'));
     httpMock
       .expectOne(`${apiBaseUrl}/projects/torre-norte`)
@@ -589,32 +562,31 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       'BASIC',
     );
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('3 / 5');
+    expect(el.textContent).not.toContain('Regenerar código QR');
 
-    (el.querySelector('#btn-invite-qr') as HTMLButtonElement).click();
-    harness.detectChanges();
-    const rotateBtn = Array.from(el.querySelectorAll('#qr-panel button')).find((btn) =>
-      btn.textContent?.includes('Regenerar QR'),
-    ) as HTMLButtonElement;
-    rotateBtn.click();
+    (el.querySelector('[data-testid="btn-approve-member"]') as HTMLButtonElement).click();
     harness.detectChanges();
 
-    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte/qr-invite`).flush(
-      {
-        success: false,
-        statusCode: 403,
-        code: 'PLAN_QR_NOT_ALLOWED',
-        feature: 'canUseQrCheckIn',
-        message: 'La generación y descarga de códigos QR está disponible únicamente en los planes PRO y PRO PLUS.',
-        path: '/projects/torre-norte/qr-invite',
-        requestId: 'req-qr-basic',
-      },
-      { status: 403, statusText: 'Forbidden' },
-    );
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte/members/user-pending/approve`)
+      .flush(
+        {
+          success: false,
+          statusCode: 403,
+          code: 'FEATURE_NOT_AVAILABLE',
+          feature: 'canUseQrCheckIn',
+          message:
+            'La generación y descarga de códigos QR está disponible únicamente en los planes PRO y PRO PLUS.',
+          path: '/projects/torre-norte/members/user-pending/approve',
+          requestId: 'req-qr-basic',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
     harness.detectChanges();
 
-    expect(router.url).toBe('/projects/torre-norte');
+    expect(router.url).toBe('/projects/torre-norte/cuadrillas');
     const notice = el.querySelector('[data-testid="plan-upgrade-notice"]');
-    expect(notice?.textContent).toContain('Código QR no disponible en tu plan');
+    expect(notice?.textContent).toContain('Función no incluida en tu plan actual');
     expect(notice?.textContent).toContain('Actualizar a PRO');
   });
 

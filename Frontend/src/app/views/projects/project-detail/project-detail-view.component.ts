@@ -134,7 +134,6 @@ export class ProjectDetailViewComponent {
   protected readonly quickActionsOpen = signal(false);
   protected readonly qrModalOpen = signal(false);
 
-  protected readonly rotatingQr = signal(false);
   protected readonly qrImageUrl = signal<string | null>(null);
   protected readonly qrError = signal<string | null>(null);
   protected readonly creatingTask = signal(false);
@@ -614,58 +613,6 @@ export class ProjectDetailViewComponent {
               ? error.message
               : 'No fue posible subir la evidencia.',
           );
-        },
-      });
-  }
-
-  protected rotateQrInvite(): void {
-    const current = this.project();
-    if (!current || !this.permissions().canManageCrewQr || this.rotatingQr()) {
-      return;
-    }
-
-    this.rotatingQr.set(true);
-    this.qrError.set(null);
-    this.clearActionBanners();
-
-    this.projectsService
-      .rotateQrInvite(current.id)
-      .pipe(finalize(() => this.rotatingQr.set(false)))
-      .subscribe({
-        next: (res) => {
-          this.project.update((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  qrInviteCode: res.qrInviteCode,
-                  qrJoinUrl: res.qrJoinUrl ?? prev.qrJoinUrl ?? null,
-                  qrDataUrl: res.qrDataUrl ?? null,
-                }
-              : prev,
-          );
-          const nextQrUrl = this.sanitizeQrImageSource(res.qrDataUrl);
-          this.setQrImageUrl(nextQrUrl);
-          if (!nextQrUrl) {
-            this.qrError.set(
-              'El servidor actualizó el código, pero no devolvió la imagen QR.',
-            );
-          } else {
-            this.entitlementsService.dismissUpgradeNotice();
-            this.actionFeedback.set('Código QR de cuadrilla actualizado.');
-          }
-        },
-        error: (error: unknown) => {
-          const notice = this.entitlementsService.handleEntitlementError(error);
-          if (notice) {
-            this.qrModalOpen.set(false);
-            return;
-          }
-          const message =
-            error instanceof ApiRequestError
-              ? error.message
-              : 'No fue posible regenerar el código QR.';
-          this.qrError.set(message);
-          this.actionError.set(message);
         },
       });
   }

@@ -690,16 +690,8 @@
                       </p>
                       <button
                         type="button"
-                        (click)="rotateQrInvite()"
-                        [disabled]="rotatingQr()"
-                        class="ft-btn-tactile px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
-                      >
-                        {{ rotatingQr() ? 'Regenerando...' : 'Regenerar código QR' }}
-                      </button>
-                      <button
-                        type="button"
                         (click)="downloadQrImage()"
-                        [disabled]="!qrImageUrl() || rotatingQr()"
+                        [disabled]="!qrImageUrl()"
                         class="ft-btn-tactile px-4 py-2.5 text-xs font-semibold uppercase tracking-wider border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer disabled:opacity-50"
                       >
                         Descargar QR
@@ -711,13 +703,7 @@
                   </div>
 
                   <div class="shrink-0 flex flex-col items-center gap-2">
-                    @if (rotatingQr()) {
-                      <div
-                        class="ft-skeleton w-44 h-44 rounded-[6px] border border-surface-variant"
-                        role="status"
-                        aria-label="Generando código QR"
-                      ></div>
-                    } @else if (qrImageUrl(); as qrSrc) {
+                    @if (qrImageUrl(); as qrSrc) {
                       <img
                         [src]="qrSrc"
                         [alt]="'Código QR de invitación para ' + currentProject.name"
@@ -1212,15 +1198,7 @@
           <div
             class="bg-surface-container-lowest border border-surface-variant p-5 text-center mb-5 space-y-3 rounded-[6px]"
           >
-            @if (rotatingQr()) {
-              <div
-                class="ft-skeleton w-48 h-48 mx-auto rounded-[6px] border border-surface-variant"
-                role="status"
-                data-testid="qr-loading"
-              >
-                <span class="sr-only">Generando código QR...</span>
-              </div>
-            } @else if (qrImageUrl(); as qrSrc) {
+            @if (qrImageUrl(); as qrSrc) {
               <img
                 [src]="qrSrc"
                 [alt]="'Código QR de invitación para ' + currentProject.name"
@@ -1280,16 +1258,8 @@
           <div class="flex flex-wrap justify-between gap-2">
             <button
               type="button"
-              (click)="rotateQrInvite()"
-              [disabled]="rotatingQr()"
-              class="ft-btn-tactile px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
-            >
-              {{ rotatingQr() ? 'Regenerando...' : 'Regenerar QR' }}
-            </button>
-            <button
-              type="button"
               (click)="downloadQrImage()"
-              [disabled]="!qrImageUrl() || rotatingQr()"
+              [disabled]="!qrImageUrl()"
               data-testid="btn-download-qr"
               class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer disabled:opacity-50"
             >
