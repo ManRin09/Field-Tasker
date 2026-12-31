@@ -66,7 +66,7 @@ describe('SubscriptionExpiryBannerComponent (standalone rendering & sessionStora
     ).toBe(`Tu suscripción vence en 3 días (el ${formattedDate}). Renuévala para evitar interrupciones.`);
     expect(
       el.querySelector('[data-testid="btn-renew-subscription"]')?.getAttribute('href'),
-    ).toBe('/planes');
+    ).toBe('/facturacion');
 
     fixture.componentRef.setInput('statusOverride', buildStatus({ daysRemaining: 2 }));
     fixture.detectChanges();

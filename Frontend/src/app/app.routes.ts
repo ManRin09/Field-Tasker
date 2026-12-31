@@ -226,11 +226,28 @@ export const routes: Routes = [
     path: 'facturacion',
     title: 'Facturación y almacenamiento — FieldTasker',
     canActivate: [authGuard, roleGuard(['ADMIN'])],
-    loadComponent: loadPlaceholder,
-    data: {
-      heading: 'Facturación y almacenamiento',
-      description: 'Gestión del plan contratado, cuota real de evidencias y ampliaciones.',
-    },
+    loadComponent: () =>
+      import('./views/billing/billing-subscription-view.component').then(
+        (m) => m.BillingSubscriptionViewComponent,
+      ),
+  },
+  {
+    path: 'billing',
+    title: 'Facturación y suscripción — FieldTasker',
+    canActivate: [authGuard, roleGuard(['ADMIN'])],
+    loadComponent: () =>
+      import('./views/billing/billing-subscription-view.component').then(
+        (m) => m.BillingSubscriptionViewComponent,
+      ),
+  },
+  {
+    path: 'suscripcion-vencida',
+    title: 'Suscripción vencida — FieldTasker',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./views/shared/subscription-blocked/subscription-blocked-view.component').then(
+        (m) => m.SubscriptionBlockedViewComponent,
+      ),
   },
   {
     path: 'usuarios',

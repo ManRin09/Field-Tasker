@@ -9,6 +9,7 @@ import {
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
+import { AllowExpiredSubscription } from '../../../core/decorators/allow-expired-subscription.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
 import { SkipTransform } from '../../../core/decorators/skip-transform.decorator.js';
 import type { ProcessWompiWebhookResultDto } from '../../application/dto/checkout-intent-response.dto.js';
@@ -19,6 +20,7 @@ import {
 } from '../../domain/entities/pending-signup.entity.js';
 import { InvalidPlanError } from '../../domain/entities/plan.entity.js';
 
+@AllowExpiredSubscription()
 @Controller(['billing/webhooks', 'webhooks'])
 export class WompiWebhooksController {
   constructor(

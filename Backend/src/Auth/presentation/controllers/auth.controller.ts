@@ -15,6 +15,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { AllowExpiredSubscription } from '../../../core/decorators/allow-expired-subscription.decorator.js';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
@@ -44,6 +45,7 @@ import { JwtTokenStrategy } from '../../infrastructure/security/jwt-token.strate
 import { ChangePasswordRequestDto } from '../dto/change-password-request.dto.js';
 import { LoginRequestDto } from '../dto/login-request.dto.js';
 
+@AllowExpiredSubscription()
 @Controller('auth')
 export class AuthController {
   constructor(

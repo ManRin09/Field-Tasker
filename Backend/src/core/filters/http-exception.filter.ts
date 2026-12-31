@@ -18,6 +18,10 @@ export interface ApiErrorResponse {
   readonly code?: string;
   readonly limit?: string;
   readonly feature?: string;
+  readonly role?: string;
+  readonly isAdmin?: boolean;
+  readonly expiresAt?: string | null;
+  readonly reasons?: readonly unknown[];
   readonly message: string | string[];
   readonly path: string;
   readonly timestamp: string;
@@ -70,7 +74,17 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const resolved = prismaDetails
       ? this.resolvePrismaException(prismaDetails, isProduction)
       : this.resolveNonPrismaException(exception, isProduction);
-    const { statusCode, message, code, limit, feature } = resolved;
+    const {
+      statusCode,
+      message,
+      code,
+      limit,
+      feature,
+      role,
+      isAdmin,
+      expiresAt,
+      reasons,
+    } = resolved;
 
     this.logException({
       exception,
@@ -87,6 +101,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ...(code ? { code } : {}),
       ...(limit ? { limit } : {}),
       ...(feature ? { feature } : {}),
+      ...(role ? { role } : {}),
+      ...(isAdmin !== undefined ? { isAdmin } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      ...(reasons !== undefined ? { reasons } : {}),
       message,
       path,
       timestamp: new Date().toISOString(),
@@ -240,6 +258,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     code?: string;
     limit?: string;
     feature?: string;
+    role?: string;
+    isAdmin?: boolean;
+    expiresAt?: string | null;
+    reasons?: readonly unknown[];
   } {
     if (details.code === 'P2002') {
       const target = this.formatUniqueTarget(details.meta);
@@ -285,6 +307,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     code?: string;
     limit?: string;
     feature?: string;
+    role?: string;
+    isAdmin?: boolean;
+    expiresAt?: string | null;
+    reasons?: readonly unknown[];
   } {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
@@ -311,13 +337,37 @@ export class HttpExceptionFilter implements ExceptionFilter {
           record['feature'].trim().length > 0
             ? record['feature'].trim()
             : undefined;
+        const role =
+          typeof record['role'] === 'string' && record['role'].trim().length > 0
+            ? record['role'].trim()
+            : undefined;
+        const isAdmin =
+          typeof record['isAdmin'] === 'boolean'
+            ? record['isAdmin']
+            : undefined;
+        const expiresAt =
+          record['expiresAt'] === null ||
+          typeof record['expiresAt'] === 'string'
+            ? record['expiresAt']
+            : undefined;
+        const reasons = Array.isArray(record['reasons'])
+          ? (record['reasons'] as readonly unknown[])
+          : undefined;
+
+        const extras = {
+          ...(code ? { code } : {}),
+          ...(limit ? { limit } : {}),
+          ...(feature ? { feature } : {}),
+          ...(role ? { role } : {}),
+          ...(isAdmin !== undefined ? { isAdmin } : {}),
+          ...(expiresAt !== undefined ? { expiresAt } : {}),
+          ...(reasons !== undefined ? { reasons } : {}),
+        };
 
         if (typeof rawMessage === 'string' || Array.isArray(rawMessage)) {
           return {
             statusCode,
-            ...(code ? { code } : {}),
-            ...(limit ? { limit } : {}),
-            ...(feature ? { feature } : {}),
+            ...extras,
             message: Array.isArray(rawMessage)
               ? rawMessage.map((item) => String(item))
               : rawMessage,
@@ -326,9 +376,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
         return {
           statusCode,
-          ...(code ? { code } : {}),
-          ...(limit ? { limit } : {}),
-          ...(feature ? { feature } : {}),
+          ...extras,
           message: exception.message,
         };
       }

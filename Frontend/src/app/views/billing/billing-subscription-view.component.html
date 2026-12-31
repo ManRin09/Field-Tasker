@@ -1,0 +1,266 @@
+<main class="min-h-screen bg-surface text-on-surface px-4 md:px-6 py-8">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- Encabezado -->
+    <header
+      class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-variant pb-5"
+    >
+      <div>
+        <p class="font-mono text-[11px] uppercase tracking-wider text-secondary">
+          Facturación y suscripción
+        </p>
+        <h1 class="text-2xl sm:text-3xl font-bold text-ft-ink tracking-tight">
+          Renovar o cambiar plan
+        </h1>
+        <p class="text-xs sm:text-sm text-ft-muted mt-1">
+          Consulta tu consumo real de técnicos y almacenamiento antes de renovar o ajustar tu plan.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        @if (!isExpired()) {
+          <a
+            routerLink="/projects"
+            class="ft-btn-tactile px-4 py-2 text-xs font-mono uppercase tracking-wider border border-surface-variant text-ft-ink hover:border-primary-container rounded-md"
+          >
+            Volver a proyectos
+          </a>
+        }
+        <a
+          routerLink="/usuarios"
+          class="ft-btn-tactile px-4 py-2 text-xs font-mono uppercase tracking-wider border border-surface-variant text-ft-ink hover:border-secondary rounded-md"
+        >
+          Gestionar usuarios
+        </a>
+        <button
+          type="button"
+          (click)="logout()"
+          class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+        >
+          Cerrar sesión
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner de suscripción vencida -->
+    @if (isExpired()) {
+      <div
+        class="bg-red-950/70 border border-red-500/70 border-l-4 border-l-red-500 rounded-lg p-5 flex items-start gap-3"
+        role="alert"
+        data-testid="billing-expired-banner"
+      >
+        <span class="material-symbols-outlined text-[24px] text-red-400 shrink-0 mt-0.5">
+          error
+        </span>
+        <div class="space-y-1">
+          <p class="font-mono text-xs font-bold uppercase tracking-wider text-red-300">
+            Suscripción vencida
+          </p>
+          <p class="text-sm text-red-100 leading-relaxed">
+            Tu suscripción se encuentra vencida@if (formattedExpiryDate()) {
+              (desde el {{ formattedExpiryDate() }})
+            }. Renueva tu plan para reactivar el acceso a tus proyectos, actas y almacenamiento.
+          </p>
+        </div>
+      </div>
+    }
+
+    <!-- Error de cambio / downgrade devuelto por el servidor -->
+    @if (changeErrorMessage(); as err) {
+      <div
+        class="bg-red-950/60 border border-red-500/60 border-l-4 border-l-red-500 rounded-lg p-5 space-y-2"
+        role="alert"
+        data-testid="billing-change-error"
+      >
+        <p class="text-sm font-semibold text-red-100">{{ err }}</p>
+        @if (changeErrorReasons().length > 0) {
+          <ul class="list-disc pl-5 space-y-1 text-xs text-red-200">
+            @for (reason of changeErrorReasons(); track reason.type) {
+              <li>{{ reason.message }}</li>
+            }
+          </ul>
+        }
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="space-y-4" role="status">
+        <div class="ft-skeleton h-28 rounded-lg"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          @for (slot of [0, 1, 2]; track slot) {
+            <div class="ft-skeleton h-72 rounded-lg"></div>
+          }
+        </div>
+      </div>
+    } @else if (errorMessage(); as loadErr) {
+      <div class="bg-surface-container border border-red-500/50 p-6 rounded-lg space-y-3" role="alert">
+        <p class="text-sm text-red-200">{{ loadErr }}</p>
+        <button
+          type="button"
+          (click)="loadOverview()"
+          class="px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest rounded-md cursor-pointer"
+        >
+          Reintentar
+        </button>
+      </div>
+    } @else if (overview(); as data) {
+      <!-- Resumen de consumo real -->
+      <section
+        class="bg-surface-container border border-surface-variant rounded-lg p-5 grid grid-cols-1 md:grid-cols-3 gap-5"
+        aria-label="Consumo actual"
+      >
+        <div class="space-y-1">
+          <p class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">Plan actual</p>
+          <p class="text-lg font-bold text-ft-ink">
+            {{ data.subscription.planName ?? 'Sin plan activo' }}
+          </p>
+          @if (formattedExpiryDate()) {
+            <p class="font-mono text-[11px] text-ft-muted">
+              Vence: {{ formattedExpiryDate() }}
+            </p>
+          }
+        </div>
+
+        <div class="space-y-1">
+          <p class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">
+            Técnicos activos
+          </p>
+          <p class="font-mono text-2xl font-bold text-ft-ink" data-testid="billing-active-techs">
+            {{ data.usage.activeTechnicians }}
+          </p>
+          <p class="text-[11px] text-ft-muted">
+            Usuarios con rol técnico habilitados en tu empresa.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-baseline justify-between gap-2">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-ft-muted">
+              Almacenamiento real
+            </p>
+            <span
+              class="font-mono text-xs font-bold"
+              [class.text-red-400]="storageAlertLevel() === 'critical' || storageAlertLevel() === 'full'"
+              [class.text-amber-300]="storageAlertLevel() === 'warning'"
+              [class.text-ft-ink]="storageAlertLevel() === 'normal'"
+              data-testid="billing-storage-text"
+            >
+              {{ formatStorageBytes(data.usage.storageUsedBytes) }} /
+              {{ formatStorageBytes(data.usage.storageLimitBytes) }} ({{ storagePercent() }}%)
+            </span>
+          </div>
+          <div class="h-2 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
+            <div
+              class="h-full transition-all duration-300 rounded-[4px]"
+              [class.bg-red-500]="storageAlertLevel() === 'critical' || storageAlertLevel() === 'full'"
+              [class.bg-amber-400]="storageAlertLevel() === 'warning'"
+              [class.bg-secondary]="storageAlertLevel() === 'normal'"
+              [style.width.%]="storagePercent()"
+            ></div>
+          </div>
+          @if (storageAlertLevel() === 'full') {
+            <p class="text-[11px] text-red-300 font-medium">
+              Al 100%: modo solo lectura para nuevas evidencias.
+            </p>
+          } @else if (storageAlertLevel() === 'critical') {
+            <p class="text-[11px] text-red-300 font-medium">
+              Alerta crítica (≥ 95% de almacenamiento usado).
+            </p>
+          } @else if (storageAlertLevel() === 'warning') {
+            <p class="text-[11px] text-amber-300 font-medium">
+              Advertencia (≥ 80% de almacenamiento usado).
+            </p>
+          }
+        </div>
+      </section>
+
+      <!-- Planes y validación de downgrade -->
+      <section
+        class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch"
+        aria-label="Opciones de plan"
+      >
+        @for (plan of data.plans; track plan.code) {
+          <article
+            class="bg-surface-container border rounded-lg p-6 flex flex-col justify-between gap-5"
+            [class.border-primary-container]="plan.isCurrentPlan"
+            [class.border-red-500/50]="!plan.eligible"
+            [class.border-surface-variant]="!plan.isCurrentPlan && plan.eligible"
+            [attr.data-testid]="'billing-plan-card-' + plan.code"
+          >
+            <div class="space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-xl font-bold text-ft-ink">{{ plan.name }}</h2>
+                  <p class="font-mono text-2xl font-bold text-primary mt-1">
+                    ${{ plan.monthlyPriceUsd }}
+                    <span class="text-xs font-normal text-ft-muted">USD/mes</span>
+                  </p>
+                </div>
+
+                @if (plan.isCurrentPlan) {
+                  <span
+                    class="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider bg-primary-container/20 border border-primary-container text-primary rounded-[4px]"
+                  >
+                    Actual
+                  </span>
+                } @else if (plan.isDowngrade) {
+                  <span
+                    class="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider bg-amber-950/60 border border-amber-500/50 text-amber-300 rounded-[4px]"
+                  >
+                    Downgrade
+                  </span>
+                }
+              </div>
+
+              <ul class="space-y-2 text-xs sm:text-sm text-ft-muted">
+                <li>
+                  Técnicos activos:
+                  <strong class="text-ft-ink">
+                    {{ plan.maxTechnicians === null ? 'Ilimitados' : 'Hasta ' + plan.maxTechnicians }}
+                  </strong>
+                </li>
+                <li>
+                  Almacenamiento incluido:
+                  <strong class="text-ft-ink">{{ plan.storageBaseGb }} GB</strong>
+                </li>
+              </ul>
+
+              @if (!plan.eligible && plan.reasons.length > 0) {
+                <div
+                  class="bg-red-950/50 border border-red-500/50 rounded-md p-3 space-y-1.5"
+                  role="alert"
+                  [attr.data-testid]="'downgrade-reasons-' + plan.code"
+                >
+                  <p class="font-mono text-[10px] font-bold uppercase tracking-wider text-red-300">
+                    No puedes bajar a este plan todavía
+                  </p>
+                  <ul class="list-disc pl-4 space-y-1 text-xs text-red-200 leading-relaxed">
+                    @for (reason of plan.reasons; track reason.type) {
+                      <li>{{ reason.message }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+            </div>
+
+            <button
+              type="button"
+              (click)="selectPlan(plan)"
+              [disabled]="!plan.eligible || submittingPlan() !== null"
+              [attr.data-testid]="'btn-select-plan-' + plan.code"
+              class="ft-btn-tactile w-full py-2.5 px-4 rounded-md font-mono text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              [class.bg-primary-container]="plan.eligible"
+              [class.text-surface-container-lowest]="plan.eligible"
+              [class.hover:bg-primary]="plan.eligible"
+              [class.bg-surface-container-high]="!plan.eligible"
+              [class.border]="!plan.eligible"
+              [class.border-surface-variant]="!plan.eligible"
+              [class.text-ft-muted]="!plan.eligible"
+            >
+              {{ actionLabelForPlan(plan) }}
+            </button>
+          </article>
+        }
+      </section>
+    }
+  </div>
+</main>

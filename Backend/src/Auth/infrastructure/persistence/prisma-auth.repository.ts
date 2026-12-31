@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, SubscriptionStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type AuthPlanCode,
@@ -72,7 +72,9 @@ export class PrismaAuthRepository implements AuthRepositoryPort {
 
   private toDomain(record: AuthUserWithTenantRecord): AuthUserEntity {
     const subscription = record.tenant.subscription;
-    const isTenantActive = subscription?.status === SubscriptionStatus.ACTIVE;
+    // Allow login/session hydration even when the subscription is expired/past_due
+    // so ADMIN can access billing to renew and TECH/SUPERVISOR see the lockout screen.
+    const isTenantActive = subscription !== null;
 
     return AuthUserEntity.rehydrate({
       id: record.id,

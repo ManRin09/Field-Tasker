@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { EntitlementsService } from '../../../billing/application/services/entitlements.service.js';
+import { AllowExpiredSubscription } from '../../../core/decorators/allow-expired-subscription.decorator.js';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
@@ -39,6 +40,7 @@ import { CreateUserRequestDto } from '../dto/create-user-request.dto.js';
 import { ListUsersQueryDto } from '../dto/list-users-query.dto.js';
 import { UpdateUserRequestDto } from '../dto/update-user-request.dto.js';
 
+@AllowExpiredSubscription()
 @Roles(UserRole.ADMIN)
 @Controller('users')
 export class UsersController {

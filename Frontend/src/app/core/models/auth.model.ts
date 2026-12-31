@@ -158,12 +158,32 @@ export interface ApiSuccessEnvelope<T> {
   readonly timestamp: string;
 }
 
+export type DowngradeBlockReason =
+  | {
+      readonly type: 'TECHNICIANS';
+      readonly current: number;
+      readonly limit: number;
+      readonly excess: number;
+      readonly message: string;
+    }
+  | {
+      readonly type: 'STORAGE';
+      readonly currentBytes: number;
+      readonly limitBytes: number;
+      readonly excessBytes: number;
+      readonly message: string;
+    };
+
 export interface ApiErrorEnvelope {
   readonly success: false;
   readonly statusCode: number;
   readonly code?: string;
   readonly limit?: string;
   readonly feature?: string;
+  readonly role?: string;
+  readonly isAdmin?: boolean;
+  readonly expiresAt?: string | null;
+  readonly reasons?: readonly DowngradeBlockReason[];
   readonly message: string | string[];
   readonly path?: string;
   readonly timestamp?: string;
@@ -175,6 +195,10 @@ export class ApiRequestError extends Error {
   readonly code: string | null;
   readonly limit: string | null;
   readonly feature: string | null;
+  readonly role: string | null;
+  readonly isAdmin: boolean | null;
+  readonly expiresAt: string | null;
+  readonly reasons: readonly DowngradeBlockReason[];
   readonly messages: readonly string[];
   readonly path: string | null;
   readonly requestId: string | null;
@@ -185,6 +209,10 @@ export class ApiRequestError extends Error {
     code?: string | null;
     limit?: string | null;
     feature?: string | null;
+    role?: string | null;
+    isAdmin?: boolean | null;
+    expiresAt?: string | null;
+    reasons?: readonly DowngradeBlockReason[];
     message: string;
     messages?: readonly string[];
     path?: string | null;
@@ -197,6 +225,10 @@ export class ApiRequestError extends Error {
     this.code = params.code ?? null;
     this.limit = params.limit ?? null;
     this.feature = params.feature ?? null;
+    this.role = params.role ?? null;
+    this.isAdmin = params.isAdmin ?? null;
+    this.expiresAt = params.expiresAt ?? null;
+    this.reasons = params.reasons ?? [];
     this.messages = params.messages ?? [params.message];
     this.path = params.path ?? null;
     this.requestId = params.requestId ?? null;

@@ -20,7 +20,9 @@ import {
   type WebhookEventStorePort,
 } from './domain/ports/webhook-event.store.port.js';
 import { EntitlementsService } from './application/services/entitlements.service.js';
+import { PlanChangeService } from './application/services/plan-change.service.js';
 import { FeatureFlagGuard } from './infrastructure/guards/feature-flag.guard.js';
+import { SubscriptionActiveGuard } from './infrastructure/guards/subscription-active.guard.js';
 import { SubscriptionStatusService } from './application/services/subscription-status.service.js';
 import { WompiHttpGateway } from './infrastructure/gateways/wompi-http.gateway.js';
 import { WompiSignatureVerifier } from './infrastructure/gateways/wompi-signature.verifier.js';
@@ -41,8 +43,10 @@ import { WompiWebhooksController } from './presentation/controllers/wompi-webhoo
   providers: [
     WompiSignatureVerifier,
     EntitlementsService,
+    PlanChangeService,
     SubscriptionStatusService,
     FeatureFlagGuard,
+    SubscriptionActiveGuard,
     {
       provide: PENDING_SIGNUP_REPOSITORY_PORT,
       useClass: PrismaPendingSignupRepository,
@@ -116,8 +120,10 @@ import { WompiWebhooksController } from './presentation/controllers/wompi-webhoo
     ProcessWompiWebhookUseCase,
     GetCheckoutStatusUseCase,
     EntitlementsService,
+    PlanChangeService,
     SubscriptionStatusService,
     FeatureFlagGuard,
+    SubscriptionActiveGuard,
   ],
 })
 export class BillingModule {}

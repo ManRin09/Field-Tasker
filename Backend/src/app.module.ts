@@ -18,6 +18,7 @@ import { RawBodyMiddleware } from './core/middlewares/raw-body.middleware.js';
 import { RequestLoggerMiddleware } from './core/middlewares/request-logger.middleware.js';
 import { ActasDocumentsModule } from './actas-documents/actas-documents.module.js';
 import { BillingModule } from './billing/billing.module.js';
+import { SubscriptionActiveGuard } from './billing/infrastructure/guards/subscription-active.guard.js';
 import { ProjectInvitesModule } from './project-invites/project-invites.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -47,6 +48,10 @@ import { PrismaModule } from './shared/prisma/prisma.module.js';
     {
       provide: APP_GUARD,
       useClass: TenantScopeGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: SubscriptionActiveGuard,
     },
     {
       provide: APP_INTERCEPTOR,

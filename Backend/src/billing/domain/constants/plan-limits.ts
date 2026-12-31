@@ -35,9 +35,14 @@ export interface PlanFeatureFlags {
 export interface PlanEntitlementConfig {
   readonly code: BillingPlanCode;
   readonly displayName: string;
+  readonly tierOrder: number;
+  readonly storageBaseGb: number;
+  readonly storageLimitBytes: number;
   readonly limits: PlanNumericLimits;
   readonly features: PlanFeatureFlags;
 }
+
+const BYTES_PER_GB = 1024 * 1024 * 1024;
 
 /**
  * Single source of truth for plan limits and feature entitlements across FieldTasker.
@@ -49,6 +54,9 @@ export const PLAN_LIMITS: Readonly<
   BASIC: {
     code: 'BASIC',
     displayName: 'BASIC',
+    tierOrder: 1,
+    storageBaseGb: 10,
+    storageLimitBytes: 10 * BYTES_PER_GB,
     limits: {
       maxProjects: 5,
       maxSupervisors: 1,
@@ -65,6 +73,9 @@ export const PLAN_LIMITS: Readonly<
   PRO: {
     code: 'PRO',
     displayName: 'PRO',
+    tierOrder: 2,
+    storageBaseGb: 50,
+    storageLimitBytes: 50 * BYTES_PER_GB,
     limits: {
       maxProjects: 25,
       maxSupervisors: 5,
@@ -81,6 +92,9 @@ export const PLAN_LIMITS: Readonly<
   PRO_PLUS: {
     code: 'PRO_PLUS',
     displayName: 'PRO PLUS',
+    tierOrder: 3,
+    storageBaseGb: 150,
+    storageLimitBytes: 150 * BYTES_PER_GB,
     limits: {
       maxProjects: null,
       maxSupervisors: null,

@@ -1,13 +1,19 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import { API_BASE_URL } from '../core/config/api.config';
+import { HANDLE_FORBIDDEN_INLINE } from '../core/interceptors/http-context.tokens';
 import { ApiRequestError } from '../core/models/auth.model';
 import {
   CheckoutIntentResponse,
   CheckoutStatusResponse,
   CreateCheckoutIntentRequest,
 } from '../models/billing-checkout.model';
+import type {
+  PlanChangeCheckoutResponse,
+  SubscriptionOverview,
+} from '../models/billing-subscription.model';
+import type { BillingPlanCode } from '../models/entitlements.model';
 
 const WOMPI_WEB_CHECKOUT_URL = 'https://checkout.wompi.co/p/';
 const LAST_CHECKOUT_REFERENCE_KEY = 'fieldtasker_last_checkout_reference';
@@ -37,6 +43,21 @@ export class BillingService {
         `${this.apiBaseUrl}/billing/checkout-intents/by-transaction/${encodeURIComponent(transactionId)}`,
       )
       .pipe(map((raw) => this.extractValidCheckoutStatus(raw)));
+  }
+
+  getSubscriptionOverview(): Observable<SubscriptionOverview> {
+    return this.http.get<SubscriptionOverview>(
+      `${this.apiBaseUrl}/billing/subscription/overview`,
+      { context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true) },
+    );
+  }
+
+  requestPlanChange(targetPlan: BillingPlanCode): Observable<PlanChangeCheckoutResponse> {
+    return this.http.post<PlanChangeCheckoutResponse>(
+      `${this.apiBaseUrl}/billing/subscription/change-plan`,
+      { targetPlan },
+      { context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true) },
+    );
   }
 
   buildWompiCheckoutUrl(intent: CheckoutIntentResponse): string {

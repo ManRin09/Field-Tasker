@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError, TimeoutError } from 'rxjs';
-import { ApiErrorEnvelope, ApiRequestError } from '../models/auth.model';
+import { ApiErrorEnvelope, ApiRequestError, type DowngradeBlockReason } from '../models/auth.model';
 import { AuthService } from '../services/auth.service';
 import { HANDLE_FORBIDDEN_INLINE, SKIP_AUTH_REDIRECT } from './http-context.tokens';
 
@@ -23,6 +23,10 @@ function resolveErrorDetails(error: HttpErrorResponse): {
   readonly code: string | null;
   readonly limit: string | null;
   readonly feature: string | null;
+  readonly role: string | null;
+  readonly isAdmin: boolean | null;
+  readonly expiresAt: string | null;
+  readonly reasons: readonly DowngradeBlockReason[];
   readonly message: string;
   readonly messages: readonly string[];
   readonly path: string | null;
@@ -43,6 +47,15 @@ function resolveErrorDetails(error: HttpErrorResponse): {
     typeof envelope?.feature === 'string' && envelope.feature.trim().length > 0
       ? envelope.feature.trim()
       : null;
+  const role =
+    typeof envelope?.role === 'string' && envelope.role.trim().length > 0
+      ? envelope.role.trim()
+      : null;
+  const isAdmin = typeof envelope?.isAdmin === 'boolean' ? envelope.isAdmin : null;
+  const expiresAt = typeof envelope?.expiresAt === 'string' ? envelope.expiresAt : null;
+  const reasons = Array.isArray(envelope?.reasons)
+    ? (envelope.reasons as readonly DowngradeBlockReason[])
+    : [];
   const path = typeof envelope?.path === 'string' ? envelope.path : (error.url ?? null);
   const requestId = typeof envelope?.requestId === 'string' ? envelope.requestId : null;
 
@@ -54,6 +67,10 @@ function resolveErrorDetails(error: HttpErrorResponse): {
       code,
       limit,
       feature,
+      role,
+      isAdmin,
+      expiresAt,
+      reasons,
       message: messages[0],
       messages,
       path,
@@ -67,6 +84,10 @@ function resolveErrorDetails(error: HttpErrorResponse): {
       code,
       limit,
       feature,
+      role,
+      isAdmin,
+      expiresAt,
+      reasons,
       message: rawMessage.trim(),
       messages: [rawMessage.trim()],
       path,
@@ -93,6 +114,10 @@ function resolveErrorDetails(error: HttpErrorResponse): {
     code,
     limit,
     feature,
+    role,
+    isAdmin,
+    expiresAt,
+    reasons,
     message,
     messages: [message],
     path,
@@ -133,6 +158,20 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           void router.navigate(['/auth/login'], {
             queryParams: isAuthPage ? undefined : { returnUrl: currentUrl },
           });
+        } else if (
+          (details.statusCode === 403 || details.statusCode === 402) &&
+          details.code === 'SUBSCRIPTION_EXPIRED'
+        ) {
+          const isAdmin =
+            details.isAdmin === true || authService.getCurrentUser()?.role === 'ADMIN';
+          const currentUrl = router.url;
+          if (isAdmin) {
+            if (!currentUrl.startsWith('/facturacion') && !currentUrl.startsWith('/billing')) {
+              void router.navigate(['/facturacion'], { queryParams: { reason: 'expired' } });
+            }
+          } else if (!currentUrl.startsWith('/suscripcion-vencida')) {
+            void router.navigate(['/suscripcion-vencida']);
+          }
         } else if (details.statusCode === 403) {
           const handleForbiddenInline = req.context.get(HANDLE_FORBIDDEN_INLINE);
           const isPlanEntitlementError =
@@ -155,6 +194,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
               code: details.code,
               limit: details.limit,
               feature: details.feature,
+              role: details.role,
+              isAdmin: details.isAdmin,
+              expiresAt: details.expiresAt,
+              reasons: details.reasons,
               message: details.message,
               messages: details.messages,
               path: details.path,

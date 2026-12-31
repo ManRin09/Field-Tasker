@@ -247,6 +247,60 @@ describe('Core HTTP Interceptors (HttpOnly Cookie Auth)', () => {
     });
     expect(navigateSpy).not.toHaveBeenCalled();
   });
+
+  it('should redirect ADMIN to /facturacion?reason=expired and TECH/SUPERVISOR to /suscripcion-vencida on SUBSCRIPTION_EXPIRED', async () => {
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    authService.setSession(buildSessionUser('ADMIN'));
+    const adminCall = firstValueFrom(http.get(`${apiBaseUrl}/projects`));
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(
+      {
+        success: false,
+        statusCode: 403,
+        code: 'SUBSCRIPTION_EXPIRED',
+        role: 'ADMIN',
+        isAdmin: true,
+        message: 'Tu suscripción se encuentra vencida.',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await expect(adminCall).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'SUBSCRIPTION_EXPIRED',
+      isAdmin: true,
+    });
+    expect(navigateSpy).toHaveBeenCalledWith(['/facturacion'], {
+      queryParams: { reason: 'expired' },
+    });
+
+    navigateSpy.mockClear();
+
+    for (const role of ['SUPERVISOR', 'TECH'] as const) {
+      authService.setSession(buildSessionUser(role));
+      const memberCall = firstValueFrom(http.get(`${apiBaseUrl}/projects`));
+      httpMock.expectOne(`${apiBaseUrl}/projects`).flush(
+        {
+          success: false,
+          statusCode: 403,
+          code: 'SUBSCRIPTION_EXPIRED',
+          role,
+          isAdmin: false,
+          message:
+            'No puedes acceder a este proyecto porque la suscripción del administrador se encuentra vencida.',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+      await expect(memberCall).rejects.toMatchObject({
+        statusCode: 403,
+        code: 'SUBSCRIPTION_EXPIRED',
+        isAdmin: false,
+      });
+      expect(navigateSpy).toHaveBeenCalledWith(['/suscripcion-vencida']);
+      expect(navigateSpy).not.toHaveBeenCalledWith(['/facturacion'], expect.anything());
+      expect(navigateSpy).not.toHaveBeenCalledWith(['/planes'], expect.anything());
+      navigateSpy.mockClear();
+    }
+  });
 });
 
 describe('Core Route Guards', () => {
