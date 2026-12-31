@@ -251,13 +251,12 @@ export const routes: Routes = [
   },
   {
     path: 'usuarios',
-    title: 'Usuarios — FieldTasker',
+    title: 'Gestión de supervisores y técnicos — FieldTasker',
     canActivate: [authGuard, roleGuard(['ADMIN'])],
-    loadComponent: loadPlaceholder,
-    data: {
-      heading: 'Gestión de usuarios',
-      description: 'Administración de supervisores y técnicos de tu empresa.',
-    },
+    loadComponent: () =>
+      import('./views/users/users-management-view.component').then(
+        (m) => m.UsersManagementViewComponent,
+      ),
   },
 
   // Rutas privadas de proyectos y detalle de proyecto (JWT + roles + tenant)

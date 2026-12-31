@@ -24,6 +24,12 @@ export interface UpdateUserDto {
   readonly password?: string;
 }
 
+export interface UserAssignedProjectDto {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+}
+
 export interface UserResponseDto {
   readonly id: string;
   readonly tenantId: string;
@@ -32,6 +38,7 @@ export interface UserResponseDto {
   readonly phone: string;
   readonly role: DomainUserRole;
   readonly isActive: boolean;
+  readonly assignedProjects: readonly UserAssignedProjectDto[];
   readonly createdAt: string;
   readonly updatedAt: string;
 }

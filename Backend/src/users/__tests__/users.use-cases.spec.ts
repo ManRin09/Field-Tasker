@@ -236,6 +236,9 @@ describe('Users CRUD use cases', () => {
     expect(pageA.items.every((item) => item.tenantId === 'tenant-a')).toBe(
       true,
     );
+    expect(pageA.items.every((item) => Array.isArray(item.assignedProjects) && item.assignedProjects.length === 0)).toBe(
+      true,
+    );
 
     const onlyActiveSup = await listUsers.execute(adminTenantA, {
       page: 1,

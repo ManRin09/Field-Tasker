@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, UserRole as PrismaUserRole } from '@prisma/client';
+import {
+  Prisma,
+  ProjectMemberStatus,
+  UserRole as PrismaUserRole,
+} from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type DomainUserRole,
@@ -24,6 +28,15 @@ const USER_PUBLIC_SELECT = {
   isActive: true,
   createdAt: true,
   updatedAt: true,
+  projectMemberships: {
+    where: { status: ProjectMemberStatus.APPROVED },
+    select: {
+      project: {
+        select: { id: true, code: true, name: true },
+      },
+    },
+    orderBy: { assignedAt: 'desc' },
+  },
 } as const satisfies Prisma.UserSelect;
 
 type PublicUserRecord = Prisma.UserGetPayload<{
@@ -176,6 +189,11 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
       phone: record.phone,
       role: record.role as DomainUserRole,
       isActive: record.isActive,
+      assignedProjects: record.projectMemberships.map((membership) => ({
+        id: membership.project.id,
+        code: membership.project.code,
+        name: membership.project.name,
+      })),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });

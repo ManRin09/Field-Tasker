@@ -11,6 +11,11 @@ export class UserMapper {
       phone: user.phone,
       role: user.role,
       isActive: user.isActive,
+      assignedProjects: user.assignedProjects.map((project) => ({
+        id: project.id,
+        code: project.code,
+        name: project.name,
+      })),
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };

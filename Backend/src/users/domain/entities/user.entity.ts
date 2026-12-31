@@ -26,6 +26,12 @@ export interface AuthenticatedActor {
   readonly email: string;
 }
 
+export interface UserAssignedProject {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+}
+
 export interface UserProps {
   readonly id: string;
   readonly tenantId: string;
@@ -34,6 +40,7 @@ export interface UserProps {
   readonly phone: string;
   readonly role: DomainUserRole;
   readonly isActive: boolean;
+  readonly assignedProjects?: readonly UserAssignedProject[];
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -46,6 +53,7 @@ export class UserEntity {
   public readonly phone: string;
   public readonly role: DomainUserRole;
   public readonly isActive: boolean;
+  public readonly assignedProjects: readonly UserAssignedProject[];
   public readonly createdAt: Date;
   public readonly updatedAt: Date;
 
@@ -57,6 +65,7 @@ export class UserEntity {
     this.phone = props.phone;
     this.role = props.role;
     this.isActive = props.isActive;
+    this.assignedProjects = props.assignedProjects ?? [];
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
   }

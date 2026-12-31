@@ -1,0 +1,740 @@
+<main class="ft-page-enter min-h-screen bg-surface text-on-surface px-4 md:px-6 py-8">
+  <div class="max-w-7xl mx-auto space-y-6">
+    <!-- Header operativo -->
+    <header
+      class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-surface-variant pb-5"
+    >
+      <div class="space-y-1">
+        <h1 class="text-2xl sm:text-3xl font-bold text-ft-ink tracking-tight">
+          Gestión de supervisores y técnicos
+        </h1>
+        <div class="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm text-ft-muted">
+          <span>{{ companyName() }}</span>
+          @if (planBadgeLabel(); as plan) {
+            <span
+              class="px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider bg-primary-container/20 border border-primary-container text-primary rounded-[4px]"
+              data-testid="users-plan-badge"
+            >
+              {{ plan }}
+            </span>
+          }
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        @if (!isSubscriptionExpired()) {
+          <a
+            routerLink="/projects"
+            data-testid="btn-back-projects"
+            class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-surface-variant text-ft-ink hover:border-primary-container rounded-md"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+            <span>Volver a proyectos</span>
+          </a>
+        }
+        <a
+          routerLink="/facturacion"
+          data-testid="btn-plan-quotas"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-surface-variant bg-surface-container-low text-ft-ink hover:border-secondary rounded-md"
+        >
+          <span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">
+            tune
+          </span>
+          <span>Plan y cupos</span>
+        </a>
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          [disabled]="isSubscriptionExpired()"
+          data-testid="btn-open-create-user"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_add</span>
+          <span>Registrar personal</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Aviso de suscripción vencida (@AllowExpiredSubscription) -->
+    @if (isSubscriptionExpired()) {
+      <div
+        class="bg-amber-950/60 border border-amber-500/60 border-l-4 border-l-amber-400 rounded-lg p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        role="alert"
+        data-testid="users-expired-banner"
+      >
+        <div class="flex items-start gap-3">
+          <span
+            class="material-symbols-outlined text-[22px] text-amber-300 shrink-0 mt-0.5"
+            aria-hidden="true"
+          >
+            warning
+          </span>
+          <div class="space-y-1">
+            <p class="font-mono text-xs font-bold uppercase tracking-wider text-amber-300">
+              Suscripción vencida — modo liberación de cupos
+            </p>
+            <p class="text-xs sm:text-sm text-amber-100 leading-relaxed">
+              Tu suscripción se encuentra vencida. Puedes desactivar técnicos desde esta consola para cumplir los límites antes de bajar de plan o renovar.
+            </p>
+          </div>
+        </div>
+        <a
+          routerLink="/facturacion"
+          [queryParams]="{ reason: 'expired' }"
+          class="ft-btn-tactile shrink-0 px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md"
+        >
+          Ir a facturación
+        </a>
+      </div>
+    }
+
+    <!-- Banners de feedback -->
+    @if (actionFeedback(); as feedback) {
+      <div
+        class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/50 border-l-4 border-l-emerald-400 px-4 py-3 rounded-md flex items-center justify-between gap-3"
+        role="status"
+        data-testid="users-feedback"
+      >
+        <div class="flex items-center gap-2 text-xs sm:text-sm text-emerald-200">
+          <span class="material-symbols-outlined text-[18px] text-emerald-400" aria-hidden="true">
+            check_circle
+          </span>
+          <span>{{ feedback }}</span>
+        </div>
+        <button
+          type="button"
+          (click)="dismissFeedback()"
+          class="text-xs font-mono text-emerald-300 hover:text-ft-ink cursor-pointer"
+        >
+          Cerrar
+        </button>
+      </div>
+    }
+
+    @if (actionError(); as err) {
+      <div
+        class="ft-toast-enter bg-red-950/50 border border-red-500/60 border-l-4 border-l-red-400 px-4 py-3 rounded-md flex items-center justify-between gap-3"
+        role="alert"
+        data-testid="users-action-error"
+      >
+        <div class="flex items-center gap-2 text-xs sm:text-sm text-red-200">
+          <span class="material-symbols-outlined text-[18px] text-red-400" aria-hidden="true">
+            error
+          </span>
+          <span>{{ err }}</span>
+        </div>
+        <button
+          type="button"
+          (click)="dismissActionError()"
+          class="text-xs font-mono text-red-300 hover:text-ft-ink cursor-pointer"
+        >
+          Cerrar
+        </button>
+      </div>
+    }
+
+    @if (loading()) {
+      <!-- Skeleton de carga -->
+      <div class="space-y-6" role="status" data-testid="users-loading">
+        <span class="sr-only">Cargando supervisores y técnicos...</span>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          @for (slot of [0, 1, 2]; track slot) {
+            <div class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-3">
+              <div class="ft-skeleton h-3 w-32 rounded-sm"></div>
+              <div class="ft-skeleton h-8 w-24 rounded-sm"></div>
+              <div class="ft-skeleton h-1.5 w-full rounded-[4px]"></div>
+            </div>
+          }
+        </div>
+        <div class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-3">
+          <div class="ft-skeleton h-9 w-full rounded-md"></div>
+          @for (row of [0, 1, 2, 3]; track row) {
+            <div class="ft-skeleton h-14 w-full rounded-md"></div>
+          }
+        </div>
+      </div>
+    } @else if (errorMessage(); as loadErr) {
+      <!-- Error de carga -->
+      <section
+        class="bg-surface-container border border-red-500/50 rounded-lg p-6 space-y-3"
+        role="alert"
+        data-testid="users-error"
+      >
+        <h2 class="text-base font-bold text-ft-ink">No se pudo cargar el personal</h2>
+        <p class="text-xs sm:text-sm text-red-200">{{ loadErr }}</p>
+        <button
+          type="button"
+          (click)="loadData()"
+          class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer"
+        >
+          Reintentar
+        </button>
+      </section>
+    } @else {
+      <!-- KPIs / Cupos del plan -->
+      <section
+        class="grid grid-cols-1 md:grid-cols-3 gap-4"
+        aria-label="Cupos y resumen de personal"
+        data-testid="users-kpi-strip"
+      >
+        <!-- Supervisores activos -->
+        <article
+          class="bg-surface-container border rounded-lg p-5 flex flex-col justify-between gap-3"
+          [class.border-red-500/60]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
+          [class.border-amber-500/60]="supervisorsQuota().level === 'warning'"
+          [class.border-surface-variant]="supervisorsQuota().level === 'normal' || supervisorsQuota().level === 'unlimited'"
+          data-testid="kpi-active-supervisors"
+          [attr.data-alert-level]="supervisorsQuota().level"
+        >
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-ft-muted">Supervisores activos</span>
+              @if (!supervisorsQuota().unlimited) {
+                <span
+                  class="font-mono text-[11px] font-bold"
+                  [class.text-red-400]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
+                  [class.text-amber-300]="supervisorsQuota().level === 'warning'"
+                  [class.text-ft-muted]="supervisorsQuota().level === 'normal'"
+                >
+                  {{ supervisorsQuota().percent }}%
+                </span>
+              } @else {
+                <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300">
+                  Ilimitado
+                </span>
+              }
+            </div>
+            <p class="font-mono text-2xl font-bold text-ft-ink">
+              {{ supervisorsQuota().used }}
+              <span class="text-sm font-normal text-ft-muted">
+                / {{ supervisorsQuota().limitLabel }}
+              </span>
+            </p>
+            <p class="text-[11px] text-ft-muted">
+              Cuentas habilitadas con rol supervisor.
+            </p>
+          </div>
+          <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
+            <div
+              class="ft-progress-fill h-full rounded-[4px]"
+              [class.bg-red-500]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
+              [class.bg-amber-400]="supervisorsQuota().level === 'warning'"
+              [class.bg-primary-container]="supervisorsQuota().level === 'normal'"
+              [class.bg-emerald-500]="supervisorsQuota().level === 'unlimited'"
+              [style.width.%]="supervisorsQuota().percent"
+            ></div>
+          </div>
+        </article>
+
+        <!-- Técnicos activos -->
+        <article
+          class="bg-surface-container border rounded-lg p-5 flex flex-col justify-between gap-3"
+          [class.border-red-500/60]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
+          [class.border-amber-500/60]="techniciansQuota().level === 'warning' || downgradeTechHints().length > 0"
+          [class.border-surface-variant]="techniciansQuota().level === 'normal' || techniciansQuota().level === 'unlimited'"
+          data-testid="kpi-active-technicians"
+          [attr.data-alert-level]="techniciansQuota().level"
+        >
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-ft-muted">Técnicos activos</span>
+              @if (!techniciansQuota().unlimited) {
+                <span
+                  class="font-mono text-[11px] font-bold"
+                  [class.text-red-400]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
+                  [class.text-amber-300]="techniciansQuota().level === 'warning'"
+                  [class.text-ft-muted]="techniciansQuota().level === 'normal'"
+                >
+                  {{ techniciansQuota().percent }}%
+                </span>
+              } @else {
+                <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300">
+                  Ilimitado
+                </span>
+              }
+            </div>
+            <p class="font-mono text-2xl font-bold text-ft-ink">
+              {{ techniciansQuota().used }}
+              <span class="text-sm font-normal text-ft-muted">
+                / {{ techniciansQuota().limitLabel }}
+              </span>
+            </p>
+            @if (downgradeTechHints().length > 0) {
+              <p
+                class="text-[11px] text-amber-300 font-medium leading-snug"
+                data-testid="downgrade-tech-hint"
+              >
+                {{ downgradeTechHints()[0].message }}
+              </p>
+            } @else {
+              <p class="text-[11px] text-ft-muted">
+                Cuentas técnicas activas en tu empresa.
+              </p>
+            }
+          </div>
+          <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
+            <div
+              class="ft-progress-fill h-full rounded-[4px]"
+              [class.bg-red-500]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
+              [class.bg-amber-400]="techniciansQuota().level === 'warning'"
+              [class.bg-primary-container]="techniciansQuota().level === 'normal'"
+              [class.bg-emerald-500]="techniciansQuota().level === 'unlimited'"
+              [style.width.%]="techniciansQuota().percent"
+            ></div>
+          </div>
+        </article>
+
+        <!-- Usuarios inactivos -->
+        <article
+          class="bg-surface-container border border-surface-variant rounded-lg p-5 flex flex-col justify-between gap-3"
+          data-testid="kpi-inactive-users"
+        >
+          <div class="space-y-1">
+            <span class="text-xs font-medium text-ft-muted block">Usuarios inactivos</span>
+            <p class="font-mono text-2xl font-bold text-ft-ink">
+              {{ inactiveUsersCount() }}
+            </p>
+            <p class="text-[11px] text-ft-muted leading-snug">
+              Los usuarios inactivos no consumen cupos activos ni bloquean cambios a planes menores.
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] font-mono text-secondary">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">info</span>
+            <span>Puedes reactivarlos cuando lo necesites.</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- Barra de filtros y búsqueda -->
+      <section
+        class="bg-surface-container border border-surface-variant rounded-lg overflow-hidden"
+        aria-label="Directorio de supervisores y técnicos"
+      >
+        <div
+          class="p-4 border-b border-surface-variant flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"
+        >
+          <div
+            class="flex flex-wrap gap-1.5"
+            role="tablist"
+            aria-label="Filtrar usuarios"
+          >
+            @for (tab of filterTabs(); track tab.key) {
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="activeFilter() === tab.key"
+                (click)="setFilter(tab.key)"
+                [attr.data-testid]="'filter-tab-' + tab.key"
+                class="ft-btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-md border cursor-pointer transition-colors"
+                [class.bg-primary-container]="activeFilter() === tab.key"
+                [class.border-primary-container]="activeFilter() === tab.key"
+                [class.text-surface-container-lowest]="activeFilter() === tab.key"
+                [class.font-semibold]="activeFilter() === tab.key"
+                [class.bg-surface-container-low]="activeFilter() !== tab.key"
+                [class.border-surface-variant]="activeFilter() !== tab.key"
+                [class.text-ft-muted]="activeFilter() !== tab.key"
+                [class.hover:text-ft-ink]="activeFilter() !== tab.key"
+              >
+                <span>{{ tab.label }}</span>
+                <span
+                  class="px-1.5 py-0.2 rounded-[4px] text-[10px]"
+                  [class.bg-surface-container-lowest/20]="activeFilter() === tab.key"
+                  [class.bg-surface-container]="activeFilter() !== tab.key"
+                >
+                  {{ tab.count }}
+                </span>
+              </button>
+            }
+          </div>
+
+          <div class="relative w-full lg:w-80">
+            <span
+              class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px] pointer-events-none"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="text"
+              [value]="searchQuery()"
+              (input)="onSearchInput($event)"
+              placeholder="Buscar por nombre, correo o teléfono..."
+              aria-label="Buscar usuarios"
+              data-testid="users-search-input"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant text-sm text-ft-ink placeholder:text-outline pl-10 pr-3 py-2 rounded-md"
+            />
+          </div>
+        </div>
+
+        @if (filteredUsers().length === 0) {
+          <!-- Empty states -->
+          <div class="p-10 text-center space-y-4" data-testid="users-empty-state">
+            <div
+              class="w-12 h-12 mx-auto rounded-full bg-surface-container-low border border-surface-variant flex items-center justify-center"
+              aria-hidden="true"
+            >
+              <span class="material-symbols-outlined text-[24px] text-primary">group</span>
+            </div>
+
+            @if (crewUsers().length === 0) {
+              <div class="space-y-1 max-w-md mx-auto">
+                <h2 class="text-base font-bold text-ft-ink">
+                  Aún no tienes supervisores ni técnicos registrados
+                </h2>
+                <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
+                  Registra personal directamente desde aquí o comparte el código QR de un proyecto en Cuadrillas y QR para que se unan desde campo.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  (click)="openCreateModal()"
+                  [disabled]="isSubscriptionExpired()"
+                  class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-50"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_add</span>
+                  <span>Registrar personal</span>
+                </button>
+                @if (!isSubscriptionExpired()) {
+                  <a
+                    routerLink="/projects"
+                    class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono border border-surface-variant text-ft-ink hover:border-secondary rounded-md"
+                  >
+                    <span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">
+                      qr_code_2
+                    </span>
+                    <span>Ir a proyectos y QR</span>
+                  </a>
+                }
+              </div>
+            } @else {
+              <div class="space-y-1 max-w-md mx-auto">
+                <h2 class="text-base font-bold text-ft-ink">
+                  Ningún usuario coincide con los filtros actuales
+                </h2>
+                <p class="text-xs sm:text-sm text-ft-muted">
+                  Prueba con otro término de búsqueda o restablece la pestaña seleccionada.
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="clearFilters()"
+                class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-ink hover:border-primary-container rounded-md cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            }
+          </div>
+        } @else {
+          <!-- Cabecera de columnas (escritorio) -->
+          <div
+            class="hidden lg:grid lg:grid-cols-12 gap-4 px-5 py-3 bg-surface-container-low border-b border-surface-variant font-mono text-[11px] uppercase tracking-wider text-ft-muted"
+            aria-hidden="true"
+          >
+            <div class="col-span-4">Usuario</div>
+            <div class="col-span-2">Rol</div>
+            <div class="col-span-3">Proyectos asignados</div>
+            <div class="col-span-1">Estado</div>
+            <div class="col-span-2 text-right">Acciones</div>
+          </div>
+
+          <!-- Lista responsiva -->
+          <div class="divide-y divide-surface-variant" data-testid="users-list">
+            @for (user of filteredUsers(); track user.id) {
+              <div
+                class="ft-row-interactive px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:items-center"
+                data-testid="user-row"
+                [attr.data-user-id]="user.id"
+              >
+                <!-- Identidad -->
+                <div class="lg:col-span-4 flex items-center gap-3 min-w-0">
+                  <span
+                    class="w-10 h-10 rounded-full bg-surface-container-high border border-outline/70 text-primary font-mono text-xs font-bold flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    {{ extractInitials(user.fullName) }}
+                  </span>
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-ft-ink truncate">{{ user.fullName }}</p>
+                    <p class="text-xs text-ft-muted truncate">{{ user.email }}</p>
+                    <p class="font-mono text-[11px] text-ft-neutral truncate">{{ user.phone }}</p>
+                  </div>
+                </div>
+
+                <!-- Rol -->
+                <div class="lg:col-span-2">
+                  <label class="lg:hidden block text-[11px] font-mono text-ft-muted mb-1">Rol</label>
+                  <select
+                    [value]="user.role"
+                    [disabled]="isSubscriptionExpired() || processingUserId() === user.id"
+                    (change)="onRoleChange(user, $any($event.target).value, $any($event.target))"
+                    [attr.aria-label]="'Rol de ' + user.fullName"
+                    data-testid="select-user-role"
+                    class="ft-input-field ft-focus-ring w-full sm:w-auto bg-surface-container-lowest border border-surface-variant px-2.5 py-1.5 text-xs font-mono text-ft-ink rounded-md cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+                  >
+                    <option value="TECH">Técnico</option>
+                    <option value="SUPERVISOR">Supervisor</option>
+                  </select>
+                </div>
+
+                <!-- Proyectos asignados -->
+                <div class="lg:col-span-3 space-y-1">
+                  <span class="lg:hidden block text-[11px] font-mono text-ft-muted">
+                    Proyectos asignados
+                  </span>
+                  @if (user.assignedProjects.length === 0) {
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-xs text-ft-neutral">Sin proyectos</span>
+                      @if (!isSubscriptionExpired()) {
+                        <a
+                          routerLink="/projects"
+                          class="text-[11px] font-mono text-secondary hover:underline underline-offset-2"
+                        >
+                          Asignar
+                        </a>
+                      }
+                    </div>
+                  } @else {
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (project of user.assignedProjects; track project.id) {
+                        <a
+                          [routerLink]="['/projects', project.id, 'cuadrillas']"
+                          [title]="'Abrir Cuadrillas y QR de ' + project.name"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono bg-surface-container-low border border-surface-variant hover:border-secondary text-secondary rounded-[4px] transition-colors"
+                        >
+                          <span>{{ project.name }}</span>
+                        </a>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Estado -->
+                <div class="lg:col-span-1">
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 font-mono text-[11px] font-semibold border rounded-[4px]"
+                    [class.bg-emerald-950/60]="user.isActive"
+                    [class.border-emerald-500/50]="user.isActive"
+                    [class.text-emerald-300]="user.isActive"
+                    [class.bg-surface-container-high]="!user.isActive"
+                    [class.border-surface-variant]="!user.isActive"
+                    [class.text-ft-muted]="!user.isActive"
+                    data-testid="user-status-badge"
+                  >
+                    {{ user.isActive ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </div>
+
+                <!-- Acciones -->
+                <div class="lg:col-span-2 flex flex-wrap lg:justify-end items-center gap-2">
+                  @if (user.assignedProjects.length > 0 && !isSubscriptionExpired()) {
+                    <a
+                      [routerLink]="['/projects', user.assignedProjects[0].id, 'cuadrillas']"
+                      class="ft-btn-tactile px-2.5 py-1.5 text-[11px] font-mono border border-surface-variant text-ft-muted hover:text-secondary hover:border-secondary rounded-md"
+                    >
+                      Cuadrillas
+                    </a>
+                  }
+
+                  @if (user.isActive) {
+                    <button
+                      type="button"
+                      (click)="requestDeactivate(user)"
+                      [disabled]="processingUserId() === user.id"
+                      data-testid="btn-deactivate-user"
+                      class="ft-btn-tactile px-3 py-1.5 text-[11px] font-mono font-semibold border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-md cursor-pointer disabled:opacity-50"
+                    >
+                      Desactivar
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      (click)="activateUser(user)"
+                      [disabled]="isSubscriptionExpired() || processingUserId() === user.id"
+                      data-testid="btn-activate-user"
+                      class="ft-btn-tactile px-3 py-1.5 text-[11px] font-mono font-semibold border border-emerald-500/60 text-emerald-300 hover:bg-emerald-500 hover:text-surface-container-lowest rounded-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Activar
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
+
+  <!-- Modal confirmación para desactivar usuario -->
+  @if (deactivateTarget(); as target) {
+    <div
+      class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      data-testid="confirm-deactivate-modal"
+    >
+      <div
+        class="ft-modal-panel w-full max-w-md bg-surface-container border border-red-500/60 rounded-lg p-6 space-y-4"
+      >
+        <div class="space-y-1">
+          <h2 class="text-lg font-bold text-ft-ink">Desactivar usuario</h2>
+          <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
+            ¿Seguro que deseas desactivar a <strong class="text-ft-ink">{{ target.fullName }}</strong> ({{ target.email }})?
+            Perderá el acceso inmediato a los proyectos y su cupo quedará libre para cambios de plan o downgrade.
+          </p>
+        </div>
+
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button
+            type="button"
+            (click)="cancelDeactivate()"
+            class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            (click)="confirmDeactivate()"
+            [disabled]="processingUserId() === target.id"
+            data-testid="btn-confirm-deactivate"
+            class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-red-600 text-white hover:bg-red-500 rounded-md cursor-pointer disabled:opacity-60"
+          >
+            {{ processingUserId() === target.id ? 'Desactivando...' : 'Confirmar desactivación' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Modal registrar supervisor o técnico -->
+  @if (createModalOpen()) {
+    <div
+      class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      data-testid="create-user-modal"
+    >
+      <div
+        class="ft-modal-panel w-full max-w-lg bg-surface-container border border-primary-container/60 rounded-lg p-6 space-y-5"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-ft-ink">Registrar supervisor o técnico</h2>
+            <p class="text-xs text-ft-muted mt-0.5">
+              Crea una cuenta vinculada a {{ companyName() }}.
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="closeCreateModal()"
+            aria-label="Cerrar formulario"
+            class="ft-btn-tactile text-ft-muted hover:text-ft-ink cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+
+        <form [formGroup]="createUserForm" (ngSubmit)="submitCreateUser()" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-ft-ink mb-1" for="usr_full_name">
+              Nombre completo <span class="text-primary-container">*</span>
+            </label>
+            <input
+              id="usr_full_name"
+              formControlName="fullName"
+              type="text"
+              placeholder="Ej. Laura Martínez"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-ft-ink mb-1" for="usr_email">
+                Correo electrónico <span class="text-primary-container">*</span>
+              </label>
+              <input
+                id="usr_email"
+                formControlName="email"
+                type="email"
+                placeholder="tecnico@empresa.co"
+                class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-ft-ink mb-1" for="usr_phone">
+                Teléfono <span class="text-primary-container">*</span>
+              </label>
+              <input
+                id="usr_phone"
+                formControlName="phone"
+                type="tel"
+                placeholder="+573001112233"
+                class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-ft-ink mb-1" for="usr_role">
+                Rol operativo <span class="text-primary-container">*</span>
+              </label>
+              <select
+                id="usr_role"
+                formControlName="role"
+                class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+              >
+                <option value="TECH">Técnico</option>
+                <option value="SUPERVISOR">Supervisor</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-ft-ink mb-1" for="usr_password">
+                Contraseña temporal <span class="text-primary-container">*</span>
+              </label>
+              <input
+                id="usr_password"
+                formControlName="password"
+                type="password"
+                placeholder="Mín. 8 caracteres"
+                class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-md"
+              />
+            </div>
+          </div>
+
+          @if (createError(); as formErr) {
+            <p
+              class="text-xs text-red-200 bg-red-950/60 border border-red-500/50 rounded-md px-3 py-2"
+              role="alert"
+              data-testid="create-user-error"
+            >
+              {{ formErr }}
+            </p>
+          }
+
+          <div class="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              (click)="closeCreateModal()"
+              class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-md cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              [disabled]="creatingUser()"
+              data-testid="btn-submit-create-user"
+              class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-60"
+            >
+              {{ creatingUser() ? 'Registrando...' : 'Registrar usuario' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</main>
