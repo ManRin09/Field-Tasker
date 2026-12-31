@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { toBillingPlanCode } from '../../../billing/domain/constants/plan-limits.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type AuthPlanCode,
@@ -88,7 +89,9 @@ export class PrismaAuthRepository implements AuthRepositoryPort {
       tenant: {
         id: record.tenant.id,
         name: record.tenant.name,
-        planCode: (subscription?.planCode as AuthPlanCode | undefined) ?? null,
+        planCode: subscription?.planCode
+          ? (toBillingPlanCode(subscription.planCode) as AuthPlanCode)
+          : null,
         subscriptionStatus:
           (subscription?.status as AuthSubscriptionStatus | undefined) ?? null,
         isActive: isTenantActive,

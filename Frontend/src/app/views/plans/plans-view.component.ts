@@ -15,18 +15,18 @@ import { PricingPlan } from '../../models/pricing-plan.model';
 export class PlansViewComponent {
   protected readonly plans: readonly PricingPlan[] = [
     {
-      id: 'basic',
-      slug: 'basico',
-      name: 'Básico',
+      id: 'lite',
+      slug: 'lite',
+      name: 'Lite',
       description:
         'Para cuadrillas pequeñas de CCTV y redes que ordenan sus partes diarios y entregas.',
       highlighted: false,
-      ctaLabel: 'Comenzar con Básico',
+      ctaLabel: 'Comenzar con Lite',
       features: [
         'Hasta 5 técnicos en terreno',
-        'Órdenes de trabajo y checklists',
-        'Firma en pantalla y actas PDF',
-        '20 GB con compresión inteligente de fotos',
+        'Gestión base de proyectos, tareas y actas',
+        'Invitaciones por código alfanumérico',
+        '10 GB con compresión inteligente a .webp',
       ],
       monthlyPrice: 20,
       monthlyBillingNote: 'Facturación mensual de $20',
@@ -42,9 +42,9 @@ export class PlansViewComponent {
       ctaLabel: 'Comenzar con Pro',
       features: [
         'Hasta 20 técnicos en terreno',
-        'Acceso a proyectos por código o QR',
-        'Firma en pantalla y actas PDF',
-        '100 GB con almacenamiento inteligente sin perder nitidez',
+        'Carpetas jerárquicas en Actas y Firmas',
+        'Códigos QR y descarga multiformato',
+        '50 GB con almacenamiento inteligente',
       ],
       monthlyPrice: 60,
       monthlyBillingNote: 'Facturación mensual de $60',
@@ -59,9 +59,9 @@ export class PlansViewComponent {
       ctaLabel: 'Comenzar con Pro Plus',
       features: [
         'Técnicos ilimitados en terreno',
-        'Acceso por QR y plantillas por cliente',
-        'Exportación masiva de evidencias y actas',
-        '300 GB inteligentes y soporte prioritario',
+        'Máxima trazabilidad y mejora perceptual al exportar',
+        'Soporte prioritario',
+        '150 GB inteligentes',
       ],
       monthlyPrice: 120,
       monthlyBillingNote: 'Facturación mensual de $120',

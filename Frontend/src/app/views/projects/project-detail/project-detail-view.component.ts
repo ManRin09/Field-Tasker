@@ -63,7 +63,7 @@ const ALL_NAV_ITEMS: readonly SidebarNavItem[] = [
 ];
 
 const PLAN_NAMES: Readonly<Record<string, string>> = {
-  BASIC: 'Plan Básico',
+  LITE: 'Plan Lite',
   PRO: 'Plan Pro',
   PRO_PLUS: 'Plan Pro Plus',
 };

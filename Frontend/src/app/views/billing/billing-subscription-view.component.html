@@ -12,7 +12,7 @@
           Renovar o cambiar plan
         </h1>
         <p class="text-xs sm:text-sm text-ft-muted mt-1">
-          Consulta tu consumo real de técnicos y almacenamiento antes de renovar o ajustar tu plan.
+          Compara los beneficios de Lite, Pro y Pro Plus y revisa tu consumo real antes de cambiar o renovar.
         </p>
       </div>
 
@@ -87,7 +87,7 @@
         <div class="ft-skeleton h-28 rounded-lg"></div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
           @for (slot of [0, 1, 2]; track slot) {
-            <div class="ft-skeleton h-72 rounded-lg"></div>
+            <div class="ft-skeleton h-80 rounded-lg"></div>
           }
         </div>
       </div>
@@ -173,18 +173,19 @@
         </div>
       </section>
 
-      <!-- Planes y validación de downgrade -->
+      <!-- Planes y beneficios -->
       <section
         class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch"
         aria-label="Opciones de plan"
       >
-        @for (plan of data.plans; track plan.code) {
+        @for (plan of data.plans; track plan.planCode) {
           <article
-            class="bg-surface-container border rounded-lg p-6 flex flex-col justify-between gap-5"
+            class="bg-surface-container border rounded-lg p-6 flex flex-col justify-between gap-5 transition-colors"
+            [class.border-secondary]="comparedPlan()?.planCode === plan.planCode && !plan.isCurrentPlan"
             [class.border-primary-container]="plan.isCurrentPlan"
             [class.border-red-500/50]="!plan.eligible"
-            [class.border-surface-variant]="!plan.isCurrentPlan && plan.eligible"
-            [attr.data-testid]="'billing-plan-card-' + plan.code"
+            [class.border-surface-variant]="!plan.isCurrentPlan && plan.eligible && comparedPlan()?.planCode !== plan.planCode"
+            [attr.data-testid]="'billing-plan-card-' + plan.planCode"
           >
             <div class="space-y-4">
               <div class="flex items-start justify-between gap-2">
@@ -208,27 +209,74 @@
                   >
                     Downgrade
                   </span>
+                } @else {
+                  <span
+                    class="px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider bg-emerald-950/60 border border-emerald-500/50 text-emerald-300 rounded-[4px]"
+                  >
+                    Upgrade
+                  </span>
                 }
               </div>
 
-              <ul class="space-y-2 text-xs sm:text-sm text-ft-muted">
-                <li>
-                  Técnicos activos:
-                  <strong class="text-ft-ink">
+              <!-- Límites clave -->
+              <ul class="space-y-1.5 text-xs bg-surface-container-low border border-surface-variant rounded-md p-3 text-ft-muted">
+                <li class="flex justify-between gap-2">
+                  <span>Técnicos activos</span>
+                  <strong class="font-mono text-ft-ink">
                     {{ plan.maxTechnicians === null ? 'Ilimitados' : 'Hasta ' + plan.maxTechnicians }}
                   </strong>
                 </li>
-                <li>
-                  Almacenamiento incluido:
-                  <strong class="text-ft-ink">{{ plan.storageBaseGb }} GB</strong>
+                <li class="flex justify-between gap-2">
+                  <span>Almacenamiento</span>
+                  <strong class="font-mono text-ft-ink">{{ plan.storageBaseGb }} GB</strong>
                 </li>
+                <li class="flex justify-between gap-2">
+                  <span>Proyectos</span>
+                  <strong class="font-mono text-ft-ink">
+                    {{ plan.limits.maxProjects === null ? 'Ilimitados' : 'Hasta ' + plan.limits.maxProjects }}
+                  </strong>
+                </li>
+                <li class="flex justify-between gap-2">
+                  <span>Evidencias / mes</span>
+                  <strong class="font-mono text-ft-ink">
+                    {{
+                      plan.limits.maxEvidencesPerMonth === null
+                        ? 'Ilimitadas'
+                        : plan.limits.maxEvidencesPerMonth
+                    }}
+                  </strong>
+                </li>
+              </ul>
+
+              <!-- Beneficios incluidos y no incluidos -->
+              <ul class="space-y-2 text-xs" [attr.data-testid]="'plan-benefits-' + plan.planCode">
+                @for (benefit of plan.benefits; track benefit.key) {
+                  <li
+                    class="flex items-start gap-2 leading-snug"
+                    [class.text-ft-ink]="benefit.included"
+                    [class.font-semibold]="benefit.included && benefit.highlight"
+                    [class.text-ft-neutral]="!benefit.included"
+                    [class.opacity-70]="!benefit.included"
+                    [attr.data-included]="benefit.included"
+                  >
+                    <span
+                      class="material-symbols-outlined text-[16px] shrink-0 mt-0.5"
+                      [class.text-emerald-400]="benefit.included"
+                      [class.text-ft-neutral]="!benefit.included"
+                      aria-hidden="true"
+                    >
+                      {{ benefit.included ? 'check_circle' : 'cancel' }}
+                    </span>
+                    <span [class.line-through]="!benefit.included">{{ benefit.label }}</span>
+                  </li>
+                }
               </ul>
 
               @if (!plan.eligible && plan.reasons.length > 0) {
                 <div
                   class="bg-red-950/50 border border-red-500/50 rounded-md p-3 space-y-1.5"
                   role="alert"
-                  [attr.data-testid]="'downgrade-reasons-' + plan.code"
+                  [attr.data-testid]="'downgrade-reasons-' + plan.planCode"
                 >
                   <p class="font-mono text-[10px] font-bold uppercase tracking-wider text-red-300">
                     No puedes bajar a este plan todavía
@@ -242,25 +290,165 @@
               }
             </div>
 
-            <button
-              type="button"
-              (click)="selectPlan(plan)"
-              [disabled]="!plan.eligible || submittingPlan() !== null"
-              [attr.data-testid]="'btn-select-plan-' + plan.code"
-              class="ft-btn-tactile w-full py-2.5 px-4 rounded-md font-mono text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              [class.bg-primary-container]="plan.eligible"
-              [class.text-surface-container-lowest]="plan.eligible"
-              [class.hover:bg-primary]="plan.eligible"
-              [class.bg-surface-container-high]="!plan.eligible"
-              [class.border]="!plan.eligible"
-              [class.border-surface-variant]="!plan.eligible"
-              [class.text-ft-muted]="!plan.eligible"
-            >
-              {{ actionLabelForPlan(plan) }}
-            </button>
+            <div class="space-y-2">
+              @if (!plan.isCurrentPlan) {
+                <button
+                  type="button"
+                  (click)="comparePlan(plan.planCode)"
+                  [attr.data-testid]="'btn-compare-plan-' + plan.planCode"
+                  class="ft-btn-tactile w-full py-1.5 px-3 rounded-md font-mono text-[11px] uppercase tracking-wider border border-surface-variant text-secondary hover:border-secondary cursor-pointer"
+                >
+                  {{
+                    comparedPlan()?.planCode === plan.planCode
+                      ? 'Comparando este plan'
+                      : 'Comparar beneficios'
+                  }}
+                </button>
+              }
+
+              <button
+                type="button"
+                (click)="selectPlan(plan)"
+                [disabled]="!plan.eligible || submittingPlan() !== null"
+                [attr.data-testid]="'btn-select-plan-' + plan.planCode"
+                class="ft-btn-tactile w-full py-2.5 px-4 rounded-md font-mono text-xs font-semibold uppercase tracking-wider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                [class.bg-primary-container]="plan.eligible"
+                [class.text-surface-container-lowest]="plan.eligible"
+                [class.hover:bg-primary]="plan.eligible"
+                [class.bg-surface-container-high]="!plan.eligible"
+                [class.border]="!plan.eligible"
+                [class.border-surface-variant]="!plan.eligible"
+                [class.text-ft-muted]="!plan.eligible"
+              >
+                {{ actionLabelForPlan(plan) }}
+              </button>
+            </div>
           </article>
         }
       </section>
+
+      <!-- Bloque comparativo: Plan actual vs. Plan elegido -->
+      @if (comparedPlan(); as target) {
+        <section
+          class="bg-surface-container border border-surface-variant rounded-lg p-6 space-y-5"
+          aria-label="Comparativa de beneficios entre plan actual y seleccionado"
+          data-testid="plan-comparison-panel"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-surface-variant pb-4">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-wider text-secondary">
+                Comparativa de cambio
+              </p>
+              <h2 class="text-lg font-bold text-ft-ink">
+                {{ currentPlan()?.name ?? 'Sin plan' }} → {{ target.name }}
+              </h2>
+            </div>
+
+            <span
+              class="px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider rounded-[4px]"
+              [class.bg-amber-950/60]="target.isDowngrade"
+              [class.text-amber-300]="target.isDowngrade"
+              [class.border]="true"
+              [class.border-amber-500/50]="target.isDowngrade"
+              [class.bg-emerald-950/60]="!target.isDowngrade"
+              [class.text-emerald-300]="!target.isDowngrade"
+              [class.border-emerald-500/50]="!target.isDowngrade"
+            >
+              {{
+                target.isCurrentPlan
+                  ? 'Plan actual'
+                  : target.isDowngrade
+                    ? 'Downgrade'
+                    : 'Upgrade'
+              }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Ganas -->
+            <div
+              class="bg-emerald-950/30 border border-emerald-500/40 rounded-lg p-4 space-y-2.5"
+              data-testid="comparison-gained"
+            >
+              <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px]">add_circle</span>
+                Ganas ({{ target.gainedBenefits.length }})
+              </h3>
+              @if (target.gainedBenefits.length === 0) {
+                <p class="text-xs text-ft-muted">Sin beneficios adicionales respecto a tu plan actual.</p>
+              } @else {
+                <ul class="space-y-1.5 text-xs text-emerald-100">
+                  @for (item of target.gainedBenefits; track item.key) {
+                    <li class="flex items-start gap-2">
+                      <span class="text-emerald-400 shrink-0">+</span>
+                      <span>{{ item.label }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+
+            <!-- Conservas -->
+            <div
+              class="bg-surface-container-low border border-surface-variant rounded-lg p-4 space-y-2.5"
+              data-testid="comparison-kept"
+            >
+              <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-secondary flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px]">verified</span>
+                Conservas ({{ target.keptBenefits.length }})
+              </h3>
+              @if (target.keptBenefits.length === 0) {
+                <p class="text-xs text-ft-muted">No hay beneficios compartidos.</p>
+              } @else {
+                <ul class="space-y-1.5 text-xs text-ft-ink">
+                  @for (item of target.keptBenefits; track item.key) {
+                    <li class="flex items-start gap-2">
+                      <span class="text-secondary shrink-0">•</span>
+                      <span>{{ item.label }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+
+            <!-- Pierdes -->
+            <div
+              class="bg-red-950/30 border border-red-500/40 rounded-lg p-4 space-y-2.5"
+              data-testid="comparison-lost"
+            >
+              <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-red-300 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[16px]">remove_circle</span>
+                Pierdes ({{ target.lostBenefits.length }})
+              </h3>
+              @if (target.lostBenefits.length === 0) {
+                <p class="text-xs text-ft-muted">No pierdes ningún beneficio con este cambio.</p>
+              } @else {
+                <ul class="space-y-1.5 text-xs text-red-100">
+                  @for (item of target.lostBenefits; track item.key) {
+                    <li class="flex items-start gap-2">
+                      <span class="text-red-400 shrink-0">−</span>
+                      <span>{{ item.label }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          </div>
+
+          @if (!target.eligible && target.reasons.length > 0) {
+            <div class="bg-red-950/60 border border-red-500/60 rounded-md p-4 space-y-1.5" role="alert">
+              <p class="font-mono text-[11px] font-bold uppercase tracking-wider text-red-300">
+                Requisitos pendientes para cambiar a {{ target.name }}
+              </p>
+              <ul class="list-disc pl-5 space-y-1 text-xs text-red-100">
+                @for (reason of target.reasons; track reason.type) {
+                  <li>{{ reason.message }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+      }
     }
   </div>
 </main>

@@ -99,7 +99,7 @@ export interface ProjectLocationInfo {
 export interface ProjectTenantContext {
   readonly tenantId: string;
   readonly companyName: string;
-  readonly planCode: 'BASIC' | 'PRO' | 'PRO_PLUS' | null;
+  readonly planCode: 'LITE' | 'PRO' | 'PRO_PLUS' | null;
   readonly subscriptionStatus: string | null;
 }
 

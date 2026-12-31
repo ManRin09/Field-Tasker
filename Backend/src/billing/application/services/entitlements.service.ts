@@ -23,6 +23,7 @@ import {
   type PlanFeatureFlags,
   type PlanFeatureKey,
   type PlanNumericLimits,
+  toBillingPlanCode,
 } from '../../domain/constants/plan-limits.js';
 
 export type MemberEntitlementRole = 'SUPERVISOR' | 'TECH' | 'TECHNICIAN';
@@ -107,7 +108,7 @@ export class EntitlementsService {
           : Promise.resolve({ projects: 0, evidencesThisMonth: 0 }),
       ]);
 
-    const planCode: BillingPlanCode = subscription?.planCode ?? 'BASIC';
+    const planCode: BillingPlanCode = toBillingPlanCode(subscription?.planCode);
     const planConfig = getPlanConfig(planCode);
     const status: SubscriptionStatus | 'INACTIVE' =
       subscription?.status ?? 'INACTIVE';

@@ -252,7 +252,7 @@ describe('PlanChangeService (downgrade validation)', () => {
     const service = new PlanChangeService(prisma, paymentGateway);
 
     await expect(
-      service.createPlanChangeCheckout('t1', 'BASIC'),
+      service.createPlanChangeCheckout('t1', 'LITE'),
     ).rejects.toMatchObject({
       status: 409,
       response: expect.objectContaining({
@@ -270,6 +270,9 @@ describe('PlanChangeService (downgrade validation)', () => {
             limitBytes: 10 * 1024 * 1024 * 1024,
           }),
         ],
+        lostBenefits: expect.arrayContaining([
+          expect.objectContaining({ key: 'hierarchical_actas_folders' }),
+        ]),
       }),
     });
 
@@ -302,10 +305,11 @@ describe('PlanChangeService (downgrade validation)', () => {
     } as unknown as PrismaService;
 
     const service = new PlanChangeService(prisma, paymentGateway);
-    const result = await service.createPlanChangeCheckout('t1', 'BASIC');
+    const result = await service.createPlanChangeCheckout('t1', 'LITE');
 
     expect(result.eligible).toBe(true);
     expect(result.isDowngrade).toBe(true);
+    expect(result.lostBenefits.some((b) => b.key === 'qr_and_multiformat_export')).toBe(true);
     expect(createCheckoutPayload).toHaveBeenCalledTimes(1);
     expect(txCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -316,5 +320,48 @@ describe('PlanChangeService (downgrade validation)', () => {
         }),
       }),
     );
+  });
+
+  it('returns LITE/PRO/PRO_PLUS overview with benefits[], gainedBenefits[], keptBenefits[], and lostBenefits[]', async () => {
+    const prisma = {
+      tenant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 't1',
+          storageUsedBytes: BigInt(1 * 1024 * 1024 * 1024),
+          storageLimitBytes: BigInt(50 * 1024 * 1024 * 1024),
+        }),
+      },
+      subscription: {
+        findUnique: vi.fn().mockResolvedValue({
+          planCode: 'PRO',
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodEnd: new Date('2027-01-10T00:00:00.000Z'),
+        }),
+      },
+      user: { count: vi.fn().mockResolvedValue(2) },
+      paymentTransaction: { create: vi.fn() },
+    } as unknown as PrismaService;
+
+    const service = new PlanChangeService(prisma, paymentGateway);
+    const overview = await service.getSubscriptionOverview('t1');
+
+    expect(overview.plans.map((p) => p.planCode)).toEqual([
+      'LITE',
+      'PRO',
+      'PRO_PLUS',
+    ]);
+    const litePlan = overview.plans.find((p) => p.planCode === 'LITE')!;
+    const proPlusPlan = overview.plans.find((p) => p.planCode === 'PRO_PLUS')!;
+
+    expect(litePlan.benefits.some((b) => !b.included)).toBe(true);
+    expect(litePlan.lostBenefits.some((b) => b.key === 'hierarchical_actas_folders')).toBe(true);
+    expect(litePlan.keptBenefits.some((b) => b.key === 'webp_compression')).toBe(true);
+
+    expect(proPlusPlan.gainedBenefits.some((b) => b.key === 'priority_support')).toBe(true);
+    expect(proPlusPlan.lostBenefits).toEqual([]);
+
+    const validation = await service.validatePlanChange('t1', 'PRO_PLUS');
+    expect(validation.gainedBenefits.some((b) => b.key === 'unlimited_team_and_150gb')).toBe(true);
+    expect(validation.lostBenefits).toEqual([]);
   });
 });

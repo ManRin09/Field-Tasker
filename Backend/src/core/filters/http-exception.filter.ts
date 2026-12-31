@@ -22,6 +22,8 @@ export interface ApiErrorResponse {
   readonly isAdmin?: boolean;
   readonly expiresAt?: string | null;
   readonly reasons?: readonly unknown[];
+  readonly gainedBenefits?: readonly unknown[];
+  readonly lostBenefits?: readonly unknown[];
   readonly message: string | string[];
   readonly path: string;
   readonly timestamp: string;
@@ -84,6 +86,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
       isAdmin,
       expiresAt,
       reasons,
+      gainedBenefits,
+      lostBenefits,
     } = resolved;
 
     this.logException({
@@ -105,6 +109,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ...(isAdmin !== undefined ? { isAdmin } : {}),
       ...(expiresAt !== undefined ? { expiresAt } : {}),
       ...(reasons !== undefined ? { reasons } : {}),
+      ...(gainedBenefits !== undefined ? { gainedBenefits } : {}),
+      ...(lostBenefits !== undefined ? { lostBenefits } : {}),
       message,
       path,
       timestamp: new Date().toISOString(),
@@ -262,6 +268,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     isAdmin?: boolean;
     expiresAt?: string | null;
     reasons?: readonly unknown[];
+    gainedBenefits?: readonly unknown[];
+    lostBenefits?: readonly unknown[];
   } {
     if (details.code === 'P2002') {
       const target = this.formatUniqueTarget(details.meta);
@@ -311,6 +319,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     isAdmin?: boolean;
     expiresAt?: string | null;
     reasons?: readonly unknown[];
+    gainedBenefits?: readonly unknown[];
+    lostBenefits?: readonly unknown[];
   } {
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
@@ -353,6 +363,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
         const reasons = Array.isArray(record['reasons'])
           ? (record['reasons'] as readonly unknown[])
           : undefined;
+        const gainedBenefits = Array.isArray(record['gainedBenefits'])
+          ? (record['gainedBenefits'] as readonly unknown[])
+          : undefined;
+        const lostBenefits = Array.isArray(record['lostBenefits'])
+          ? (record['lostBenefits'] as readonly unknown[])
+          : undefined;
 
         const extras = {
           ...(code ? { code } : {}),
@@ -362,6 +378,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
           ...(isAdmin !== undefined ? { isAdmin } : {}),
           ...(expiresAt !== undefined ? { expiresAt } : {}),
           ...(reasons !== undefined ? { reasons } : {}),
+          ...(gainedBenefits !== undefined ? { gainedBenefits } : {}),
+          ...(lostBenefits !== undefined ? { lostBenefits } : {}),
         };
 
         if (typeof rawMessage === 'string' || Array.isArray(rawMessage)) {

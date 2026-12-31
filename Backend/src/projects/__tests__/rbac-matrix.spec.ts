@@ -162,7 +162,7 @@ function buildFixtureProjects(): {
     tenantContext: {
       tenantId: 'company-2',
       companyName: 'Otra Empresa S.A.S.',
-      planCode: 'BASIC',
+      planCode: 'LITE',
       subscriptionStatus: 'ACTIVE',
     },
   };

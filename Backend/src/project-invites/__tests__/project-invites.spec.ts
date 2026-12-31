@@ -45,8 +45,8 @@ import {
   normalizeInviteCode,
 } from '../utils/invite-code.util.js';
 
-function createEntitlementsStub(plan: 'BASIC' | 'PRO' | 'PRO_PLUS') {
-  const canUseQr = plan !== 'BASIC';
+function createEntitlementsStub(plan: 'LITE' | 'PRO' | 'PRO_PLUS') {
+  const canUseQr = plan !== 'LITE';
   return {
     assertCanGenerateQr: vi.fn(async () => {
       if (!canUseQr) {
@@ -351,9 +351,9 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
     }
   });
 
-  it('allows BASIC plan to create alphanumeric invites without QR, but blocks QR generation with 403 PLAN_QR_NOT_ALLOWED', async () => {
+  it('allows LITE plan to create alphanumeric invites without QR, but blocks QR generation with 403 PLAN_QR_NOT_ALLOWED', async () => {
     const { repo } = createRepoFixture();
-    const entitlements = createEntitlementsStub('BASIC');
+    const entitlements = createEntitlementsStub('LITE');
     const qrService = new QrCodeService();
     const service = new ProjectInvitesService(repo, entitlements, qrService);
 

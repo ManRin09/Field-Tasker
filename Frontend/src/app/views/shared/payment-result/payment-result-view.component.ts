@@ -28,16 +28,18 @@ const MAX_POLL_ATTEMPTS = 12;
 const LOGIN_REDIRECT_SECONDS = 5;
 
 const PLAN_LABELS: Readonly<Record<string, string>> = {
-  basico: 'Básico',
-  basic: 'Básico',
+  lite: 'Lite',
+  basico: 'Lite',
+  basic: 'Lite',
   pro: 'Pro',
   'pro-plus': 'Pro Plus',
   pro_plus: 'Pro Plus',
 };
 
 const PLAN_RETRY_SLUGS: Readonly<Record<string, string>> = {
-  basico: 'basico',
-  basic: 'basico',
+  lite: 'lite',
+  basico: 'lite',
+  basic: 'lite',
   pro: 'pro',
   'pro-plus': 'pro-plus',
   pro_plus: 'pro-plus',
@@ -85,9 +87,9 @@ export class PaymentResultViewComponent {
   protected readonly retryPlanSlug = computed(() => {
     const planCode = this.checkoutStatus()?.planCode;
     if (!planCode) {
-      return 'basico';
+      return 'lite';
     }
-    return PLAN_RETRY_SLUGS[planCode.trim().toLowerCase()] ?? 'basico';
+    return PLAN_RETRY_SLUGS[planCode.trim().toLowerCase()] ?? 'lite';
   });
 
   protected readonly formattedAmount = computed(() => {

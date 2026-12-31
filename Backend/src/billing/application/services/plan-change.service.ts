@@ -9,7 +9,11 @@ import { PaymentStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import {
   type BillingPlanCode,
+  computePlanBenefitDiff,
   getPlanConfig,
+  type PlanBenefit,
+  type PlanNumericLimits,
+  toBillingPlanCode,
 } from '../../domain/constants/plan-limits.js';
 import { Plan } from '../../domain/entities/plan.entity.js';
 import {
@@ -45,11 +49,15 @@ export interface PlanChangeValidationDto {
   readonly isDowngrade: boolean;
   readonly eligible: boolean;
   readonly reasons: readonly DowngradeBlockReason[];
+  readonly gainedBenefits: readonly PlanBenefit[];
+  readonly keptBenefits: readonly PlanBenefit[];
+  readonly lostBenefits: readonly PlanBenefit[];
   readonly activeTechniciansCount: number;
   readonly storageUsedBytes: number;
 }
 
 export interface PlanEligibilityItemDto {
+  readonly planCode: BillingPlanCode;
   readonly code: BillingPlanCode;
   readonly name: string;
   readonly tierOrder: number;
@@ -59,6 +67,11 @@ export interface PlanEligibilityItemDto {
   readonly storageBaseGb: number;
   readonly storageLimitBytes: number;
   readonly maxTechnicians: number | null;
+  readonly limits: PlanNumericLimits;
+  readonly benefits: readonly PlanBenefit[];
+  readonly gainedBenefits: readonly PlanBenefit[];
+  readonly keptBenefits: readonly PlanBenefit[];
+  readonly lostBenefits: readonly PlanBenefit[];
   readonly isCurrentPlan: boolean;
   readonly isDowngrade: boolean;
   readonly eligible: boolean;
@@ -80,12 +93,15 @@ export interface PlanChangeResultDto {
   readonly targetPlan: BillingPlanCode;
   readonly targetPlanName: string;
   readonly isDowngrade: boolean;
+  readonly gainedBenefits: readonly PlanBenefit[];
+  readonly keptBenefits: readonly PlanBenefit[];
+  readonly lostBenefits: readonly PlanBenefit[];
   readonly checkout: CheckoutGatewayPayload;
 }
 
-const PLAN_ORDER: readonly BillingPlanCode[] = ['BASIC', 'PRO', 'PRO_PLUS'];
+const PLAN_ORDER: readonly BillingPlanCode[] = ['LITE', 'PRO', 'PRO_PLUS'];
 const PLAN_USD_PRICE: Readonly<Record<BillingPlanCode, number>> = {
-  BASIC: 20,
+  LITE: 20,
   PRO: 60,
   PRO_PLUS: 120,
 };
@@ -114,8 +130,8 @@ export function formatBytesHuman(bytes: bigint | number): string {
 export function normalizeBillingPlanCode(raw: string): BillingPlanCode {
   const plan = Plan.fromCode(raw);
   switch (plan.code) {
-    case 'basico':
-      return 'BASIC';
+    case 'lite':
+      return 'LITE';
     case 'pro':
       return 'PRO';
     case 'pro-plus':
@@ -159,7 +175,9 @@ export class PlanChangeService {
     }
 
     return this.evaluateEligibility({
-      currentPlanCode: subscription?.planCode ?? null,
+      currentPlanCode: subscription?.planCode
+        ? toBillingPlanCode(subscription.planCode)
+        : null,
       targetPlanCode,
       activeTechniciansCount,
       storageUsedBytes: tenant.storageUsedBytes,
@@ -192,13 +210,16 @@ export class PlanChangeService {
       throw new NotFoundException('No se encontró la empresa solicitada.');
     }
 
+    const currentPlanCode = subscription?.planCode
+      ? toBillingPlanCode(subscription.planCode)
+      : null;
+
     const status = computeSubscriptionExpiryStatus({
-      planCode: subscription?.planCode ?? null,
+      planCode: currentPlanCode,
       status: subscription?.status ?? null,
       expiresAt: subscription?.currentPeriodEnd ?? null,
     });
 
-    const currentPlanCode = subscription?.planCode ?? null;
     const plans: PlanEligibilityItemDto[] = PLAN_ORDER.map((code) => {
       const config = getPlanConfig(code);
       const catalogPlan = Plan.fromCode(code);
@@ -210,6 +231,7 @@ export class PlanChangeService {
       });
 
       return {
+        planCode: code,
         code,
         name: resolvePlanDisplayName(code) ?? config.displayName,
         tierOrder: config.tierOrder,
@@ -219,6 +241,11 @@ export class PlanChangeService {
         storageBaseGb: config.storageBaseGb,
         storageLimitBytes: config.storageLimitBytes,
         maxTechnicians: config.limits.maxTechnicians,
+        limits: { ...config.limits },
+        benefits: config.benefits.map((b) => ({ ...b })),
+        gainedBenefits: evaluation.gainedBenefits,
+        keptBenefits: evaluation.keptBenefits,
+        lostBenefits: evaluation.lostBenefits,
         isCurrentPlan: currentPlanCode === code,
         isDowngrade: evaluation.isDowngrade,
         eligible: evaluation.eligible,
@@ -252,7 +279,10 @@ export class PlanChangeService {
         code: 'DOWNGRADE_LIMIT_EXCEEDED',
         targetPlan: targetPlanCode,
         reasons: validation.reasons,
-        message: validation.reasons[0]?.message ??
+        gainedBenefits: validation.gainedBenefits,
+        lostBenefits: validation.lostBenefits,
+        message:
+          validation.reasons[0]?.message ??
           'Tu uso actual excede los límites del plan seleccionado.',
       });
     }
@@ -281,6 +311,9 @@ export class PlanChangeService {
       targetPlan: targetPlanCode,
       targetPlanName: plan.name,
       isDowngrade: validation.isDowngrade,
+      gainedBenefits: validation.gainedBenefits,
+      keptBenefits: validation.keptBenefits,
+      lostBenefits: validation.lostBenefits,
       checkout,
     };
   }
@@ -324,13 +357,22 @@ export class PlanChangeService {
       });
     }
 
+    const diff = computePlanBenefitDiff(
+      params.currentPlanCode,
+      params.targetPlanCode,
+    );
+
     return {
       targetPlan: params.targetPlanCode,
       targetPlanName:
-        resolvePlanDisplayName(params.targetPlanCode) ?? targetConfig.displayName,
+        resolvePlanDisplayName(params.targetPlanCode) ??
+        targetConfig.displayName,
       isDowngrade,
       eligible: reasons.length === 0,
       reasons,
+      gainedBenefits: diff.gainedBenefits,
+      keptBenefits: diff.keptBenefits,
+      lostBenefits: diff.lostBenefits,
       activeTechniciansCount: params.activeTechniciansCount,
       storageUsedBytes: Number(params.storageUsedBytes),
     };

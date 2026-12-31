@@ -14,7 +14,7 @@ import { FeatureFlagGuard } from '../infrastructure/guards/feature-flag.guard.js
 import { PLAN_LIMITS } from '../domain/constants/plan-limits.js';
 
 function createPrismaMock(options: {
-  planCode?: 'BASIC' | 'PRO' | 'PRO_PLUS';
+  planCode?: 'LITE' | 'PRO' | 'PRO_PLUS';
   status?: SubscriptionStatus;
   membersByProject?: Record<
     string,
@@ -27,7 +27,7 @@ function createPrismaMock(options: {
   >;
 }) {
   const {
-    planCode = 'BASIC',
+    planCode = 'LITE',
     status = SubscriptionStatus.ACTIVE,
     membersByProject = {},
   } = options;
@@ -82,13 +82,14 @@ function createProjectsRepoMock(
 }
 
 describe('PLAN_LIMITS matrix', () => {
-  it('defines typed limits and feature flags for BASIC, PRO, and PRO_PLUS', () => {
-    expect(PLAN_LIMITS.BASIC.limits).toEqual({
+  it('defines typed limits, feature flags, and benefits for LITE, PRO, and PRO_PLUS', () => {
+    expect(PLAN_LIMITS.LITE.limits).toEqual({
       maxProjects: 5,
       maxSupervisors: 1,
       maxTechnicians: 5,
       maxEvidencesPerMonth: 200,
     });
+    expect(PLAN_LIMITS.LITE.benefits.length).toBeGreaterThan(0);
     expect(PLAN_LIMITS.PRO.features.canConnectGoogleDrive).toBe(true);
     expect(PLAN_LIMITS.PRO.features.customBranding).toBe(false);
     expect(PLAN_LIMITS.PRO_PLUS.limits).toEqual({
@@ -121,7 +122,7 @@ describe('EntitlementsService', () => {
 
     expect(projectResult).toEqual({
       plan: 'PRO',
-      planName: 'PRO',
+      planName: 'Pro',
       status: 'ACTIVE',
       projectId: 'prj-a',
       limits: PLAN_LIMITS.PRO.limits,
@@ -144,14 +145,14 @@ describe('EntitlementsService', () => {
     });
   });
 
-  it('throws 403 PLAN_LIMIT_REACHED when maxProjects is reached on BASIC, and allows unlimited on PRO_PLUS', async () => {
-    const basicService = new EntitlementsService(
-      createPrismaMock({ planCode: 'BASIC' }),
+  it('throws 403 PLAN_LIMIT_REACHED when maxProjects is reached on LITE, and allows unlimited on PRO_PLUS', async () => {
+    const liteService = new EntitlementsService(
+      createPrismaMock({ planCode: 'LITE' }),
       createProjectsRepoMock(5, 10),
     );
 
     await expect(
-      basicService.assertCanCreateProject('tenant-basic'),
+      liteService.assertCanCreateProject('tenant-lite'),
     ).rejects.toMatchObject({
       status: 403,
       response: expect.objectContaining({
@@ -173,7 +174,7 @@ describe('EntitlementsService', () => {
   it('enforces maxSupervisors and maxTechnicians strictly per project (APPROVED only), so Project A full does not block Project B', async () => {
     const service = new EntitlementsService(
       createPrismaMock({
-        planCode: 'BASIC',
+        planCode: 'LITE',
         membersByProject: {
           'prj-a': { supervisors: 1, technicians: 5, pending: 3, rejected: 1 },
           'prj-b': { supervisors: 0, technicians: 0 },
@@ -218,14 +219,14 @@ describe('EntitlementsService', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('enforces maxEvidencesPerMonth limit on BASIC', async () => {
+  it('enforces maxEvidencesPerMonth limit on LITE', async () => {
     const service = new EntitlementsService(
-      createPrismaMock({ planCode: 'BASIC' }),
+      createPrismaMock({ planCode: 'LITE' }),
       createProjectsRepoMock(1, 200),
     );
 
     await expect(
-      service.assertCanUploadEvidence('tenant-basic'),
+      service.assertCanUploadEvidence('tenant-lite'),
     ).rejects.toMatchObject({
       status: 403,
       response: expect.objectContaining({
@@ -236,13 +237,13 @@ describe('EntitlementsService', () => {
   });
 
   it('throws 403 FEATURE_NOT_AVAILABLE when plan does not include a feature', async () => {
-    const basicService = new EntitlementsService(
-      createPrismaMock({ planCode: 'BASIC' }),
+    const liteService = new EntitlementsService(
+      createPrismaMock({ planCode: 'LITE' }),
       createProjectsRepoMock(1, 0),
     );
 
     await expect(
-      basicService.assertFeatureEnabled('tenant-basic', 'canUseQrCheckIn'),
+      liteService.assertFeatureEnabled('tenant-lite', 'canUseQrCheckIn'),
     ).rejects.toMatchObject({
       status: 403,
       response: expect.objectContaining({
@@ -252,8 +253,8 @@ describe('EntitlementsService', () => {
     });
 
     await expect(
-      basicService.assertFeatureEnabled(
-        'tenant-basic',
+      liteService.assertFeatureEnabled(
+        'tenant-lite',
         'canConnectGoogleDrive',
       ),
     ).rejects.toMatchObject({
@@ -265,7 +266,7 @@ describe('EntitlementsService', () => {
     });
 
     await expect(
-      basicService.assertFeatureEnabled('tenant-basic', 'customBranding'),
+      liteService.assertFeatureEnabled('tenant-lite', 'customBranding'),
     ).rejects.toMatchObject({
       status: 403,
       response: expect.objectContaining({

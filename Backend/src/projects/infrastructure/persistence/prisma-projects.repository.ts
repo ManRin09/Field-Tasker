@@ -12,6 +12,7 @@ import {
   hashInviteCode,
   normalizeInviteCode,
 } from '../../../project-invites/utils/invite-code.util.js';
+import { toBillingPlanCode } from '../../../billing/domain/constants/plan-limits.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
 import type {
   InvitedCrewRole,
@@ -1146,7 +1147,9 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     const tenantContext: ProjectTenantContext = {
       tenantId,
       companyName: tenant?.name ?? 'Organización FieldTasker',
-      planCode: tenant?.subscription?.planCode ?? null,
+      planCode: tenant?.subscription?.planCode
+        ? toBillingPlanCode(tenant.subscription.planCode)
+        : null,
       subscriptionStatus: tenant?.subscription?.status ?? null,
     };
 

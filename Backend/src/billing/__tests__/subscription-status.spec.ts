@@ -32,14 +32,14 @@ describe('computeSubscriptionExpiryStatus', () => {
 
   it('does not alert when more than 3 calendar days remain', () => {
     const result = computeSubscriptionExpiryStatus({
-      planCode: 'BASIC',
+      planCode: 'LITE',
       status: SubscriptionStatus.ACTIVE,
       now: new Date('2026-12-30T15:00:00.000Z'),
       expiresAt: new Date('2027-01-03T15:00:00.000Z'),
       timeZone: 'America/Bogota',
     });
 
-    expect(result.planName).toBe('Básico');
+    expect(result.planName).toBe('Lite');
     expect(result.daysRemaining).toBe(4);
     expect(result.isExpiringSoon).toBe(false);
     expect(result.isExpired).toBe(false);
@@ -106,9 +106,9 @@ describe('computeSubscriptionExpiryStatus', () => {
 
   it('maps plan codes to human-readable Spanish names', () => {
     expect(
-      computeSubscriptionExpiryStatus({ planCode: 'BASIC', expiresAt: null })
+      computeSubscriptionExpiryStatus({ planCode: 'LITE', expiresAt: null })
         .planName,
-    ).toBe('Básico');
+    ).toBe('Lite');
     expect(
       computeSubscriptionExpiryStatus({ planCode: 'PRO', expiresAt: null })
         .planName,
@@ -176,8 +176,8 @@ describe('SubscriptionStatusService', () => {
 describe('SubscriptionsController', () => {
   it('delegates authenticated actor.tenantId to SubscriptionStatusService', async () => {
     const expected = {
-      planCode: 'BASIC' as const,
-      planName: 'Básico',
+      planCode: 'LITE' as const,
+      planName: 'Lite',
       status: SubscriptionStatus.ACTIVE,
       expiresAt: '2026-12-30T20:00:00.000Z',
       daysRemaining: 0,

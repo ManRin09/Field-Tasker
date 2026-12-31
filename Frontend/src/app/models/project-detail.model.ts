@@ -146,7 +146,7 @@ export interface ProjectDetail {
   readonly tenantContext: {
     readonly tenantId: string;
     readonly companyName: string;
-    readonly planCode: 'BASIC' | 'PRO' | 'PRO_PLUS' | null;
+    readonly planCode: 'LITE' | 'PRO' | 'PRO_PLUS' | null;
     readonly subscriptionStatus: string | null;
   };
   readonly permissions: ProjectDetailPermissions;

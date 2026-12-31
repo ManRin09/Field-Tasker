@@ -1,5 +1,8 @@
-import { SubscriptionStatus } from '@prisma/client';
-import type { BillingPlanCode } from '../constants/plan-limits.js';
+import { type PlanCode as PrismaPlanCode, SubscriptionStatus } from '@prisma/client';
+import {
+  type BillingPlanCode,
+  toBillingPlanCode,
+} from '../constants/plan-limits.js';
 
 export const SUBSCRIPTION_EXPIRY_WARNING_DAYS = 3;
 export const DEFAULT_SUBSCRIPTION_TIMEZONE = 'America/Bogota';
@@ -17,7 +20,7 @@ export interface SubscriptionStatusDto {
 }
 
 export interface ComputeSubscriptionExpiryInput {
-  readonly planCode?: BillingPlanCode | null;
+  readonly planCode?: BillingPlanCode | PrismaPlanCode | null;
   readonly status?: SubscriptionStatus | null;
   readonly expiresAt?: Date | string | null;
   readonly now?: Date;
@@ -25,18 +28,18 @@ export interface ComputeSubscriptionExpiryInput {
 }
 
 const PLAN_DISPLAY_NAMES: Readonly<Record<BillingPlanCode, string>> = {
-  BASIC: 'Básico',
+  LITE: 'Lite',
   PRO: 'Pro',
   PRO_PLUS: 'Pro Plus',
 };
 
 export function resolvePlanDisplayName(
-  planCode?: BillingPlanCode | null,
+  planCode?: BillingPlanCode | PrismaPlanCode | null,
 ): string | null {
   if (!planCode) {
     return null;
   }
-  return PLAN_DISPLAY_NAMES[planCode] ?? null;
+  return PLAN_DISPLAY_NAMES[toBillingPlanCode(planCode)] ?? null;
 }
 
 export function resolveSubscriptionTimeZone(rawTimeZone?: string): string {
@@ -70,7 +73,7 @@ export function toTimeZoneMidnightUtcMs(date: Date, timeZone: string): number {
 export function computeSubscriptionExpiryStatus(
   input: ComputeSubscriptionExpiryInput,
 ): SubscriptionStatusDto {
-  const planCode = input.planCode ?? null;
+  const planCode = input.planCode ? toBillingPlanCode(input.planCode) : null;
   const planName = resolvePlanDisplayName(planCode);
   const status: SubscriptionStatus | 'NONE' = input.status ?? 'NONE';
 

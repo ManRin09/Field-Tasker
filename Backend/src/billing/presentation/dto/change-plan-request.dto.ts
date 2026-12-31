@@ -3,8 +3,9 @@ import { IsIn, IsString } from 'class-validator';
 import type { BillingPlanCode } from '../../domain/constants/plan-limits.js';
 
 const PLAN_CODE_ALIASES: Readonly<Record<string, BillingPlanCode>> = {
-  BASIC: 'BASIC',
-  BASICO: 'BASIC',
+  LITE: 'LITE',
+  BASIC: 'LITE',
+  BASICO: 'LITE',
   PRO: 'PRO',
   PRO_PLUS: 'PRO_PLUS',
   'PRO-PLUS': 'PRO_PLUS',
@@ -21,8 +22,8 @@ function normalizePlanInput(value: unknown): unknown {
 export class ChangePlanRequestDto {
   @Transform(({ value }: { value: unknown }) => normalizePlanInput(value))
   @IsString()
-  @IsIn(['BASIC', 'PRO', 'PRO_PLUS'], {
-    message: 'El plan seleccionado debe ser BASIC, PRO o PRO_PLUS.',
+  @IsIn(['LITE', 'PRO', 'PRO_PLUS'], {
+    message: 'El plan seleccionado debe ser LITE, PRO o PRO_PLUS.',
   })
   targetPlan!: BillingPlanCode;
 }

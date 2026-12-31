@@ -145,7 +145,7 @@ export interface AuthProfileResponse {
   readonly tenant: {
     readonly id: string;
     readonly name: string;
-    readonly planCode: 'BASIC' | 'PRO' | 'PRO_PLUS' | null;
+    readonly planCode: 'LITE' | 'PRO' | 'PRO_PLUS' | null;
     readonly subscriptionStatus: string | null;
   };
   readonly createdAt: string;

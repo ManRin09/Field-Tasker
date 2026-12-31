@@ -22,8 +22,8 @@ function buildSessionUser(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' | 'TECHNICIAN'):
     fullName: `Usuario ${normalized}`,
   };
 }
-function buildEntitlementsResponse(plan: 'BASIC' | 'PRO' | 'PRO_PLUS' = 'PRO') {
-  const isBasic = plan === 'BASIC';
+function buildEntitlementsResponse(plan: 'LITE' | 'PRO' | 'PRO_PLUS' = 'PRO') {
+  const isLite = plan === 'LITE';
   const isPlus = plan === 'PRO_PLUS';
   return {
     success: true,
@@ -32,10 +32,10 @@ function buildEntitlementsResponse(plan: 'BASIC' | 'PRO' | 'PRO_PLUS' = 'PRO') {
       planName: isPlus ? 'PRO PLUS' : plan,
       status: 'ACTIVE',
       limits: {
-        maxProjects: isPlus ? null : isBasic ? 5 : 25,
-        maxSupervisors: isPlus ? null : isBasic ? 1 : 5,
-        maxTechnicians: isPlus ? null : isBasic ? 5 : 20,
-        maxEvidencesPerMonth: isPlus ? null : isBasic ? 200 : 2000,
+        maxProjects: isPlus ? null : isLite ? 5 : 25,
+        maxSupervisors: isPlus ? null : isLite ? 1 : 5,
+        maxTechnicians: isPlus ? null : isLite ? 5 : 20,
+        maxEvidencesPerMonth: isPlus ? null : isLite ? 200 : 2000,
       },
       usage: {
         projects: 3,
@@ -45,8 +45,8 @@ function buildEntitlementsResponse(plan: 'BASIC' | 'PRO' | 'PRO_PLUS' = 'PRO') {
       },
       features: {
         canExportPdf: true,
-        canUseQrCheckIn: !isBasic,
-        canConnectGoogleDrive: !isBasic,
+        canUseQrCheckIn: !isLite,
+        canConnectGoogleDrive: !isLite,
         customBranding: isPlus,
       },
     },
@@ -569,12 +569,12 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       .flush(buildProjectDetailResponse('ADMIN'));
     httpMock
       .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
-      .flush(buildEntitlementsResponse('BASIC'));
+      .flush(buildEntitlementsResponse('LITE'));
     harness.detectChanges();
 
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="current-plan-badge"]')?.textContent?.trim()).toBe(
-      'BASIC',
+      'LITE',
     );
     expect(el.querySelector('[data-testid="plan-usage-panel"]')?.textContent).toContain('3 / 5');
     expect(el.textContent).not.toContain('Regenerar código QR');

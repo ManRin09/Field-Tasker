@@ -1,5 +1,5 @@
 export interface SubscriptionStatus {
-  readonly planCode: 'BASIC' | 'PRO' | 'PRO_PLUS' | null;
+  readonly planCode: 'LITE' | 'PRO' | 'PRO_PLUS' | null;
   readonly planName: string | null;
   readonly status: 'ACTIVE' | 'PAST_DUE' | 'CANCELED' | 'EXPIRED' | 'NONE';
   readonly expiresAt: string | null;

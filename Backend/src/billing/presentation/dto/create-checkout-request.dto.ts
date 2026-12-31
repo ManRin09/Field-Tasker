@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 import type { CreateCheckoutIntentDto } from '../../application/dto/create-checkout-intent.dto.js';
 
-const ALLOWED_PLAN_CODES = ['basico', 'basic', 'pro', 'pro-plus'] as const;
+const ALLOWED_PLAN_CODES = ['lite', 'basico', 'basic', 'pro', 'pro-plus'] as const;
 
 export class CreateCheckoutRequestDto {
   @Transform(({ value }: { value: unknown }) =>

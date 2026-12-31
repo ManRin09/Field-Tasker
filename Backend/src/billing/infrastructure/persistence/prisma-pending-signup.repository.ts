@@ -24,7 +24,7 @@ import type { CurrencyCode } from '../../domain/value-objects/money.vo.js';
 
 function toPrismaPlanCode(code: PlanCode): PrismaPlanCode {
   switch (code) {
-    case 'basico':
+    case 'lite':
       return PrismaPlanCode.BASIC;
     case 'pro':
       return PrismaPlanCode.PRO;
@@ -36,7 +36,7 @@ function toPrismaPlanCode(code: PlanCode): PrismaPlanCode {
 function toDomainPlanCode(code: PrismaPlanCode): PlanCode {
   switch (code) {
     case PrismaPlanCode.BASIC:
-      return 'basico';
+      return 'lite';
     case PrismaPlanCode.PRO:
       return 'pro';
     case PrismaPlanCode.PRO_PLUS:

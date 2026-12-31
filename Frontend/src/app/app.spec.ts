@@ -112,7 +112,7 @@ describe('PlansViewComponent', () => {
     expect(compiled.querySelector('button[role="switch"]')).toBeNull();
     expect(compiled.textContent).not.toContain('Facturación anual');
 
-    expect(compiled.querySelector('a[href="/registro?plan=basico"]')).not.toBeNull();
+    expect(compiled.querySelector('a[href="/registro?plan=lite"]')).not.toBeNull();
     expect(compiled.querySelector('a[href="/registro?plan=pro"]')).not.toBeNull();
     expect(compiled.querySelector('a[href="/registro?plan=pro-plus"]')).not.toBeNull();
     expect(compiled.textContent).toContain('*Las cuentas de técnico no deben pagar');
@@ -361,7 +361,7 @@ describe('RegisterViewComponent', () => {
       email: 'carlos@tuempresa.com',
       phone: '+52 55 1234 5678',
       password: 'Abcdef12!xyz',
-      planCode: 'BASIC',
+      planCode: 'LITE',
     });
 
     const intentPayload = {
@@ -639,7 +639,7 @@ describe('PaymentResultViewComponent', () => {
         data: {
           reference: 'FT-TEST-FAIL',
           status: 'FAILED',
-          planCode: 'basico',
+          planCode: 'lite',
           amountInCents: 8000000,
           currency: 'COP',
           expiresAt: '2026-12-26T00:00:00.000Z',
@@ -661,7 +661,7 @@ describe('PaymentResultViewComponent', () => {
     );
     expect(harness.routeNativeElement?.textContent).toContain('Pago DECLINED');
     expect(
-      harness.routeNativeElement?.querySelector('a[href="/registro?plan=basico"]')?.textContent,
+      harness.routeNativeElement?.querySelector('a[href="/registro?plan=lite"]')?.textContent,
     ).toContain('Reintentar pago');
 
     await harness.navigateByUrl('/billing/result?reference=FT-TEST-EXP');
@@ -672,7 +672,7 @@ describe('PaymentResultViewComponent', () => {
         data: {
           reference: 'FT-TEST-EXP',
           status: 'EXPIRED',
-          planCode: 'basico',
+          planCode: 'lite',
           amountInCents: 8000000,
           currency: 'COP',
           expiresAt: '2026-12-25T10:00:00.000Z',
@@ -693,7 +693,7 @@ describe('PaymentResultViewComponent', () => {
       'No se creó la cuenta de administrador',
     );
     expect(
-      harness.routeNativeElement?.querySelector('a[href="/registro?plan=basico"]')?.textContent,
+      harness.routeNativeElement?.querySelector('a[href="/registro?plan=lite"]')?.textContent,
     ).toContain('Reintentar pago');
   });
 });

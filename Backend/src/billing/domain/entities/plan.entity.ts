@@ -1,6 +1,6 @@
 import { Money } from '../value-objects/money.vo.js';
 
-export type PlanCode = 'basico' | 'pro' | 'pro-plus';
+export type PlanCode = 'lite' | 'pro' | 'pro-plus';
 
 export interface PlanProps {
   readonly code: PlanCode;
@@ -36,9 +36,9 @@ export class Plan {
   }
 
   private static readonly CATALOG: Readonly<Record<PlanCode, PlanProps>> = {
-    basico: {
-      code: 'basico',
-      name: 'Básico',
+    lite: {
+      code: 'lite',
+      name: 'Lite',
       price: Money.fromCents(8_000_000, 'COP'),
       storageBaseGb: 10,
       maxTechnicians: 5,
@@ -63,8 +63,9 @@ export class Plan {
   };
 
   private static readonly ALIASES: Readonly<Record<string, PlanCode>> = {
-    basico: 'basico',
-    basic: 'basico',
+    lite: 'lite',
+    basico: 'lite',
+    basic: 'lite',
     pro: 'pro',
     'pro-plus': 'pro-plus',
     pro_plus: 'pro-plus',

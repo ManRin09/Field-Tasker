@@ -1,4 +1,4 @@
-export type CheckoutPlanCode = 'BASIC' | 'PRO' | 'PRO_PLUS';
+export type CheckoutPlanCode = 'LITE' | 'PRO' | 'PRO_PLUS';
 
 export interface CreateCheckoutIntentRequest {
   readonly companyName: string;
@@ -42,5 +42,5 @@ export function normalizePlanCode(raw: string | null | undefined): CheckoutPlanC
   if (normalized === 'PRO_PLUS') {
     return 'PRO_PLUS';
   }
-  return 'BASIC';
+  return 'LITE';
 }

@@ -8,7 +8,7 @@ import { buildDismissalSignature, SubscriptionStatus } from '../models/subscript
 export const SUBSCRIPTION_EXPIRY_DISMISSED_STORAGE_KEY =
   'fieldtasker_subscription_expiry_dismissed_v1';
 
-const VALID_PLAN_CODES = new Set(['BASIC', 'PRO', 'PRO_PLUS']);
+const VALID_PLAN_CODES = new Set(['LITE', 'BASIC', 'PRO', 'PRO_PLUS']);
 const VALID_SUBSCRIPTION_STATUSES = new Set(['ACTIVE', 'PAST_DUE', 'CANCELED', 'EXPIRED', 'NONE']);
 
 function readDismissedSignatureFromSession(): string | null {
@@ -141,9 +141,11 @@ export class SubscriptionStatusService {
         : record;
 
     const rawPlanCode = typeof payload['planCode'] === 'string' ? payload['planCode'] : null;
-    const planCode =
+    const planCode: SubscriptionStatus['planCode'] =
       rawPlanCode && VALID_PLAN_CODES.has(rawPlanCode)
-        ? (rawPlanCode as SubscriptionStatus['planCode'])
+        ? rawPlanCode === 'BASIC'
+          ? 'LITE'
+          : (rawPlanCode as SubscriptionStatus['planCode'])
         : null;
 
     const rawStatus = typeof payload['status'] === 'string' ? payload['status'] : 'NONE';

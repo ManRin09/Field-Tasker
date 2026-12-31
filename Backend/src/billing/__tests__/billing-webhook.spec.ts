@@ -539,7 +539,7 @@ describe('GetCheckoutStatusUseCase', () => {
       country: 'Colombia',
       location: 'Bogotá, Colombia',
       passwordHash: '$2b$12$hash',
-      planCode: 'basico' as const,
+      planCode: 'lite' as const,
       amountInCents: 8000000,
       currency: 'COP' as const,
       status: 'PENDING_PAYMENT' as const,
@@ -675,7 +675,7 @@ describe('CreateCheckoutIntentUseCase', () => {
         email: 'taken@redes.co',
         phone: '+573001112233',
         password: 'Password123!',
-        planCode: 'BASIC',
+        planCode: 'LITE',
       }),
     ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
   });

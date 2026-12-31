@@ -37,6 +37,7 @@ export class BillingSubscriptionViewComponent {
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly overview = signal<SubscriptionOverview | null>(null);
+  protected readonly selectedPlanCode = signal<BillingPlanCode | null>(null);
   protected readonly submittingPlan = signal<BillingPlanCode | null>(null);
   protected readonly changeErrorMessage = signal<string | null>(null);
   protected readonly changeErrorReasons = signal<readonly DowngradeBlockReason[]>([]);
@@ -71,6 +72,24 @@ export class BillingSubscriptionViewComponent {
     },
   );
 
+  protected readonly currentPlan = computed<PlanEligibilityItem | null>(() => {
+    const plans = this.overview()?.plans ?? [];
+    return plans.find((plan) => plan.isCurrentPlan) ?? null;
+  });
+
+  protected readonly comparedPlan = computed<PlanEligibilityItem | null>(() => {
+    const plans = this.overview()?.plans ?? [];
+    if (plans.length === 0) {
+      return null;
+    }
+    const chosenCode = this.selectedPlanCode();
+    return (
+      plans.find((plan) => plan.planCode === chosenCode) ??
+      plans.find((plan) => !plan.isCurrentPlan) ??
+      plans[0]
+    );
+  });
+
   protected readonly formatStorageBytes = formatStorageBytes;
 
   constructor() {
@@ -90,6 +109,11 @@ export class BillingSubscriptionViewComponent {
       .subscribe({
         next: (data) => {
           this.overview.set(data);
+          const defaultCompare =
+            data.plans.find((plan) => !plan.isCurrentPlan)?.planCode ??
+            data.plans[0]?.planCode ??
+            null;
+          this.selectedPlanCode.set(defaultCompare);
         },
         error: (error: unknown) => {
           this.errorMessage.set(
@@ -101,17 +125,22 @@ export class BillingSubscriptionViewComponent {
       });
   }
 
+  protected comparePlan(planCode: BillingPlanCode): void {
+    this.selectedPlanCode.set(planCode);
+  }
+
   protected selectPlan(plan: PlanEligibilityItem): void {
+    this.selectedPlanCode.set(plan.planCode);
     if (!plan.eligible || this.submittingPlan() !== null) {
       return;
     }
 
-    this.submittingPlan.set(plan.code);
+    this.submittingPlan.set(plan.planCode);
     this.changeErrorMessage.set(null);
     this.changeErrorReasons.set([]);
 
     this.billingService
-      .requestPlanChange(plan.code)
+      .requestPlanChange(plan.planCode)
       .pipe(finalize(() => this.submittingPlan.set(null)))
       .subscribe({
         next: (result) => {
@@ -129,7 +158,7 @@ export class BillingSubscriptionViewComponent {
   }
 
   protected actionLabelForPlan(plan: PlanEligibilityItem): string {
-    if (this.submittingPlan() === plan.code) {
+    if (this.submittingPlan() === plan.planCode) {
       return 'Redirigiendo a Wompi...';
     }
     if (plan.isCurrentPlan) {

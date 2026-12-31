@@ -1,4 +1,4 @@
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, type Observable } from 'rxjs';
 import { API_BASE_URL } from '../core/config/api.config';
@@ -11,6 +11,7 @@ import {
 } from '../models/billing-checkout.model';
 import type {
   PlanChangeCheckoutResponse,
+  PlanChangeValidationResponse,
   SubscriptionOverview,
 } from '../models/billing-subscription.model';
 import type { BillingPlanCode } from '../models/entitlements.model';
@@ -49,6 +50,16 @@ export class BillingService {
     return this.http.get<SubscriptionOverview>(
       `${this.apiBaseUrl}/billing/subscription/overview`,
       { context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true) },
+    );
+  }
+
+  validatePlanChange(targetPlan: BillingPlanCode): Observable<PlanChangeValidationResponse> {
+    return this.http.get<PlanChangeValidationResponse>(
+      `${this.apiBaseUrl}/billing/plan-change/validate`,
+      {
+        params: new HttpParams().set('targetPlan', targetPlan),
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
     );
   }
 

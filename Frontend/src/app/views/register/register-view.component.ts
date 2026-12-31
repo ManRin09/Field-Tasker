@@ -39,7 +39,7 @@ import { ProjectsService } from '../../services/projects.service';
 const PLAN_DISPLAY_INFO: Readonly<
   Record<CheckoutPlanCode, { readonly label: string; readonly monthlyPrice: string }>
 > = {
-  BASIC: { label: 'Básico', monthlyPrice: '$20/mes' },
+  LITE: { label: 'Lite', monthlyPrice: '$20/mes' },
   PRO: { label: 'Pro', monthlyPrice: '$60/mes' },
   PRO_PLUS: { label: 'Pro Plus', monthlyPrice: '$120/mes' },
 };

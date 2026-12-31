@@ -1,9 +1,20 @@
 import type { DowngradeBlockReason } from '../core/models/auth.model';
 import type { CheckoutIntentResponse } from './billing-checkout.model';
-import type { BillingPlanCode } from './entitlements.model';
+import type { BillingPlanCode, PlanNumericLimits } from './entitlements.model';
 import type { SubscriptionStatus } from './subscription-status.model';
 
+export type PlanBenefitCategory = 'OPERATIONS' | 'DOCUMENTS' | 'STORAGE' | 'TEAM' | 'SUPPORT';
+
+export interface PlanBenefit {
+  readonly key: string;
+  readonly label: string;
+  readonly included: boolean;
+  readonly category: PlanBenefitCategory;
+  readonly highlight?: boolean;
+}
+
 export interface PlanEligibilityItem {
+  readonly planCode: BillingPlanCode;
   readonly code: BillingPlanCode;
   readonly name: string;
   readonly tierOrder: number;
@@ -13,10 +24,28 @@ export interface PlanEligibilityItem {
   readonly storageBaseGb: number;
   readonly storageLimitBytes: number;
   readonly maxTechnicians: number | null;
+  readonly limits: PlanNumericLimits;
+  readonly benefits: readonly PlanBenefit[];
+  readonly gainedBenefits: readonly PlanBenefit[];
+  readonly keptBenefits: readonly PlanBenefit[];
+  readonly lostBenefits: readonly PlanBenefit[];
   readonly isCurrentPlan: boolean;
   readonly isDowngrade: boolean;
   readonly eligible: boolean;
   readonly reasons: readonly DowngradeBlockReason[];
+}
+
+export interface PlanChangeValidationResponse {
+  readonly targetPlan: BillingPlanCode;
+  readonly targetPlanName: string;
+  readonly isDowngrade: boolean;
+  readonly eligible: boolean;
+  readonly reasons: readonly DowngradeBlockReason[];
+  readonly gainedBenefits: readonly PlanBenefit[];
+  readonly keptBenefits: readonly PlanBenefit[];
+  readonly lostBenefits: readonly PlanBenefit[];
+  readonly activeTechniciansCount: number;
+  readonly storageUsedBytes: number;
 }
 
 export interface SubscriptionOverview {
@@ -34,6 +63,9 @@ export interface PlanChangeCheckoutResponse {
   readonly targetPlan: BillingPlanCode;
   readonly targetPlanName: string;
   readonly isDowngrade: boolean;
+  readonly gainedBenefits: readonly PlanBenefit[];
+  readonly keptBenefits: readonly PlanBenefit[];
+  readonly lostBenefits: readonly PlanBenefit[];
   readonly checkout: CheckoutIntentResponse;
 }
 

@@ -1,6 +1,6 @@
 import { ApiRequestError, isEntitlementApiError } from '../core/models/auth.model';
 
-export type BillingPlanCode = 'BASIC' | 'PRO' | 'PRO_PLUS';
+export type BillingPlanCode = 'LITE' | 'PRO' | 'PRO_PLUS';
 
 export type NumericLimitKey =
   | 'maxProjects'
@@ -62,10 +62,11 @@ export function formatPlanDisplayName(plan: BillingPlanCode | string | null | un
       return 'PRO PLUS';
     case 'PRO':
       return 'PRO';
+    case 'LITE':
     case 'BASIC':
     case 'BASICO':
     default:
-      return 'BASIC';
+      return 'LITE';
   }
 }
 

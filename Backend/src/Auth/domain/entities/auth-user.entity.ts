@@ -1,7 +1,7 @@
 export const AUTH_USER_ROLES = ['ADMIN', 'SUPERVISOR', 'TECH'] as const;
 export type AuthUserRole = (typeof AUTH_USER_ROLES)[number];
 
-export type AuthPlanCode = 'BASIC' | 'PRO' | 'PRO_PLUS';
+export type AuthPlanCode = 'LITE' | 'PRO' | 'PRO_PLUS';
 export type AuthSubscriptionStatus =
   | 'ACTIVE'
   | 'PAST_DUE'
