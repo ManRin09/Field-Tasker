@@ -66,3 +66,63 @@ export class ProjectMemberNotFoundError extends Error {
     this.name = 'ProjectMemberNotFoundError';
   }
 }
+
+export class TaskFormValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TaskFormValidationError';
+  }
+}
+
+export class InvalidTaskAssigneeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidTaskAssigneeError';
+  }
+}
+
+export class TaskStorageQuotaExceededError extends Error {
+  constructor(
+    message = 'Has alcanzado el límite de almacenamiento de tu plan actual. Amplía tu plan o libera espacio para subir nuevos archivos.',
+  ) {
+    super(message);
+    this.name = 'TaskStorageQuotaExceededError';
+  }
+}
+
+export class TaskSubmissionFileNotFoundError extends Error {
+  constructor(fileId: string) {
+    super(`El archivo de evidencia "${fileId}" no fue encontrado.`);
+    this.name = 'TaskSubmissionFileNotFoundError';
+  }
+}
+
+export class DuplicateClientGeneratedIdError extends Error {
+  constructor(clientGeneratedId: string) {
+    super(
+      `Ya existe un registro con el identificador cliente "${clientGeneratedId}".`,
+    );
+    this.name = 'DuplicateClientGeneratedIdError';
+  }
+}
+
+export interface BulkTaskRowErrorDetail {
+  readonly index: number;
+  readonly status: 'error';
+  readonly clientGeneratedId: string | null;
+  readonly reason: string;
+}
+
+export class BulkTasksValidationError extends Error {
+  constructor(
+    readonly total: number,
+    readonly results: readonly BulkTaskRowErrorDetail[],
+    message?: string,
+  ) {
+    super(
+      message ??
+        `El lote contiene ${results.length} fila(s) con error de ${total}. No se creó ninguna tarea.`,
+    );
+    this.name = 'BulkTasksValidationError';
+  }
+}

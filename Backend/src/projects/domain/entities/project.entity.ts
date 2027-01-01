@@ -6,6 +6,66 @@ export type ProjectStatus =
   | 'PAUSED'
   | 'COMPLETED';
 export type ProjectTaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type TaskFormFieldType =
+  | 'DATE'
+  | 'TIME'
+  | 'TEXT'
+  | 'INTEGER'
+  | 'DECIMAL'
+  | 'SINGLE_SELECT'
+  | 'MULTI_SELECT'
+  | 'PHOTO'
+  | 'FILE';
+
+export interface TaskFormFieldConfig {
+  readonly dateMode?: 'manual' | 'auto';
+  readonly multiline?: boolean;
+  readonly options?: readonly string[];
+  readonly multiple?: boolean;
+  readonly maxFiles?: number;
+}
+
+export interface TaskFormFieldDefinition {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly required: boolean;
+  readonly order: number;
+  readonly type: TaskFormFieldType;
+  readonly config: TaskFormFieldConfig | null;
+}
+
+export interface TaskSubmissionFileItem {
+  readonly id: string;
+  readonly submissionId: string;
+  readonly fieldId: string;
+  readonly fieldType: TaskFormFieldType;
+  readonly originalName: string;
+  readonly storagePath: string;
+  readonly disk: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly originalSizeBytes?: number;
+  readonly savedBytes?: number;
+  readonly isCompressed?: boolean;
+  readonly compressionEncoding?: string | null;
+  readonly downloadUrl: string;
+  readonly createdAt: string;
+}
+
+export interface TaskSubmissionRecord {
+  readonly id: string;
+  readonly taskId: string;
+  readonly projectId: string;
+  readonly clientGeneratedId: string | null;
+  readonly answers: Readonly<Record<string, unknown>>;
+  readonly notes: string;
+  readonly submittedByUserId: string | null;
+  readonly submittedByName: string;
+  readonly submittedAt: string;
+  readonly files: readonly TaskSubmissionFileItem[];
+}
 
 export interface ProjectActor {
   readonly userId: string;
@@ -49,12 +109,19 @@ export interface ProjectTaskFormResponse {
 export interface ProjectTaskItem {
   readonly id: string;
   readonly projectId?: string;
+  readonly clientGeneratedId?: string | null;
   readonly title: string;
   readonly description: string;
   readonly status: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: string | null;
   readonly assignedToUserId: string | null;
   readonly assignedToName: string | null;
+  readonly assignedToRole?: ProjectUserRole | null;
+  readonly fields?: readonly TaskFormFieldDefinition[];
+  readonly submissionsCount?: number;
   readonly formResponses?: readonly ProjectTaskFormResponse[];
+  readonly createdAt?: string;
   readonly updatedAt: string;
 }
 
@@ -134,6 +201,7 @@ export interface ProjectRecord {
   readonly assignedMemberIds?: readonly string[];
   readonly pendingMembers?: readonly ProjectPendingMember[];
   readonly crewMembers: readonly ProjectCrewMember[];
+  readonly assignableUsers?: readonly ProjectCrewMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
   readonly evidences: readonly ProjectEvidenceItem[];

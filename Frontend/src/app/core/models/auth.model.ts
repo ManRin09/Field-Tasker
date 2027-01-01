@@ -40,6 +40,7 @@ export interface ProjectRolePermissions {
   readonly canManageMembers: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
+  readonly canEditTasks: boolean;
   readonly canDeleteTask: boolean;
   readonly canRespondToTasks: boolean;
   readonly canUpdateAssignedTaskStatus: boolean;
@@ -63,6 +64,7 @@ export function resolveProjectPermissions(
         canManageMembers: true,
         canManageBilling: true,
         canAssignTasks: true,
+        canEditTasks: true,
         canDeleteTask: true,
         canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
@@ -81,7 +83,8 @@ export function resolveProjectPermissions(
         canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: true,
-        canDeleteTask: false,
+        canEditTasks: true,
+        canDeleteTask: true,
         canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
@@ -99,6 +102,7 @@ export function resolveProjectPermissions(
         canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: false,
+        canEditTasks: false,
         canDeleteTask: false,
         canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
@@ -117,6 +121,7 @@ export function resolveProjectPermissions(
         canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: false,
+        canEditTasks: false,
         canDeleteTask: false,
         canRespondToTasks: false,
         canUpdateAssignedTaskStatus: false,

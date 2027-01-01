@@ -13,6 +13,9 @@ import {
   type ProjectsRepositoryPort,
 } from '../../../projects/domain/ports/projects.repository.port.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
+import { StorageSettingsService } from '../../../storage/application/services/storage-settings.service.js';
+import { DEFAULT_STORAGE_SETTINGS } from '../../../storage/domain/constants/storage-policy.constants.js';
+import type { StoragePolicySettings } from '../../../storage/domain/entities/storage-settings.entity.js';
 import {
   type BillingPlanCode,
   computePlanBenefitDiff,
@@ -93,7 +96,10 @@ export interface SubscriptionOverviewDto {
     readonly evidencesThisMonth: number;
     readonly storageUsedBytes: number;
     readonly storageLimitBytes: number;
+    readonly storageSavedBytes?: number;
+    readonly storageOriginalBytes?: number;
   };
+  readonly storageSettings?: StoragePolicySettings;
   readonly plans: readonly PlanEligibilityItemDto[];
 }
 
@@ -157,6 +163,8 @@ export class PlanChangeService {
     @Optional()
     @Inject(forwardRef(() => PROJECTS_REPOSITORY_PORT))
     private readonly projectsRepository?: ProjectsRepositoryPort,
+    @Optional()
+    private readonly storageSettingsService?: StorageSettingsService,
   ) {}
 
   async validatePlanChange(
@@ -167,7 +175,13 @@ export class PlanChangeService {
     const [tenant, subscription, activeTechniciansCount] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: normalizedTenantId },
-        select: { id: true, storageUsedBytes: true, storageLimitBytes: true },
+        select: {
+          id: true,
+          storageUsedBytes: true,
+          storageLimitBytes: true,
+          storageSavedBytes: true,
+          storageOriginalBytes: true,
+        },
       }),
       this.prisma.subscription.findUnique({
         where: { tenantId: normalizedTenantId },
@@ -217,7 +231,13 @@ export class PlanChangeService {
     ] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: normalizedTenantId },
-        select: { id: true, storageUsedBytes: true, storageLimitBytes: true },
+        select: {
+          id: true,
+          storageUsedBytes: true,
+          storageLimitBytes: true,
+          storageSavedBytes: true,
+          storageOriginalBytes: true,
+        },
       }),
       this.prisma.subscription.findUnique({
         where: { tenantId: normalizedTenantId },
@@ -287,6 +307,10 @@ export class PlanChangeService {
       };
     });
 
+    const storageSettings = this.storageSettingsService
+      ? await this.storageSettingsService.getSettings(normalizedTenantId)
+      : { ...DEFAULT_STORAGE_SETTINGS };
+
     return {
       subscription: status,
       usage: {
@@ -296,7 +320,10 @@ export class PlanChangeService {
         evidencesThisMonth: projectStats.evidencesThisMonth,
         storageUsedBytes: Number(tenant.storageUsedBytes),
         storageLimitBytes: Number(tenant.storageLimitBytes),
+        storageSavedBytes: Number(tenant.storageSavedBytes ?? BigInt(0)),
+        storageOriginalBytes: Number(tenant.storageOriginalBytes ?? BigInt(0)),
       },
+      storageSettings,
       plans,
     };
   }

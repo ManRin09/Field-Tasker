@@ -13,10 +13,10 @@ import {
   MinLength,
   ValidateBy,
 } from 'class-validator';
+import { getUploadSafetyMaxBytes } from '../../../storage/domain/constants/storage-policy.constants.js';
 import { normalizeUserRole } from '../../../core/utils/role-normalizer.util.js';
 import type {
   CreateProjectInputDto,
-  CreateProjectTaskInputDto,
   JoinProjectByInviteInputDto,
   ListProjectsInputDto,
   SubmitTaskFormResponseInputDto,
@@ -41,7 +41,7 @@ const TASK_STATUSES: readonly ProjectTaskStatus[] = [
   'IN_PROGRESS',
   'COMPLETED',
 ];
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_UPLOAD_BYTES = getUploadSafetyMaxBytes();
 
 function normalizeProjectStatusInput(value: unknown): unknown {
   if (typeof value !== 'string') {
@@ -269,36 +269,14 @@ export class UpdateProjectRequestDto {
   }
 }
 
-export class CreateProjectTaskRequestDto {
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty({ message: 'El título de la tarea es obligatorio.' })
-  @MaxLength(200)
-  title: string;
-
-  @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @MaxLength(1000)
-  description?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  assignedToUserId?: string;
-
-  toApplicationDto(): CreateProjectTaskInputDto {
-    return {
-      title: this.title,
-      description: this.description,
-      assignedToUserId: this.assignedToUserId,
-    };
-  }
-}
+export {
+  BulkCreateProjectTasksRequestDto,
+  CreateTaskWithFormRequestDto as CreateProjectTaskRequestDto,
+  ListProjectTasksQueryDto,
+  UpdateProjectTaskRequestDto,
+  CreateTaskSubmissionRequestDto,
+} from './task-form-requests.dto.js';
+import { CreateTaskWithFormRequestDto } from './task-form-requests.dto.js';
 
 export class ListTasksQueryDto {
   @IsOptional()
@@ -310,7 +288,7 @@ export class ListTasksQueryDto {
   projectId?: string;
 }
 
-export class CreateTaskStandaloneRequestDto extends CreateProjectTaskRequestDto {
+export class CreateTaskStandaloneRequestDto extends CreateTaskWithFormRequestDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
@@ -422,7 +400,8 @@ export class UploadEvidenceRequestDto {
   @IsInt()
   @Min(1)
   @Max(MAX_UPLOAD_BYTES, {
-    message: 'El archivo excede el límite máximo de 10 MB.',
+    message:
+      'El archivo excede el límite técnico de seguridad configurado en el servidor.',
   })
   sizeBytes: number;
 

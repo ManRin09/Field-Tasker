@@ -24,6 +24,7 @@ import type { Response } from 'express';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
 import { SkipTransform } from '../../../core/decorators/skip-transform.decorator.js';
+import { buildStreamingMulterOptions } from '../../../storage/infrastructure/storage/multer-temp-disk.config.js';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
 import type {
   DocumentFileDto,
@@ -57,7 +58,8 @@ interface UploadedMulterFile {
   readonly originalname: string;
   readonly mimetype: string;
   readonly size: number;
-  readonly buffer: Buffer;
+  readonly path?: string;
+  readonly buffer?: Buffer;
 }
 
 function sanitizeHeaderFileName(fileName: string): string {
@@ -143,13 +145,7 @@ export class ActasDocumentsController {
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
   @Post('files')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(
-    FilesInterceptor('files', 10, {
-      limits: {
-        fileSize: (Number(process.env['MAX_UPLOAD_MB']) || 10) * 1024 * 1024,
-      },
-    }),
-  )
+  @UseInterceptors(FilesInterceptor('files', 10, buildStreamingMulterOptions(10)))
   async uploadFiles(
     @CurrentUser() actor: AuthenticatedUser,
     @Body() body: UploadFilesBodyDto,
@@ -165,6 +161,7 @@ export class ActasDocumentsController {
           originalName: file.originalname,
           mimeType: file.mimetype,
           sizeBytes: file.size,
+          tempFilePath: file.path,
           buffer: file.buffer,
         })),
       });

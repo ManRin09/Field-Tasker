@@ -12,10 +12,14 @@ import {
   Query,
   Req,
   Res,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
 import type { Request, Response } from 'express';
+import { buildStreamingMulterOptions } from '../../../storage/infrastructure/storage/multer-temp-disk.config.js';
 import {
   AUTH_SESSION_COOKIE_NAME,
   buildAuthCookieOptions,
@@ -36,17 +40,22 @@ import {
   normalizeInviteCode,
 } from '../../../project-invites/utils/invite-code.util.js';
 import type {
+  BulkCreateProjectTasksResponseDto,
   JoinProjectByInviteResponseDto,
   ProjectDetailDto,
   ProjectSummaryDto,
+  ProjectTaskSummaryDto,
 } from '../../application/dto/project.dto.js';
 import { CreateProjectTaskUseCase } from '../../application/use-cases/create-project-task.use-case.js';
+import { CreateProjectTasksBulkUseCase } from '../../application/use-cases/create-project-tasks-bulk.use-case.js';
 import { CreateProjectUseCase } from '../../application/use-cases/create-project.use-case.js';
 import { DeleteProjectTaskUseCase } from '../../application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../../application/use-cases/get-project-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../application/use-cases/list-projects.use-case.js';
+import { ListTaskSubmissionsUseCase } from '../../application/use-cases/list-task-submissions.use-case.js';
+import { ListTasksUseCase } from '../../application/use-cases/list-tasks.use-case.js';
 import {
   ManageProjectMembersUseCase,
   type RemoveProjectMemberResult,
@@ -54,7 +63,9 @@ import {
   type UpdateProjectMemberStatusResult,
 } from '../../application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from '../../application/use-cases/rotate-project-qr.use-case.js';
+import { SubmitTaskEvidenceUseCase } from '../../application/use-cases/submit-task-evidence.use-case.js';
 import { SubmitTaskFormResponseUseCase } from '../../application/use-cases/submit-task-form-response.use-case.js';
+import { UpdateProjectTaskUseCase } from '../../application/use-cases/update-project-task.use-case.js';
 import { UpdateProjectUseCase } from '../../application/use-cases/update-project.use-case.js';
 import { UpdateTaskStatusUseCase } from '../../application/use-cases/update-task-status.use-case.js';
 import { UploadProjectEvidenceUseCase } from '../../application/use-cases/upload-project-evidence.use-case.js';
@@ -62,20 +73,35 @@ import type {
   ProjectEvidenceItem,
   ProjectTaskFormResponse,
   ProjectTaskItem,
+  TaskSubmissionRecord,
 } from '../../domain/entities/project.entity.js';
 import { ProjectActaNotFoundError } from '../../domain/errors/project-domain.errors.js';
 import {
+  BulkCreateProjectTasksRequestDto,
   CreateProjectRequestDto,
   CreateProjectTaskRequestDto,
+  CreateTaskSubmissionRequestDto,
   JoinProjectByInviteRequestDto,
   ListProjectsQueryDto,
+  ListProjectTasksQueryDto,
   SubmitTaskFormResponseRequestDto,
   UpdateProjectMemberRoleRequestDto,
   UpdateProjectRequestDto,
+  UpdateProjectTaskRequestDto,
   UpdateTaskStatusRequestDto,
   UploadEvidenceRequestDto,
 } from '../dto/project-requests.dto.js';
+import { parseSubmissionAnswers } from '../dto/task-form-requests.dto.js';
 import { rethrowProjectDomainError } from './project-http-error.util.js';
+
+interface UploadedMulterFile {
+  readonly fieldname: string;
+  readonly originalname: string;
+  readonly mimetype: string;
+  readonly size: number;
+  readonly path?: string;
+  readonly buffer?: Buffer;
+}
 
 @Controller(['projects', 'api/projects'])
 export class ProjectsController {
@@ -86,8 +112,13 @@ export class ProjectsController {
     private readonly updateProjectUseCase: UpdateProjectUseCase,
     private readonly deleteProjectUseCase: DeleteProjectUseCase,
     private readonly createProjectTaskUseCase: CreateProjectTaskUseCase,
+    private readonly createProjectTasksBulkUseCase: CreateProjectTasksBulkUseCase,
+    private readonly listTasksUseCase: ListTasksUseCase,
+    private readonly updateProjectTaskUseCase: UpdateProjectTaskUseCase,
     private readonly updateTaskStatusUseCase: UpdateTaskStatusUseCase,
     private readonly submitTaskFormResponseUseCase: SubmitTaskFormResponseUseCase,
+    private readonly submitTaskEvidenceUseCase: SubmitTaskEvidenceUseCase,
+    private readonly listTaskSubmissionsUseCase: ListTaskSubmissionsUseCase,
     private readonly deleteProjectTaskUseCase: DeleteProjectTaskUseCase,
     private readonly uploadProjectEvidenceUseCase: UploadProjectEvidenceUseCase,
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
@@ -373,6 +404,43 @@ export class ProjectsController {
     }
   }
 
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Get(':id/tasks')
+  async listProjectTasks(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query() query: ListProjectTasksQueryDto,
+  ): Promise<readonly ProjectTaskSummaryDto[]> {
+    try {
+      return await this.listTasksUseCase.executeForProject(
+        actor,
+        id,
+        query.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
+  @Post(':id/tasks/bulk')
+  @HttpCode(HttpStatus.CREATED)
+  async createTasksBulk(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: BulkCreateProjectTasksRequestDto,
+  ): Promise<BulkCreateProjectTasksResponseDto> {
+    try {
+      return await this.createProjectTasksBulkUseCase.execute(
+        actor,
+        id,
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
   @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
   @Post(':id/tasks')
   @HttpCode(HttpStatus.CREATED)
@@ -385,6 +453,26 @@ export class ProjectsController {
       return await this.createProjectTaskUseCase.execute(
         actor,
         id,
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
+  @Patch(':id/tasks/:taskId')
+  async updateTask(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+    @Body() body: UpdateProjectTaskRequestDto,
+  ): Promise<ProjectTaskItem> {
+    try {
+      return await this.updateProjectTaskUseCase.execute(
+        actor,
+        id,
+        taskId,
         body.toApplicationDto(),
       );
     } catch (error) {
@@ -473,7 +561,51 @@ export class ProjectsController {
     }
   }
 
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Post(':id/tasks/:taskId/submissions')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(AnyFilesInterceptor(buildStreamingMulterOptions(30)))
+  async submitTaskEvidence(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+    @Body() body: CreateTaskSubmissionRequestDto,
+    @UploadedFiles() uploadedFiles: UploadedMulterFile[] = [],
+  ): Promise<TaskSubmissionRecord> {
+    try {
+      return await this.submitTaskEvidenceUseCase.execute(actor, id, taskId, {
+        answers: parseSubmissionAnswers(body.answers),
+        notes: body.notes,
+        clientGeneratedId: body.clientGeneratedId,
+        files: uploadedFiles.map((file) => ({
+          fieldname: file.fieldname,
+          originalName: file.originalname,
+          mimeType: file.mimetype,
+          sizeBytes: file.size,
+          tempFilePath: file.path,
+          buffer: file.buffer,
+        })),
+      });
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.TECH)
+  @Get(':id/tasks/:taskId/submissions')
+  async listTaskSubmissions(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('taskId') taskId: string,
+  ): Promise<readonly TaskSubmissionRecord[]> {
+    try {
+      return await this.listTaskSubmissionsUseCase.execute(actor, id, taskId);
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
   @Delete(':id/tasks/:taskId')
   async deleteTask(
     @CurrentUser() actor: AuthenticatedUser,

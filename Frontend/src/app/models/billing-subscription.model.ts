@@ -1,6 +1,7 @@
 import type { DowngradeBlockReason } from '../core/models/auth.model';
 import type { CheckoutIntentResponse } from './billing-checkout.model';
 import type { BillingPlanCode, PlanNumericLimits } from './entitlements.model';
+import type { StoragePolicySettings } from './storage-settings.model';
 import type { SubscriptionStatus } from './subscription-status.model';
 
 export type PlanBenefitCategory = 'OPERATIONS' | 'DOCUMENTS' | 'STORAGE' | 'TEAM' | 'SUPPORT';
@@ -57,7 +58,10 @@ export interface SubscriptionOverview {
     readonly evidencesThisMonth?: number;
     readonly storageUsedBytes: number;
     readonly storageLimitBytes: number;
+    readonly storageSavedBytes?: number;
+    readonly storageOriginalBytes?: number;
   };
+  readonly storageSettings?: StoragePolicySettings;
   readonly plans: readonly PlanEligibilityItem[];
 }
 

@@ -5,6 +5,8 @@ import { API_BASE_URL } from '../core/config/api.config';
 import { HANDLE_FORBIDDEN_INLINE } from '../core/interceptors/http-context.tokens';
 import { AuthProfileResponse } from '../core/models/auth.model';
 import {
+  BulkCreateProjectTasksPayload,
+  BulkCreateProjectTasksResponse,
   CreateProjectPayload,
   CreateProjectTaskPayload,
   InvitePreviewResponse,
@@ -12,6 +14,7 @@ import {
   JoinProjectByInvitePayload,
   JoinProjectByInviteResponse,
   ListProjectsQuery,
+  ListProjectTasksQuery,
   ProjectDetail,
   ProjectEvidenceItem,
   ProjectInvitePreview,
@@ -23,7 +26,10 @@ import {
   RedeemInviteResponse,
   RotateQrInviteResponse,
   SubmitTaskFormResponsePayload,
+  TaskDetail,
+  TaskSubmission,
   UpdateProjectSettingsPayload,
+  UpdateProjectTaskPayload,
   UploadEvidencePayload,
 } from '../models/project-detail.model';
 
@@ -258,11 +264,111 @@ export class ProjectsService {
     );
   }
 
+  listProjectTasks(
+    projectId: string,
+    query?: ListProjectTasksQuery,
+  ): Observable<readonly TaskDetail[]> {
+    let params = new HttpParams();
+    if (query?.status) {
+      params = params.set('status', query.status);
+    }
+    if (query?.assignedToUserId?.trim()) {
+      params = params.set('assignedToUserId', query.assignedToUserId.trim());
+    }
+    if (query?.search?.trim()) {
+      params = params.set('search', query.search.trim());
+    }
+    return this.http.get<readonly TaskDetail[]>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks`,
+      {
+        params,
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  getTaskDetail(taskId: string): Observable<TaskDetail> {
+    return this.http.get<TaskDetail>(
+      `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}`,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  createTasksBulk(
+    projectId: string,
+    payload: BulkCreateProjectTasksPayload,
+  ): Observable<BulkCreateProjectTasksResponse> {
+    return this.http.post<BulkCreateProjectTasksResponse>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks/bulk`,
+      payload,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
   createTask(projectId: string, payload: CreateProjectTaskPayload): Observable<ProjectTaskItem> {
     return this.http.post<ProjectTaskItem>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks`,
       payload,
       {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  updateTask(taskId: string, payload: UpdateProjectTaskPayload): Observable<ProjectTaskItem> {
+    return this.http.patch<ProjectTaskItem>(
+      `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}`,
+      payload,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  deleteTaskById(taskId: string): Observable<{ readonly deleted: true; readonly taskId: string }> {
+    return this.http.delete<{ readonly deleted: true; readonly taskId: string }>(
+      `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}`,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  submitTaskEvidence(taskId: string, formData: FormData): Observable<TaskSubmission> {
+    return this.http.post<TaskSubmission>(
+      `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}/submissions`,
+      formData,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  listTaskSubmissions(taskId: string): Observable<readonly TaskSubmission[]> {
+    return this.http.get<readonly TaskSubmission[]>(
+      `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}/submissions`,
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  downloadSubmissionFileBlob(
+    taskId: string,
+    submissionId: string,
+    fileId: string,
+    asAttachment = false,
+  ): Observable<Blob> {
+    const params = asAttachment ? new HttpParams().set('download', '1') : new HttpParams();
+    return this.http.get(
+      `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}/submissions/${encodeURIComponent(submissionId)}/files/${encodeURIComponent(fileId)}`,
+      {
+        params,
+        responseType: 'blob',
         context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
       },
     );

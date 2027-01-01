@@ -1,7 +1,64 @@
 import { UserRole } from '../core/models/auth.model';
+import type { StoragePolicySettings } from './storage-settings.model';
 
 export type ProjectStatus = 'ACTIVE' | 'PENDING_SIGNATURE' | 'PAUSED' | 'COMPLETED';
 export type ProjectTaskStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type TaskFormFieldType =
+  | 'DATE'
+  | 'TIME'
+  | 'TEXT'
+  | 'INTEGER'
+  | 'DECIMAL'
+  | 'SINGLE_SELECT'
+  | 'MULTI_SELECT'
+  | 'PHOTO'
+  | 'FILE';
+
+export interface TaskFormFieldConfig {
+  readonly dateMode?: 'manual' | 'auto';
+  readonly multiline?: boolean;
+  readonly options?: readonly string[];
+  readonly multiple?: boolean;
+  readonly maxFiles?: number;
+}
+
+export interface TaskFormField {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly required: boolean;
+  readonly order: number;
+  readonly type: TaskFormFieldType;
+  readonly config: TaskFormFieldConfig | null;
+}
+
+export interface TaskSubmissionFile {
+  readonly id: string;
+  readonly submissionId: string;
+  readonly fieldId: string;
+  readonly fieldType: TaskFormFieldType;
+  readonly originalName: string;
+  readonly storagePath: string;
+  readonly disk: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly downloadUrl: string;
+  readonly createdAt: string;
+}
+
+export interface TaskSubmission {
+  readonly id: string;
+  readonly taskId: string;
+  readonly projectId: string;
+  readonly clientGeneratedId: string | null;
+  readonly answers: Readonly<Record<string, unknown>>;
+  readonly notes: string;
+  readonly submittedByUserId: string | null;
+  readonly submittedByName: string;
+  readonly submittedAt: string;
+  readonly files: readonly TaskSubmissionFile[];
+}
 
 export interface ProjectSummary {
   readonly id: string;
@@ -59,13 +116,29 @@ export interface ProjectTaskFormResponse {
 export interface ProjectTaskItem {
   readonly id: string;
   readonly projectId?: string;
+  readonly clientGeneratedId?: string | null;
   readonly title: string;
   readonly description: string;
   readonly status: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: string | null;
   readonly assignedToUserId: string | null;
   readonly assignedToName: string | null;
+  readonly assignedToRole?: UserRole | null;
+  readonly fields?: readonly TaskFormField[];
+  readonly submissionsCount?: number;
   readonly formResponses?: readonly ProjectTaskFormResponse[];
+  readonly createdAt?: string;
   readonly updatedAt: string;
+}
+
+export interface TaskDetail extends ProjectTaskItem {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly fields: readonly TaskFormField[];
+  readonly submissionsCount: number;
+  readonly storagePolicy?: StoragePolicySettings;
 }
 
 export interface ProjectActaItem {
@@ -114,6 +187,7 @@ export interface ProjectDetailPermissions {
   readonly canManageMembers?: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
+  readonly canEditTasks?: boolean;
   readonly canDeleteTask?: boolean;
   readonly canRespondToTasks?: boolean;
   readonly canUpdateAssignedTaskStatus: boolean;
@@ -138,6 +212,7 @@ export interface ProjectDetail {
   readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
+  readonly assignableUsers?: readonly ProjectCrewMember[];
   readonly pendingMembers?: readonly ProjectPendingMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
@@ -149,6 +224,7 @@ export interface ProjectDetail {
     readonly planCode: 'LITE' | 'PRO' | 'PRO_PLUS' | null;
     readonly subscriptionStatus: string | null;
   };
+  readonly storagePolicy?: StoragePolicySettings;
   readonly permissions: ProjectDetailPermissions;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -182,10 +258,70 @@ export interface UpdateProjectSettingsPayload {
   readonly referenceNotes?: string;
 }
 
+export interface TaskFormFieldPayload {
+  readonly id?: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly required?: boolean;
+  readonly order?: number;
+  readonly type: TaskFormFieldType;
+  readonly config?: TaskFormFieldConfig | null;
+}
+
 export interface CreateProjectTaskPayload {
   readonly title: string;
   readonly description?: string;
+  readonly status?: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: string | null;
+  readonly clientGeneratedId?: string;
+  readonly assignedToUserId?: string | null;
+  readonly fields?: readonly TaskFormFieldPayload[];
+}
+
+export interface BulkCreateProjectTasksPayload {
+  readonly tasks: readonly CreateProjectTaskPayload[];
+  readonly skipInvalidRows?: boolean;
+}
+
+export interface BulkTaskRowResult {
+  readonly index: number;
+  readonly status: 'created' | 'error';
+  readonly taskId?: string;
+  readonly clientGeneratedId: string | null;
+  readonly reason?: string;
+}
+
+export interface BulkCreateProjectTasksResponse {
+  readonly projectId: string;
+  readonly total: number;
+  readonly createdCount: number;
+  readonly errorCount: number;
+  readonly tasks: readonly ProjectTaskItem[];
+  readonly results: readonly BulkTaskRowResult[];
+}
+
+export interface UpdateProjectTaskPayload {
+  readonly title?: string;
+  readonly description?: string;
+  readonly status?: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: string | null;
+  readonly clientGeneratedId?: string;
+  readonly assignedToUserId?: string | null;
+  readonly fields?: readonly TaskFormFieldPayload[];
+}
+
+export interface ListProjectTasksQuery {
+  readonly status?: ProjectTaskStatus;
   readonly assignedToUserId?: string;
+  readonly search?: string;
+}
+
+export interface CreateTaskSubmissionPayload {
+  readonly answers: Readonly<Record<string, unknown>>;
+  readonly notes?: string;
+  readonly clientGeneratedId?: string;
 }
 
 export interface UploadEvidencePayload {

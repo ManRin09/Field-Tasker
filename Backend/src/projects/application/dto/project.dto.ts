@@ -12,7 +12,11 @@ import type {
   ProjectTenantContext,
   ProjectUserRole,
   TaskFormAnswerValue,
+  TaskFormFieldDefinition,
+  TaskPriority,
 } from '../../domain/entities/project.entity.js';
+import type { StoragePolicySettings } from '../../../storage/domain/entities/storage-settings.entity.js';
+import type { RawTaskFormFieldInput } from '../../domain/validators/task-form.validator.js';
 
 export interface ProjectSummaryDto {
   readonly id: string;
@@ -43,6 +47,7 @@ export interface ProjectPermissionsDto {
   readonly canManageMembers: boolean;
   readonly canManageBilling: boolean;
   readonly canAssignTasks: boolean;
+  readonly canEditTasks: boolean;
   readonly canDeleteTask: boolean;
   readonly canRespondToTasks: boolean;
   readonly canUpdateAssignedTaskStatus: boolean;
@@ -67,12 +72,14 @@ export interface ProjectDetailDto {
   readonly invitePlateCode?: string | null;
   readonly location: ProjectLocationInfo;
   readonly crewMembers: readonly ProjectCrewMember[];
+  readonly assignableUsers?: readonly ProjectCrewMember[];
   readonly pendingMembers: readonly ProjectPendingMember[];
   readonly tasks: readonly ProjectTaskItem[];
   readonly actas: readonly ProjectActaItem[];
   readonly evidences: readonly ProjectEvidenceItem[];
   readonly activities: readonly ProjectActivityItem[];
   readonly tenantContext: ProjectTenantContext;
+  readonly storagePolicy?: StoragePolicySettings;
   readonly permissions: ProjectPermissionsDto;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -111,7 +118,76 @@ export interface UpdateProjectInputDto {
 export interface CreateProjectTaskInputDto {
   readonly title: string;
   readonly description?: string;
+  readonly status?: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: string | null;
+  readonly clientGeneratedId?: string | null;
+  readonly assignedToUserId?: string | null;
+  readonly fields?: readonly RawTaskFormFieldInput[];
+}
+
+export interface BulkCreateProjectTasksInputDto {
+  readonly tasks: readonly CreateProjectTaskInputDto[];
+  readonly skipInvalidRows?: boolean;
+}
+
+export interface BulkTaskRowResultDto {
+  readonly index: number;
+  readonly status: 'created' | 'error';
+  readonly taskId?: string;
+  readonly clientGeneratedId: string | null;
+  readonly reason?: string;
+}
+
+export interface BulkCreateProjectTasksResponseDto {
+  readonly projectId: string;
+  readonly total: number;
+  readonly createdCount: number;
+  readonly errorCount: number;
+  readonly tasks: readonly ProjectTaskItem[];
+  readonly results: readonly BulkTaskRowResultDto[];
+}
+
+export interface UpdateProjectTaskInputDto {
+  readonly title?: string;
+  readonly description?: string;
+  readonly status?: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: string | null;
+  readonly clientGeneratedId?: string | null;
+  readonly assignedToUserId?: string | null;
+  readonly fields?: readonly RawTaskFormFieldInput[];
+}
+
+export interface ListProjectTasksInputDto {
+  readonly status?: ProjectTaskStatus;
   readonly assignedToUserId?: string;
+  readonly search?: string;
+}
+
+export interface UploadedTaskEvidenceFileInput {
+  readonly fieldname: string;
+  readonly originalName: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly tempFilePath?: string;
+  readonly buffer?: Buffer;
+}
+
+export interface SubmitTaskEvidenceInputDto {
+  readonly answers: Readonly<Record<string, unknown>>;
+  readonly notes?: string;
+  readonly clientGeneratedId?: string | null;
+  readonly files: readonly UploadedTaskEvidenceFileInput[];
+}
+
+export interface TaskDetailDto extends ProjectTaskItem {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly fields: readonly TaskFormFieldDefinition[];
+  readonly submissionsCount: number;
+  readonly storagePolicy?: StoragePolicySettings;
 }
 
 export interface UpdateTaskStatusInputDto {
@@ -184,6 +260,7 @@ export function resolveRolePermissions(
         canManageMembers: true,
         canManageBilling: true,
         canAssignTasks: true,
+        canEditTasks: true,
         canDeleteTask: true,
         canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
@@ -198,7 +275,8 @@ export function resolveRolePermissions(
         canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: true,
-        canDeleteTask: false,
+        canEditTasks: true,
+        canDeleteTask: true,
         canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
         canUploadEvidence: true,
@@ -212,6 +290,7 @@ export function resolveRolePermissions(
         canManageMembers: false,
         canManageBilling: false,
         canAssignTasks: false,
+        canEditTasks: false,
         canDeleteTask: false,
         canRespondToTasks: true,
         canUpdateAssignedTaskStatus: true,
@@ -339,6 +418,7 @@ export function mapProjectDetail(
       : null,
     location: project.location,
     crewMembers: project.crewMembers,
+    assignableUsers: project.assignableUsers ?? project.crewMembers,
     pendingMembers: permissions.canManageMembers
       ? (project.pendingMembers ?? [])
       : [],

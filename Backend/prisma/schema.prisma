@@ -55,21 +55,52 @@ enum ProjectMemberStatus {
   REJECTED
 }
 
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskFormFieldType {
+  DATE
+  TIME
+  TEXT
+  INTEGER
+  DECIMAL
+  SINGLE_SELECT
+  MULTI_SELECT
+  PHOTO
+  FILE
+}
+
 model Tenant {
   id                  String               @id @default(cuid())
   name                String
   city                String?
   country             String               @default("Colombia")
   phone               String
-  storageUsedBytes    BigInt               @default(0)
-  storageLimitBytes   BigInt
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  storageUsedBytes     BigInt                 @default(0)
+  storageLimitBytes    BigInt
+  storageSavedBytes    BigInt                 @default(0)
+  storageOriginalBytes BigInt                 @default(0)
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  storageSettings      TenantStorageSettings?
   users               User[]
   projects            Project[]
   projectInvites      ProjectInvite[]
   documentFolders     DocumentFolder[]
   documentFiles       DocumentFile[]
+  tasks               Task[]
+  taskSubmissions     TaskSubmission[]
+  taskSubmissionFiles TaskSubmissionFile[]
   subscription        Subscription?
   paymentTransactions PaymentTransaction[]
 }
@@ -99,6 +130,8 @@ model Project {
   invites         ProjectInvite[]
   documentFolders DocumentFolder[]
   documentFiles   DocumentFile[]
+  tasks           Task[]
+  taskSubmissions TaskSubmission[]
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -156,7 +189,10 @@ model User {
   projectMemberships    ProjectMember[]
   createdProjectInvites ProjectInvite[]  @relation("CreatedProjectInvites")
   createdDocumentFolders DocumentFolder[] @relation("CreatedDocumentFolders")
-  uploadedDocumentFiles DocumentFile[]   @relation("UploadedDocumentFiles")
+  uploadedDocumentFiles  DocumentFile[]   @relation("UploadedDocumentFiles")
+  assignedTasks          Task[]           @relation("AssignedTasks")
+  createdTasks           Task[]           @relation("CreatedTasks")
+  taskSubmissions        TaskSubmission[] @relation("SubmittedTaskForms")
 
   @@index([tenantId])
 }
@@ -260,9 +296,13 @@ model DocumentFile {
   originalName   String
   storagePath    String
   disk           String          @default("local")
-  mimeType       String
-  sizeBytes      Int
-  taskId         String?
+  mimeType            String
+  sizeBytes           Int
+  originalSizeBytes   Int             @default(0)
+  savedBytes          Int             @default(0)
+  isCompressed        Boolean         @default(false)
+  compressionEncoding String?
+  taskId              String?
   evidenceId     String?
   uploadedById   String?
   uploadedBy     User?           @relation("UploadedDocumentFiles", fields: [uploadedById], references: [id], onDelete: SetNull)
@@ -272,4 +312,107 @@ model DocumentFile {
 
   @@index([tenantId, projectId, module, folderId])
   @@index([tenantId, taskId])
+}
+
+model Task {
+  id                String           @id @default(cuid())
+  tenantId          String
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projectId         String
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientGeneratedId String?
+  title             String
+  description       String           @default("")
+  status            TaskStatus       @default(PENDING)
+  priority          TaskPriority     @default(MEDIUM)
+  dueDate           DateTime?
+  assignedToUserId  String?
+  assignedTo        User?            @relation("AssignedTasks", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  createdByUserId   String?
+  createdBy         User?            @relation("CreatedTasks", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  formFields        TaskFormField[]
+  submissions       TaskSubmission[]
+
+  @@unique([tenantId, clientGeneratedId])
+  @@index([tenantId, projectId])
+  @@index([tenantId, assignedToUserId])
+  @@index([tenantId, projectId, status])
+}
+
+model TaskFormField {
+  id          String            @id @default(uuid())
+  tenantId    String
+  taskId      String
+  task        Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label       String
+  description String            @default("")
+  required    Boolean           @default(false)
+  order       Int
+  type        TaskFormFieldType
+  config      Json?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([tenantId, taskId, order])
+}
+
+model TaskSubmission {
+  id                String               @id @default(cuid())
+  tenantId          String
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projectId         String
+  project           Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taskId            String
+  task              Task                 @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  clientGeneratedId String?
+  answers           Json
+  notes             String               @default("")
+  submittedByUserId String?
+  submittedBy       User?                @relation("SubmittedTaskForms", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  submittedByName   String               @default("")
+  submittedAt       DateTime             @default(now())
+  files             TaskSubmissionFile[]
+
+  @@unique([tenantId, clientGeneratedId])
+  @@index([tenantId, taskId, submittedAt])
+  @@index([tenantId, projectId])
+}
+
+model TaskSubmissionFile {
+  id           String            @id @default(cuid())
+  tenantId     String
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  submissionId String
+  submission   TaskSubmission    @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  fieldId      String
+  fieldType    TaskFormFieldType
+  originalName String
+  storagePath  String
+  disk         String            @default("local")
+  mimeType            String
+  sizeBytes           Int
+  originalSizeBytes   Int               @default(0)
+  savedBytes          Int               @default(0)
+  isCompressed        Boolean           @default(false)
+  compressionEncoding String?
+  uploadedById        String?
+  createdAt           DateTime          @default(now())
+
+  @@index([tenantId, submissionId])
+  @@index([tenantId, submissionId, fieldId])
+}
+
+model TenantStorageSettings {
+  id                      String   @id @default(cuid())
+  tenantId                String   @unique
+  tenant                  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  perFileLimitEnabled     Boolean  @default(false)
+  perFileMaxSizeMb        Int?
+  photoCompressionEnabled Boolean  @default(true)
+  photoCompressionQuality Int      @default(80)
+  fileCompressionEnabled  Boolean  @default(false)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 }

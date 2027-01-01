@@ -10,6 +10,11 @@ import type {
   ProjectTaskStatus,
   ProjectUserRole,
   TaskFormAnswerValue,
+  TaskFormFieldDefinition,
+  TaskFormFieldType,
+  TaskPriority,
+  TaskSubmissionFileItem,
+  TaskSubmissionRecord,
 } from '../entities/project.entity.js';
 
 export interface RegisterInvitedMemberInput {
@@ -68,11 +73,65 @@ export interface UpdateProjectPersistenceInput {
   readonly lastActaCode?: string | null;
 }
 
+export interface ListProjectTasksFilters {
+  readonly status?: ProjectTaskStatus;
+  readonly assignedToUserId?: string;
+  readonly search?: string;
+}
+
 export interface CreateProjectTaskPersistenceInput {
   readonly title: string;
   readonly description: string;
+  readonly status?: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: Date | null;
+  readonly clientGeneratedId?: string | null;
   readonly assignedToUserId: string | null;
+  readonly createdByUserId?: string | null;
+  readonly fields?: readonly TaskFormFieldDefinition[];
   readonly actorName: string;
+}
+
+export interface UpdateProjectTaskPersistenceInput {
+  readonly title?: string;
+  readonly description?: string;
+  readonly status?: ProjectTaskStatus;
+  readonly priority?: TaskPriority;
+  readonly dueDate?: Date | null;
+  readonly assignedToUserId?: string | null;
+  readonly clientGeneratedId?: string | null;
+  readonly fields?: readonly TaskFormFieldDefinition[];
+}
+
+export interface CreateTaskSubmissionFileInput {
+  readonly fieldId: string;
+  readonly fieldType: TaskFormFieldType;
+  readonly originalName: string;
+  readonly storagePath: string;
+  readonly disk: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly originalSizeBytes?: number;
+  readonly savedBytes?: number;
+  readonly isCompressed?: boolean;
+  readonly compressionEncoding?: string | null;
+  readonly uploadedById: string | null;
+}
+
+export interface CreateTaskSubmissionPersistenceInput {
+  readonly clientGeneratedId?: string | null;
+  readonly answers: Readonly<Record<string, unknown>>;
+  readonly notes: string;
+  readonly submittedByUserId: string | null;
+  readonly submittedByName: string;
+  readonly files: readonly CreateTaskSubmissionFileInput[];
+}
+
+export interface AssignableUserMatch {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly role: ProjectUserRole;
 }
 
 export interface UploadEvidencePersistenceInput {
@@ -120,6 +179,16 @@ export interface ProjectsRepositoryPort {
     tenantId: string,
     input: CreateProjectTaskPersistenceInput,
   ): Promise<ProjectTaskItem | null>;
+  findExistingTaskClientGeneratedIdsInTenant?(
+    tenantId: string,
+    clientGeneratedIds: readonly string[],
+  ): Promise<ReadonlySet<string>>;
+  createTasksBulkInTenant?(
+    projectId: string,
+    tenantId: string,
+    inputs: readonly CreateProjectTaskPersistenceInput[],
+    actorName: string,
+  ): Promise<readonly ProjectTaskItem[]>;
   updateTaskStatusInTenant(
     projectId: string,
     tenantId: string,
@@ -157,6 +226,44 @@ export interface ProjectsRepositoryPort {
     taskId: string,
     actorName: string,
   ): Promise<boolean>;
+  listProjectTasksInTenant?(
+    projectId: string,
+    tenantId: string,
+    filters?: ListProjectTasksFilters,
+  ): Promise<readonly ProjectTaskItem[]>;
+  updateTaskInTenant?(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    input: UpdateProjectTaskPersistenceInput,
+    actorName: string,
+  ): Promise<ProjectTaskItem | null>;
+  findAssignableUserInProject?(
+    projectId: string,
+    tenantId: string,
+    userId: string,
+  ): Promise<AssignableUserMatch | null>;
+  checkTenantStorageQuota?(
+    tenantId: string,
+    additionalBytes: number,
+  ): Promise<boolean>;
+  createTaskSubmissionInTenant?(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    input: CreateTaskSubmissionPersistenceInput,
+  ): Promise<TaskSubmissionRecord | null>;
+  listTaskSubmissionsInTenant?(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+  ): Promise<readonly TaskSubmissionRecord[]>;
+  findSubmissionFileInTenant?(
+    taskId: string,
+    submissionId: string,
+    fileId: string,
+    tenantId: string,
+  ): Promise<TaskSubmissionFileItem | null>;
   findInviteByCode?(code: string): Promise<ProjectInviteMatch | null>;
   registerInvitedMember?(
     input: RegisterInvitedMemberInput,

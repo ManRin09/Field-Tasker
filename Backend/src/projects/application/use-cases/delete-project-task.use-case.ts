@@ -1,4 +1,7 @@
-import type { ProjectActor } from '../../domain/entities/project.entity.js';
+import {
+  isUserApprovedProjectMember,
+  type ProjectActor,
+} from '../../domain/entities/project.entity.js';
 import {
   ProjectForbiddenError,
   ProjectNotFoundError,
@@ -14,9 +17,9 @@ export class DeleteProjectTaskUseCase {
     projectId: string,
     taskId: string,
   ): Promise<{ readonly deleted: true; readonly taskId: string }> {
-    if (actor.role !== 'ADMIN') {
+    if (actor.role !== 'ADMIN' && actor.role !== 'SUPERVISOR') {
       throw new ProjectForbiddenError(
-        'Solo un administrador puede eliminar tareas.',
+        'Solo administradores o supervisores pueden eliminar tareas.',
       );
     }
 
@@ -40,6 +43,15 @@ export class DeleteProjectTaskUseCase {
       throw new ProjectNotFoundError(normalizedProjectId);
     }
 
+    if (
+      actor.role === 'SUPERVISOR' &&
+      !isUserApprovedProjectMember(project, actor.userId)
+    ) {
+      throw new ProjectForbiddenError(
+        'Solo puedes eliminar tareas en proyectos donde tu membresía esté aprobada.',
+      );
+    }
+
     const deleted = await this.projectsRepository.deleteTaskInTenant?.(
       project.id,
       actor.tenantId,
@@ -57,9 +69,9 @@ export class DeleteProjectTaskUseCase {
     actor: ProjectActor,
     taskId: string,
   ): Promise<{ readonly deleted: true; readonly taskId: string }> {
-    if (actor.role !== 'ADMIN') {
+    if (actor.role !== 'ADMIN' && actor.role !== 'SUPERVISOR') {
       throw new ProjectForbiddenError(
-        'Solo un administrador puede eliminar tareas.',
+        'Solo administradores o supervisores pueden eliminar tareas.',
       );
     }
 
@@ -81,6 +93,15 @@ export class DeleteProjectTaskUseCase {
         );
       }
       throw new ProjectTaskNotFoundError(normalizedTaskId);
+    }
+
+    if (
+      actor.role === 'SUPERVISOR' &&
+      !isUserApprovedProjectMember(found.project, actor.userId)
+    ) {
+      throw new ProjectForbiddenError(
+        'Solo puedes eliminar tareas en proyectos donde tu membresía esté aprobada.',
+      );
     }
 
     const deleted = await this.projectsRepository.deleteTaskInTenant?.(

@@ -1,0 +1,579 @@
+<div
+  class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/85 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  data-testid="task-builder-modal"
+>
+  <div
+    class="ft-modal-panel w-full max-w-4xl max-h-[92vh] bg-surface-container border border-primary-container/60 rounded-lg flex flex-col overflow-hidden"
+  >
+    <!-- Header -->
+    <div
+      class="px-6 py-4 border-b border-surface-variant bg-surface-container-low flex flex-wrap items-center justify-between gap-4 shrink-0"
+    >
+      <div>
+        <span class="font-mono text-[11px] uppercase tracking-wider text-primary block">
+          {{ isEditMode() ? 'Editar definición' : 'Nueva tarea de campo' }}
+        </span>
+        <h2 class="text-lg font-bold text-ft-ink">
+          {{ isEditMode() ? 'Editar tarea y formulario' : 'Crear tarea y formulario de evidencia' }}
+        </h2>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        @if (!isEditMode() && showModeSwitch()) {
+          <div
+            class="inline-flex p-1 bg-surface-container-lowest border border-surface-variant rounded-md gap-1"
+            role="tablist"
+            aria-label="Modo de creación de tareas"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-testid="mode-individual"
+              class="px-3 py-1.5 text-xs font-mono font-semibold bg-primary-container text-surface-container-lowest rounded-[5px] cursor-default"
+            >
+              Formulario individual
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-testid="mode-bulk"
+              (click)="switchToBulk.emit()"
+              class="px-3 py-1.5 text-xs font-mono text-ft-muted hover:text-ft-ink rounded-[5px] cursor-pointer transition-colors"
+            >
+              Carga masiva (Excel)
+            </button>
+          </div>
+        }
+        <button
+          type="button"
+          (click)="closed.emit()"
+          aria-label="Cerrar constructor de tarea"
+          class="ft-btn-tactile p-1.5 text-ft-muted hover:text-ft-ink border border-surface-variant hover:border-primary-container rounded-[6px] cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable body -->
+    <div class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+      @if (validationError(); as err) {
+        <div
+          class="ft-toast-enter bg-red-950/60 border border-red-500/50 border-l-4 border-l-red-400 px-4 py-2.5 text-xs text-red-200 rounded-[6px] flex items-center gap-2"
+          role="alert"
+          data-testid="task-builder-error"
+        >
+          <span class="material-symbols-outlined text-[16px] text-red-400">error</span>
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      <!-- Basic task metadata -->
+      <section class="space-y-4">
+        <h3 class="text-xs font-mono uppercase tracking-wider text-secondary">
+          Datos básicos de la tarea
+        </h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="md:col-span-2">
+            <label class="block text-xs text-ft-ink mb-1" for="tb_title">
+              Título <span class="text-primary-container">*</span>
+            </label>
+            <input
+              id="tb_title"
+              type="text"
+              data-testid="tb-title"
+              [ngModel]="title()"
+              (ngModelChange)="title.set($event)"
+              placeholder="Ej. Instalación y verificación de cámara domo IP #04"
+              maxlength="200"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+            />
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block text-xs text-ft-ink mb-1" for="tb_description">
+              Descripción / instrucciones
+            </label>
+            <textarea
+              id="tb_description"
+              rows="2"
+              [ngModel]="description()"
+              (ngModelChange)="description.set($event)"
+              placeholder="Alcance operativo, ubicación exacta o consideraciones de seguridad..."
+              maxlength="2000"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs text-ft-ink mb-1" for="tb_priority">Prioridad</label>
+            <select
+              id="tb_priority"
+              [ngModel]="priority()"
+              (ngModelChange)="priority.set($event)"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+            >
+              <option value="LOW">Baja</option>
+              <option value="MEDIUM">Media</option>
+              <option value="HIGH">Alta</option>
+              <option value="URGENT">Urgente</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-ft-ink mb-1" for="tb_status">Estado</label>
+            <select
+              id="tb_status"
+              [ngModel]="status()"
+              (ngModelChange)="status.set($event)"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+            >
+              <option value="PENDING">Pendiente</option>
+              <option value="IN_PROGRESS">En progreso</option>
+              <option value="COMPLETED">Completada</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-ft-ink mb-1" for="tb_due_date">Fecha límite</label>
+            <input
+              id="tb_due_date"
+              type="date"
+              [ngModel]="dueDate()"
+              (ngModelChange)="dueDate.set($event)"
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs text-ft-ink mb-1" for="tb_assignee">
+              Asignada a (cualquier miembro del proyecto)
+            </label>
+            <div class="flex items-center gap-2.5">
+              @if (selectedAssignee(); as assignee) {
+                <span
+                  class="w-9 h-9 rounded-full bg-surface-container-high border border-primary-container/60 text-primary font-mono text-xs font-bold flex items-center justify-center shrink-0"
+                  [title]="assignee.fullName"
+                >
+                  {{ initials(assignee.fullName) }}
+                </span>
+              } @else {
+                <span
+                  class="w-9 h-9 rounded-full bg-surface-container-lowest border border-dashed border-surface-variant text-ft-muted flex items-center justify-center shrink-0"
+                >
+                  <span class="material-symbols-outlined text-[18px]">person</span>
+                </span>
+              }
+              <select
+                id="tb_assignee"
+                data-testid="tb-assignee"
+                [ngModel]="assignedToUserId()"
+                (ngModelChange)="assignedToUserId.set($event)"
+                class="ft-input-field ft-focus-ring flex-1 min-w-0 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+              >
+                <option value="">Sin asignar (disponible para el equipo)</option>
+                @for (user of assignableUsers(); track user.userId) {
+                  <option [value]="user.userId">
+                    {{ user.fullName }} — {{ roleLabel(user.role) }}
+                  </option>
+                }
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="border-surface-variant" />
+
+      <!-- Dynamic Evidence Form Builder -->
+      <section class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-ft-ink">Formulario de evidencia</h3>
+            <p class="text-xs text-ft-muted">
+              Define las preguntas ordenadas que deberán responderse al reportar evidencia en campo.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="btn-add-form-field"
+            (click)="addField()"
+            class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container/15 border border-primary-container text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer"
+          >
+            <span class="material-symbols-outlined text-[16px]">add</span>
+            <span>Agregar pregunta</span>
+          </button>
+        </div>
+
+        @if (fields().length === 0) {
+          <div
+            class="p-6 bg-surface-container-low/70 border border-dashed border-surface-variant rounded-lg text-center space-y-2"
+          >
+            <span class="material-symbols-outlined text-[28px] text-ft-muted">dynamic_form</span>
+            <p class="text-xs text-ft-muted">
+              Esta tarea aún no tiene preguntas configuradas. Puedes guardarla así o agregar campos
+              dinámicos de fecha, texto, números, selección, fotos y archivos.
+            </p>
+          </div>
+        } @else {
+          <div class="space-y-3" data-testid="form-builder-fields-list">
+            @for (field of fields(); track field.id; let idx = $index) {
+              <div
+                class="bg-surface-container-low border border-surface-variant rounded-lg p-4 space-y-3"
+                [attr.data-testid]="'builder-field-' + idx"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-surface-variant/70">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="w-6 h-6 rounded-full bg-surface-container border border-surface-variant font-mono text-[11px] font-bold text-primary flex items-center justify-center"
+                    >
+                      {{ idx + 1 }}
+                    </span>
+                    <span class="font-mono text-[11px] text-ft-muted uppercase">
+                      Pregunta #{{ idx + 1 }}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      (click)="moveFieldUp(idx)"
+                      [disabled]="idx === 0"
+                      [attr.data-testid]="'btn-field-up-' + idx"
+                      title="Subir pregunta"
+                      aria-label="Subir pregunta"
+                      class="ft-btn-tactile p-1.5 border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-primary-container rounded-[5px] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    >
+                      <span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="moveFieldDown(idx)"
+                      [disabled]="idx === fields().length - 1"
+                      [attr.data-testid]="'btn-field-down-' + idx"
+                      title="Bajar pregunta"
+                      aria-label="Bajar pregunta"
+                      class="ft-btn-tactile p-1.5 border border-surface-variant text-ft-muted hover:text-ft-ink hover:border-primary-container rounded-[5px] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    >
+                      <span class="material-symbols-outlined text-[16px]">arrow_downward</span>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="removeField(idx)"
+                      [attr.data-testid]="'btn-field-remove-' + idx"
+                      title="Eliminar pregunta"
+                      aria-label="Eliminar pregunta"
+                      class="ft-btn-tactile p-1.5 border border-red-500/40 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-[5px] cursor-pointer"
+                    >
+                      <span class="material-symbols-outlined text-[16px]">delete</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                  <div class="md:col-span-5">
+                    <label class="block text-[11px] text-ft-muted mb-1">
+                      Pregunta / etiqueta <span class="text-primary-container">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      [attr.data-testid]="'field-label-' + idx"
+                      [ngModel]="field.label"
+                      (ngModelChange)="updateFieldProp(idx, 'label', $event)"
+                      placeholder="Ej. Voltaje medido en tablero"
+                      class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-[6px]"
+                    />
+                  </div>
+
+                  <div class="md:col-span-4">
+                    <label class="block text-[11px] text-ft-muted mb-1">Tipo de respuesta</label>
+                    <select
+                      [attr.data-testid]="'field-type-' + idx"
+                      [ngModel]="field.type"
+                      (ngModelChange)="onFieldTypeChange(idx, $event)"
+                      class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-[6px]"
+                    >
+                      @for (opt of fieldTypeOptions; track opt.value) {
+                        <option [value]="opt.value">{{ opt.label }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  <div class="md:col-span-3 flex items-end pb-1.5">
+                    <label class="flex items-center gap-2 text-xs text-ft-ink cursor-pointer">
+                      <input
+                        type="checkbox"
+                        [ngModel]="field.required"
+                        (ngModelChange)="updateFieldProp(idx, 'required', $event)"
+                        class="rounded-[4px] border-surface-variant bg-surface-container-lowest text-primary-container focus:ring-0"
+                      />
+                      <span>Obligatoria</span>
+                    </label>
+                  </div>
+
+                  <div class="md:col-span-12">
+                    <input
+                      type="text"
+                      [ngModel]="field.description"
+                      (ngModelChange)="updateFieldProp(idx, 'description', $event)"
+                      placeholder="Texto de ayuda opcional para el técnico..."
+                      class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant/80 px-3 py-1.5 text-xs text-ft-muted rounded-[6px]"
+                    />
+                  </div>
+                </div>
+
+                <!-- Type-specific config -->
+                @switch (field.type) {
+                  @case ('DATE') {
+                    <div
+                      class="flex flex-wrap items-center gap-4 px-3 py-2.5 bg-surface-container rounded-[6px] border border-surface-variant/80"
+                    >
+                      <span class="text-[11px] font-mono text-secondary uppercase">Modo fecha:</span>
+                      <label class="flex items-center gap-2 text-xs text-ft-ink cursor-pointer">
+                        <input
+                          type="radio"
+                          [name]="'dateMode_' + field.id"
+                          value="manual"
+                          [checked]="field.dateMode === 'manual'"
+                          (change)="updateFieldProp(idx, 'dateMode', 'manual')"
+                        />
+                        <span>Manual</span>
+                      </label>
+                      <label class="flex items-center gap-2 text-xs text-ft-ink cursor-pointer">
+                        <input
+                          type="radio"
+                          [name]="'dateMode_' + field.id"
+                          value="auto"
+                          [attr.data-testid]="'date-mode-auto-' + idx"
+                          [checked]="field.dateMode === 'auto'"
+                          (change)="updateFieldProp(idx, 'dateMode', 'auto')"
+                        />
+                        <span>Fecha automática</span>
+                      </label>
+                    </div>
+                  }
+
+                  @case ('TEXT') {
+                    <div
+                      class="flex items-center gap-3 px-3 py-2 bg-surface-container rounded-[6px] border border-surface-variant/80"
+                    >
+                      <label class="flex items-center gap-2 text-xs text-ft-ink cursor-pointer">
+                        <input
+                          type="checkbox"
+                          [ngModel]="field.multiline"
+                          (ngModelChange)="updateFieldProp(idx, 'multiline', $event)"
+                          class="rounded-[4px] border-surface-variant bg-surface-container-lowest text-primary-container focus:ring-0"
+                        />
+                        <span>Permitir varias líneas (párrafo)</span>
+                      </label>
+                    </div>
+                  }
+
+                  @case ('SINGLE_SELECT') {
+                    <div class="px-3 py-3 bg-surface-container rounded-[6px] border border-surface-variant/80 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-mono text-secondary uppercase">
+                          Opciones (mínimo 2)
+                        </span>
+                        <button
+                          type="button"
+                          (click)="addOption(idx)"
+                          [attr.data-testid]="'btn-add-option-' + idx"
+                          class="ft-btn-tactile inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-primary-container/60 text-primary hover:bg-primary-container/15 rounded-[5px] cursor-pointer"
+                        >
+                          <span class="material-symbols-outlined text-[14px]">add</span>
+                          <span>Agregar opción</span>
+                        </button>
+                      </div>
+                      @for (opt of field.options; track $index; let oi = $index) {
+                        <div class="flex items-center gap-2">
+                          <span class="material-symbols-outlined text-[16px] text-ft-muted">
+                            radio_button_unchecked
+                          </span>
+                          <input
+                            type="text"
+                            [ngModel]="opt"
+                            (ngModelChange)="updateOption(idx, oi, $event)"
+                            [placeholder]="'Opción ' + (oi + 1)"
+                            class="ft-input-field ft-focus-ring flex-1 bg-surface-container-lowest border border-surface-variant px-2.5 py-1.5 text-xs text-ft-ink rounded-[5px]"
+                          />
+                          <button
+                            type="button"
+                            (click)="removeOption(idx, oi)"
+                            [disabled]="field.options.length <= 2"
+                            aria-label="Quitar opción"
+                            class="p-1 text-red-300 hover:text-red-200 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <span class="material-symbols-outlined text-[16px]">close</span>
+                          </button>
+                        </div>
+                      }
+                      @if (countValidOptions(field.options) < 2) {
+                        <p class="text-[11px] text-amber-300">
+                          Agrega al menos 2 opciones distintas y no vacías.
+                        </p>
+                      }
+                    </div>
+                  }
+
+                  @case ('MULTI_SELECT') {
+                    <div class="px-3 py-3 bg-surface-container rounded-[6px] border border-surface-variant/80 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-mono text-secondary uppercase">
+                          Opciones múltiples (mínimo 2)
+                        </span>
+                        <button
+                          type="button"
+                          (click)="addOption(idx)"
+                          [attr.data-testid]="'btn-add-option-' + idx"
+                          class="ft-btn-tactile inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-primary-container/60 text-primary hover:bg-primary-container/15 rounded-[5px] cursor-pointer"
+                        >
+                          <span class="material-symbols-outlined text-[14px]">add</span>
+                          <span>Agregar opción</span>
+                        </button>
+                      </div>
+                      @for (opt of field.options; track $index; let oi = $index) {
+                        <div class="flex items-center gap-2">
+                          <span class="material-symbols-outlined text-[16px] text-ft-muted">
+                            check_box_outline_blank
+                          </span>
+                          <input
+                            type="text"
+                            [ngModel]="opt"
+                            (ngModelChange)="updateOption(idx, oi, $event)"
+                            [placeholder]="'Opción ' + (oi + 1)"
+                            class="ft-input-field ft-focus-ring flex-1 bg-surface-container-lowest border border-surface-variant px-2.5 py-1.5 text-xs text-ft-ink rounded-[5px]"
+                          />
+                          <button
+                            type="button"
+                            (click)="removeOption(idx, oi)"
+                            [disabled]="field.options.length <= 2"
+                            aria-label="Quitar opción"
+                            class="p-1 text-red-300 hover:text-red-200 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <span class="material-symbols-outlined text-[16px]">close</span>
+                          </button>
+                        </div>
+                      }
+                      @if (countValidOptions(field.options) < 2) {
+                        <p class="text-[11px] text-amber-300">
+                          Agrega al menos 2 opciones distintas y no vacías.
+                        </p>
+                      }
+                    </div>
+                  }
+
+                  @case ('PHOTO') {
+                    <div
+                      class="px-3 py-2.5 bg-surface-container rounded-[6px] border border-secondary/40 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div class="flex items-center gap-2 text-[11px] text-secondary">
+                        <span class="material-symbols-outlined text-[16px]">info</span>
+                        <span>
+                          Formatos permitidos: <strong>.jpg, .jpeg, .png, .webp</strong>
+                          @if (storagePolicy()?.perFileLimitEnabled && storagePolicy()?.perFileMaxSizeMb) {
+                            · Máx. {{ storagePolicy()?.perFileMaxSizeMb }} MB/archivo
+                          }
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <label class="flex items-center gap-1.5 text-xs text-ft-ink cursor-pointer">
+                          <input
+                            type="checkbox"
+                            [ngModel]="field.multiple"
+                            (ngModelChange)="updateFieldProp(idx, 'multiple', $event)"
+                            class="rounded-[4px] border-surface-variant bg-surface-container-lowest text-primary-container focus:ring-0"
+                          />
+                          <span>Múltiples fotos</span>
+                        </label>
+                        @if (field.multiple) {
+                          <label class="flex items-center gap-1.5 text-xs text-ft-muted">
+                            <span>Máx:</span>
+                            <input
+                              type="number"
+                              min="1"
+                              max="10"
+                              [ngModel]="field.maxFiles"
+                              (ngModelChange)="updateFieldProp(idx, 'maxFiles', $event)"
+                              class="w-14 bg-surface-container-lowest border border-surface-variant px-2 py-1 text-xs text-ft-ink rounded-[5px]"
+                            />
+                          </label>
+                        }
+                      </div>
+                    </div>
+                  }
+
+                  @case ('FILE') {
+                    <div
+                      class="px-3 py-2.5 bg-surface-container rounded-[6px] border border-surface-variant/80 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div class="flex items-center gap-2 text-[11px] text-ft-muted">
+                        <span class="material-symbols-outlined text-[16px]">attach_file</span>
+                        <span>
+                          Admite cualquier tipo de archivo (PDF, DOCX, XLSX, ZIP, TXT, etc.)
+                          @if (storagePolicy()?.perFileLimitEnabled && storagePolicy()?.perFileMaxSizeMb) {
+                            · Máx. {{ storagePolicy()?.perFileMaxSizeMb }} MB/archivo
+                          }
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <label class="flex items-center gap-1.5 text-xs text-ft-ink cursor-pointer">
+                          <input
+                            type="checkbox"
+                            [ngModel]="field.multiple"
+                            (ngModelChange)="updateFieldProp(idx, 'multiple', $event)"
+                            class="rounded-[4px] border-surface-variant bg-surface-container-lowest text-primary-container focus:ring-0"
+                          />
+                          <span>Múltiples archivos</span>
+                        </label>
+                        @if (field.multiple) {
+                          <label class="flex items-center gap-1.5 text-xs text-ft-muted">
+                            <span>Máx:</span>
+                            <input
+                              type="number"
+                              min="1"
+                              max="10"
+                              [ngModel]="field.maxFiles"
+                              (ngModelChange)="updateFieldProp(idx, 'maxFiles', $event)"
+                              class="w-14 bg-surface-container-lowest border border-surface-variant px-2 py-1 text-xs text-ft-ink rounded-[5px]"
+                            />
+                          </label>
+                        }
+                      </div>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+    </div>
+
+    <!-- Footer -->
+    <div
+      class="px-6 py-4 border-t border-surface-variant bg-surface-container-low flex items-center justify-end gap-3 shrink-0"
+    >
+      <button
+        type="button"
+        (click)="closed.emit()"
+        class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-[6px] cursor-pointer"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        data-testid="btn-save-task"
+        [disabled]="saving()"
+        (click)="save()"
+        class="ft-btn-tactile px-5 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
+      >
+        {{ saving() ? 'Guardando...' : isEditMode() ? 'Guardar cambios' : 'Crear tarea' }}
+      </button>
+    </div>
+  </div>
+</div>

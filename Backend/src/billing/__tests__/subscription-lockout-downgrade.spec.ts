@@ -352,6 +352,8 @@ describe('PlanChangeService (downgrade validation)', () => {
       evidencesThisMonth: 0,
       storageUsedBytes: 1 * 1024 * 1024 * 1024,
       storageLimitBytes: 50 * 1024 * 1024 * 1024,
+      storageSavedBytes: 0,
+      storageOriginalBytes: 0,
     });
 
     expect(overview.plans.map((p) => p.planCode)).toEqual([

@@ -374,6 +374,13 @@
               Advertencia (≥ 80% de almacenamiento usado). Considera ampliar tu plan próximamente.
             </p>
           }
+
+          <app-storage-policy-settings
+            [initialSettings]="data.storageSettings"
+            [storageUsedBytes]="data.usage.storageUsedBytes"
+            [storageLimitBytes]="data.usage.storageLimitBytes"
+            (settingsUpdated)="loadOverview()"
+          />
         </article>
       </section>
 

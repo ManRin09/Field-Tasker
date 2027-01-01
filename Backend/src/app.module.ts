@@ -21,12 +21,14 @@ import { BillingModule } from './billing/billing.module.js';
 import { SubscriptionActiveGuard } from './billing/infrastructure/guards/subscription-active.guard.js';
 import { ProjectInvitesModule } from './project-invites/project-invites.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
 import { PrismaModule } from './shared/prisma/prisma.module.js';
 
 @Module({
   imports: [
     PrismaModule,
+    StorageModule,
     AuthModule,
     ActasDocumentsModule,
     ProjectInvitesModule,

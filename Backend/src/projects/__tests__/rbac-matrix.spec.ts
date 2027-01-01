@@ -511,13 +511,13 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       ),
     ).resolves.toMatchObject({ taskId: 'tsk-other-tech' });
 
-    // SUPERVISOR cannot delete tasks
+    // SUPERVISOR can delete tasks in approved projects
     await expect(
       new DeleteProjectTaskUseCase(repo).executeByTaskId(
         supervisor,
         'tsk-assigned',
       ),
-    ).rejects.toBeInstanceOf(ProjectForbiddenError);
+    ).resolves.toEqual({ deleted: true, taskId: 'tsk-assigned' });
 
     // ADMIN can delete tasks in own company
     await expect(
@@ -583,7 +583,7 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
   it('enforces @Roles metadata via RolesGuard on ProjectsController and TasksController handlers', () => {
     const guard = new RolesGuard(new Reflector());
 
-    // Admin-only project & task-delete handlers -> 403 for TECH and SUPERVISOR
+    // Admin-only project & member handlers -> 403 for TECH and SUPERVISOR
     const adminOnlyHandlers: readonly [
       new (...args: never[]) => unknown,
       string,
@@ -597,8 +597,6 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       [ProjectsController, 'rejectMember'],
       [ProjectsController, 'updateMemberRole'],
       [ProjectsController, 'removeMember'],
-      [ProjectsController, 'deleteTask'],
-      [TasksController, 'deleteTask'],
     ];
 
     for (const [controller, handler] of adminOnlyHandlers) {
@@ -619,16 +617,21 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       ).toThrow(ForbiddenException);
     }
 
-    // Create task handlers -> allowed for ADMIN & SUPERVISOR, 403 for TECH
-    const createTaskHandlers: readonly [
+    // Create/edit/delete task handlers -> allowed for ADMIN & SUPERVISOR, 403 for TECH
+    const manageTaskHandlers: readonly [
       new (...args: never[]) => unknown,
       string,
     ][] = [
       [ProjectsController, 'createTask'],
+      [ProjectsController, 'createTasksBulk'],
+      [ProjectsController, 'updateTask'],
+      [ProjectsController, 'deleteTask'],
       [TasksController, 'createTask'],
+      [TasksController, 'updateTask'],
+      [TasksController, 'deleteTask'],
     ];
 
-    for (const [controller, handler] of createTaskHandlers) {
+    for (const [controller, handler] of manageTaskHandlers) {
       expect(
         guard.canActivate(
           createControllerGuardContext(controller, handler, 'ADMIN'),

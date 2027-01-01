@@ -1,13 +1,25 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../../storage/domain/ports/object-storage.port.js';
 import {
   Prisma,
   type Project as PrismaProjectModel,
   ProjectMemberStatus,
   ProjectStatus as PrismaProjectStatus,
   SubscriptionStatus,
+  type Task as PrismaTaskModel,
+  type TaskFormField as PrismaTaskFormFieldModel,
+  TaskFormFieldType as PrismaTaskFormFieldType,
+  TaskPriority as PrismaTaskPriority,
+  TaskStatus as PrismaTaskStatus,
+  type TaskSubmission as PrismaTaskSubmissionModel,
+  type TaskSubmissionFile as PrismaTaskSubmissionFileModel,
   UserRole,
 } from '@prisma/client';
+import { LocalFileStorageService } from '../../../actas-documents/infrastructure/storage/local-file-storage.service.js';
 import {
   hashInviteCode,
   normalizeInviteCode,
@@ -29,12 +41,24 @@ import type {
   ProjectTaskStatus,
   ProjectTenantContext,
   ProjectUserRole,
+  TaskFormFieldConfig,
+  TaskFormFieldDefinition,
+  TaskFormFieldType,
+  TaskPriority,
+  TaskSubmissionFileItem,
+  TaskSubmissionRecord,
 } from '../../domain/entities/project.entity.js';
-import { InviteEmailAlreadyRegisteredError } from '../../domain/errors/project-domain.errors.js';
+import {
+  DuplicateClientGeneratedIdError,
+  InviteEmailAlreadyRegisteredError,
+} from '../../domain/errors/project-domain.errors.js';
 import type {
+  AssignableUserMatch,
   CreateProjectPersistenceInput,
   CreateProjectTaskPersistenceInput,
+  CreateTaskSubmissionPersistenceInput,
   ListProjectsFilters,
+  ListProjectTasksFilters,
   ProjectsRepositoryPort,
   RegisteredInvitedMember,
   RegisterInvitedMemberInput,
@@ -42,6 +66,7 @@ import type {
   TaskWithProjectContext,
   TenantProjectUsageStats,
   UpdateProjectPersistenceInput,
+  UpdateProjectTaskPersistenceInput,
   UploadEvidencePersistenceInput,
 } from '../../domain/ports/projects.repository.port.js';
 
@@ -59,9 +84,42 @@ type PrismaProjectMemberWithUser = {
   };
 };
 
+type PrismaTaskWithRelations = PrismaTaskModel & {
+  assignedTo?: {
+    id: string;
+    fullName: string;
+    role: UserRole;
+  } | null;
+  formFields?: readonly PrismaTaskFormFieldModel[];
+  _count?: {
+    submissions: number;
+  };
+};
+
+type PrismaSubmissionWithFiles = PrismaTaskSubmissionModel & {
+  files: readonly PrismaTaskSubmissionFileModel[];
+};
+
 type PrismaProjectWithMembers = PrismaProjectModel & {
   members?: readonly PrismaProjectMemberWithUser[];
+  tasks?: readonly PrismaTaskWithRelations[];
 };
+
+const TASK_RELATIONS_INCLUDE = {
+  assignedTo: {
+    select: {
+      id: true,
+      fullName: true,
+      role: true,
+    },
+  },
+  formFields: {
+    orderBy: { order: 'asc' as const },
+  },
+  _count: {
+    select: { submissions: true },
+  },
+} satisfies Prisma.TaskInclude;
 
 const PROJECT_MEMBERS_INCLUDE = {
   members: {
@@ -79,7 +137,121 @@ const PROJECT_MEMBERS_INCLUDE = {
     },
     orderBy: { assignedAt: 'asc' as const },
   },
+  tasks: {
+    include: TASK_RELATIONS_INCLUDE,
+    orderBy: { createdAt: 'desc' as const },
+  },
 } satisfies Prisma.ProjectInclude;
+
+function isPrismaUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const record = error as Record<string, unknown>;
+  if (record['code'] === 'P2002' || record['code'] === '23505') {
+    return true;
+  }
+  const meta = record['meta'];
+  if (typeof meta === 'object' && meta !== null) {
+    const adapterError = (meta as Record<string, unknown>)['driverAdapterError'];
+    if (typeof adapterError === 'object' && adapterError !== null) {
+      const cause = (adapterError as Record<string, unknown>)['cause'];
+      if (typeof cause === 'object' && cause !== null) {
+        return (cause as Record<string, unknown>)['originalCode'] === '23505';
+      }
+    }
+  }
+  return false;
+}
+
+function buildSubmissionFileDownloadUrl(
+  taskId: string,
+  submissionId: string,
+  fileId: string,
+): string {
+  return `/tasks/${encodeURIComponent(taskId)}/submissions/${encodeURIComponent(submissionId)}/files/${encodeURIComponent(fileId)}`;
+}
+
+function mapTaskFormField(row: PrismaTaskFormFieldModel): TaskFormFieldDefinition {
+  const cfg =
+    row.config && typeof row.config === 'object' && !Array.isArray(row.config)
+      ? (row.config as TaskFormFieldConfig)
+      : null;
+  return {
+    id: row.id,
+    label: row.label,
+    description: row.description,
+    required: row.required,
+    order: row.order,
+    type: row.type as TaskFormFieldType,
+    config: cfg,
+  };
+}
+
+function mapTaskRow(row: PrismaTaskWithRelations): ProjectTaskItem {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    clientGeneratedId: row.clientGeneratedId,
+    title: row.title,
+    description: row.description,
+    status: row.status as ProjectTaskStatus,
+    priority: row.priority as TaskPriority,
+    dueDate: row.dueDate ? row.dueDate.toISOString().slice(0, 10) : null,
+    assignedToUserId: row.assignedToUserId,
+    assignedToName: row.assignedTo?.fullName ?? null,
+    assignedToRole: (row.assignedTo?.role as ProjectUserRole | undefined) ?? null,
+    fields: (row.formFields ?? []).map(mapTaskFormField),
+    submissionsCount: row._count?.submissions ?? 0,
+    formResponses: [],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapSubmissionFileRow(
+  taskId: string,
+  row: PrismaTaskSubmissionFileModel,
+): TaskSubmissionFileItem {
+  return {
+    id: row.id,
+    submissionId: row.submissionId,
+    fieldId: row.fieldId,
+    fieldType: row.fieldType as TaskFormFieldType,
+    originalName: row.originalName,
+    storagePath: row.storagePath,
+    disk: row.disk,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    originalSizeBytes: row.originalSizeBytes,
+    savedBytes: row.savedBytes,
+    isCompressed: row.isCompressed,
+    compressionEncoding: row.compressionEncoding,
+    downloadUrl: buildSubmissionFileDownloadUrl(taskId, row.submissionId, row.id),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function mapSubmissionRow(row: PrismaSubmissionWithFiles): TaskSubmissionRecord {
+  const answers =
+    row.answers &&
+    typeof row.answers === 'object' &&
+    !Array.isArray(row.answers)
+      ? (row.answers as Record<string, unknown>)
+      : {};
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    projectId: row.projectId,
+    clientGeneratedId: row.clientGeneratedId,
+    answers,
+    notes: row.notes,
+    submittedByUserId: row.submittedByUserId,
+    submittedByName: row.submittedByName,
+    submittedAt: row.submittedAt.toISOString(),
+    files: row.files.map((file) => mapSubmissionFileRow(row.taskId, file)),
+  };
+}
 
 interface RuntimeProjectArtifacts {
   tasks: ProjectTaskItem[];
@@ -108,7 +280,13 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     RuntimeProjectArtifacts
   >();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly localStorage?: LocalFileStorageService,
+    @Optional()
+    @Inject(OBJECT_STORAGE_PORT)
+    private readonly objectStorage?: ObjectStoragePort,
+  ) {}
 
   async listByTenant(
     tenantId: string,
@@ -133,7 +311,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         : {}),
     };
 
-    const [[tenantContext], rows] = await Promise.all([
+    const [[tenantContext, tenantUsers], rows] = await Promise.all([
       this.loadTenantData(tenantId),
       this.prisma.project.findMany({
         where,
@@ -142,7 +320,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       }),
     ]);
 
-    return rows.map((row) => this.toRecord(row, tenantContext));
+    return rows.map((row) => this.toRecord(row, tenantContext, tenantUsers));
   }
 
   async getTenantUsageStats(
@@ -156,6 +334,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     const now = new Date();
     const currentYear = now.getUTCFullYear();
     const currentMonth = now.getUTCMonth();
+    const startOfMonthUtc = new Date(Date.UTC(currentYear, currentMonth, 1));
 
     let evidencesThisMonth = 0;
     for (const project of projects) {
@@ -173,9 +352,19 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       }
     }
 
+    const submissionFilesCount =
+      typeof this.prisma.taskSubmissionFile?.count === 'function'
+        ? await this.prisma.taskSubmissionFile.count({
+            where: {
+              tenantId,
+              createdAt: { gte: startOfMonthUtc },
+            },
+          })
+        : 0;
+
     return {
       projects: projects.length,
-      evidencesThisMonth,
+      evidencesThisMonth: evidencesThisMonth + submissionFilesCount,
     };
   }
 
@@ -183,7 +372,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     projectId: string,
     tenantId: string,
   ): Promise<ProjectRecord | null> {
-    const [[tenantContext], found] = await Promise.all([
+    const [[tenantContext, tenantUsers], found] = await Promise.all([
       this.loadTenantData(tenantId),
       this.prisma.project.findFirst({
         where: {
@@ -194,7 +383,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       }),
     ]);
 
-    return found ? this.toRecord(found, tenantContext) : null;
+    return found ? this.toRecord(found, tenantContext, tenantUsers) : null;
   }
 
   async existsOutsideTenant(
@@ -214,7 +403,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
   async createInTenant(
     input: CreateProjectPersistenceInput,
   ): Promise<ProjectRecord> {
-    const [tenantContext] = await this.loadTenantData(input.tenantId);
+    const [tenantContext, tenantUsers] = await this.loadTenantData(input.tenantId);
 
     const code = generateProjectCode();
     const created = await this.prisma.project.create({
@@ -247,7 +436,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       occurredAt: created.createdAt.toISOString(),
     });
 
-    return this.toRecord(created, tenantContext);
+    return this.toRecord(created, tenantContext, tenantUsers);
   }
 
   async updateInTenant(
@@ -310,8 +499,8 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       occurredAt: updated.updatedAt.toISOString(),
     });
 
-    const [tenantContext] = await this.loadTenantData(tenantId);
-    return this.toRecord(updated, tenantContext);
+    const [tenantContext, tenantUsers] = await this.loadTenantData(tenantId);
+    return this.toRecord(updated, tenantContext, tenantUsers);
   }
 
   async deleteInTenant(projectId: string, tenantId: string): Promise<boolean> {
@@ -347,73 +536,6 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     tenantId: string,
     input: CreateProjectTaskPersistenceInput,
   ): Promise<ProjectTaskItem | null> {
-    const [existing, [, crewMembers]] = await Promise.all([
-      this.prisma.project.findFirst({
-        where: {
-          tenantId,
-          OR: [{ id: projectId }, { code: projectId }],
-        },
-        select: { id: true },
-      }),
-      this.loadTenantData(tenantId),
-    ]);
-    if (!existing) {
-      return null;
-    }
-
-    const artifacts = this.ensureArtifacts(existing.id);
-    const now = new Date().toISOString();
-    const assignee = input.assignedToUserId
-      ? crewMembers.find((member) => member.userId === input.assignedToUserId)
-      : undefined;
-
-    const newTask: ProjectTaskItem = {
-      id: `tsk-${randomBytes(4).toString('hex')}`,
-      projectId: existing.id,
-      title: input.title,
-      description: input.description,
-      status: 'PENDING',
-      assignedToUserId: assignee?.userId ?? input.assignedToUserId,
-      assignedToName: assignee?.fullName ?? null,
-      formResponses: [],
-      updatedAt: now,
-    };
-
-    if (assignee) {
-      await this.prisma.projectMember.upsert({
-        where: {
-          projectId_userId: {
-            projectId: existing.id,
-            userId: assignee.userId,
-          },
-        },
-        create: {
-          projectId: existing.id,
-          userId: assignee.userId,
-        },
-        update: {},
-      });
-    }
-
-    artifacts.tasks.unshift(newTask);
-    artifacts.activities.unshift({
-      id: `act-${randomBytes(4).toString('hex')}`,
-      type: 'TASK',
-      actorName: input.actorName,
-      summary: `Asignó la tarea "${newTask.title}".`,
-      occurredAt: now,
-    });
-
-    return newTask;
-  }
-
-  async updateTaskStatusInTenant(
-    projectId: string,
-    tenantId: string,
-    taskId: string,
-    status: ProjectTaskStatus,
-    actorName: string,
-  ): Promise<ProjectTaskItem | null> {
     const existing = await this.prisma.project.findFirst({
       where: {
         tenantId,
@@ -425,28 +547,577 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       return null;
     }
 
-    const artifacts = this.ensureArtifacts(existing.id);
-    const index = artifacts.tasks.findIndex((item) => item.id === taskId);
-    if (index === -1) {
+    const fields = input.fields ?? [];
+
+    try {
+      const created = await this.prisma.task.create({
+        data: {
+          tenantId,
+          projectId: existing.id,
+          clientGeneratedId: input.clientGeneratedId ?? null,
+          title: input.title,
+          description: input.description,
+          status: (input.status ?? 'PENDING') as PrismaTaskStatus,
+          priority: (input.priority ?? 'MEDIUM') as PrismaTaskPriority,
+          dueDate: input.dueDate ?? null,
+          assignedToUserId: input.assignedToUserId,
+          createdByUserId: input.createdByUserId ?? null,
+          ...(fields.length > 0
+            ? {
+                formFields: {
+                  create: fields.map((field) => ({
+                    id: field.id,
+                    tenantId,
+                    label: field.label,
+                    description: field.description,
+                    required: field.required,
+                    order: field.order,
+                    type: field.type as PrismaTaskFormFieldType,
+                    config: (field.config ?? undefined) as
+                      | Prisma.InputJsonValue
+                      | undefined,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: TASK_RELATIONS_INCLUDE,
+      });
+
+      const artifacts = this.ensureArtifacts(existing.id);
+      artifacts.activities.unshift({
+        id: `act-${randomBytes(4).toString('hex')}`,
+        type: 'TASK',
+        actorName: input.actorName,
+        summary: `Creó la tarea "${created.title}".`,
+        occurredAt: created.createdAt.toISOString(),
+      });
+
+      return mapTaskRow(created);
+    } catch (error) {
+      if (isPrismaUniqueViolation(error) && input.clientGeneratedId) {
+        throw new DuplicateClientGeneratedIdError(input.clientGeneratedId);
+      }
+      throw error;
+    }
+  }
+
+  async findExistingTaskClientGeneratedIdsInTenant(
+    tenantId: string,
+    clientGeneratedIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const uniqueIds = Array.from(
+      new Set(clientGeneratedIds.map((id) => id.trim()).filter(Boolean)),
+    );
+    if (uniqueIds.length === 0) {
+      return new Set();
+    }
+
+    const rows = await this.prisma.task.findMany({
+      where: {
+        tenantId,
+        clientGeneratedId: { in: uniqueIds },
+      },
+      select: { clientGeneratedId: true },
+    });
+
+    return new Set(
+      rows
+        .map((row) => row.clientGeneratedId)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0),
+    );
+  }
+
+  async createTasksBulkInTenant(
+    projectId: string,
+    tenantId: string,
+    inputs: readonly CreateProjectTaskPersistenceInput[],
+    actorName: string,
+  ): Promise<readonly ProjectTaskItem[]> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing || inputs.length === 0) {
+      return [];
+    }
+
+    try {
+      const createdRows = await this.prisma.$transaction(async (tx) => {
+        const results: PrismaTaskWithRelations[] = [];
+        for (const input of inputs) {
+          const fields = input.fields ?? [];
+          const row = await tx.task.create({
+            data: {
+              tenantId,
+              projectId: existing.id,
+              clientGeneratedId: input.clientGeneratedId ?? null,
+              title: input.title,
+              description: input.description,
+              status: (input.status ?? 'PENDING') as PrismaTaskStatus,
+              priority: (input.priority ?? 'MEDIUM') as PrismaTaskPriority,
+              dueDate: input.dueDate ?? null,
+              assignedToUserId: input.assignedToUserId,
+              createdByUserId: input.createdByUserId ?? null,
+              ...(fields.length > 0
+                ? {
+                    formFields: {
+                      create: fields.map((field) => ({
+                        id: field.id,
+                        tenantId,
+                        label: field.label,
+                        description: field.description,
+                        required: field.required,
+                        order: field.order,
+                        type: field.type as PrismaTaskFormFieldType,
+                        config: (field.config ?? undefined) as
+                          | Prisma.InputJsonValue
+                          | undefined,
+                      })),
+                    },
+                  }
+                : {}),
+            },
+            include: TASK_RELATIONS_INCLUDE,
+          });
+          results.push(row);
+        }
+        return results;
+      });
+
+      const artifacts = this.ensureArtifacts(existing.id);
+      artifacts.activities.unshift({
+        id: `act-${randomBytes(4).toString('hex')}`,
+        type: 'TASK',
+        actorName,
+        summary: `Creó un lote de ${createdRows.length} tarea(s).`,
+        occurredAt: new Date().toISOString(),
+      });
+
+      return createdRows.map(mapTaskRow);
+    } catch (error) {
+      if (isPrismaUniqueViolation(error)) {
+        throw new DuplicateClientGeneratedIdError('clientGeneratedId');
+      }
+      throw error;
+    }
+  }
+
+  async listProjectTasksInTenant(
+    projectId: string,
+    tenantId: string,
+    filters?: ListProjectTasksFilters,
+  ): Promise<readonly ProjectTaskItem[]> {
+    const project = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!project) {
+      return [];
+    }
+
+    const search = filters?.search?.trim();
+    const rows = await this.prisma.task.findMany({
+      where: {
+        tenantId,
+        projectId: project.id,
+        ...(filters?.status
+          ? { status: filters.status as PrismaTaskStatus }
+          : {}),
+        ...(filters?.assignedToUserId
+          ? { assignedToUserId: filters.assignedToUserId }
+          : {}),
+        ...(search
+          ? {
+              OR: [
+                { title: { contains: search, mode: 'insensitive' } },
+                { description: { contains: search, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      include: TASK_RELATIONS_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return rows.map(mapTaskRow);
+  }
+
+  async updateTaskInTenant(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    input: UpdateProjectTaskPersistenceInput,
+    actorName: string,
+  ): Promise<ProjectTaskItem | null> {
+    const existing = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        tenantId,
+        project: {
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+      },
+      select: { id: true, projectId: true },
+    });
+    if (!existing) {
       return null;
     }
 
-    const now = new Date().toISOString();
-    const updatedTask: ProjectTaskItem = {
-      ...artifacts.tasks[index],
-      status,
-      updatedAt: now,
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        if (input.fields !== undefined) {
+          await tx.taskFormField.deleteMany({
+            where: { taskId: existing.id, tenantId },
+          });
+          if (input.fields.length > 0) {
+            await tx.taskFormField.createMany({
+              data: input.fields.map((field) => ({
+                id: field.id,
+                tenantId,
+                taskId: existing.id,
+                label: field.label,
+                description: field.description,
+                required: field.required,
+                order: field.order,
+                type: field.type as PrismaTaskFormFieldType,
+                config: (field.config ?? undefined) as
+                  | Prisma.InputJsonValue
+                  | undefined,
+              })),
+            });
+          }
+        }
+
+        return tx.task.update({
+          where: { id: existing.id },
+          data: {
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.description !== undefined
+              ? { description: input.description }
+              : {}),
+            ...(input.status !== undefined
+              ? { status: input.status as PrismaTaskStatus }
+              : {}),
+            ...(input.priority !== undefined
+              ? { priority: input.priority as PrismaTaskPriority }
+              : {}),
+            ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+            ...(input.assignedToUserId !== undefined
+              ? { assignedToUserId: input.assignedToUserId }
+              : {}),
+            ...(input.clientGeneratedId !== undefined
+              ? { clientGeneratedId: input.clientGeneratedId }
+              : {}),
+          },
+          include: TASK_RELATIONS_INCLUDE,
+        });
+      });
+
+      const artifacts = this.ensureArtifacts(existing.projectId);
+      artifacts.activities.unshift({
+        id: `act-${randomBytes(4).toString('hex')}`,
+        type: 'TASK',
+        actorName,
+        summary: `Actualizó la tarea "${updated.title}".`,
+        occurredAt: updated.updatedAt.toISOString(),
+      });
+
+      return mapTaskRow(updated);
+    } catch (error) {
+      if (isPrismaUniqueViolation(error) && input.clientGeneratedId) {
+        throw new DuplicateClientGeneratedIdError(input.clientGeneratedId);
+      }
+      throw error;
+    }
+  }
+
+  async findAssignableUserInProject(
+    projectId: string,
+    tenantId: string,
+    userId: string,
+  ): Promise<AssignableUserMatch | null> {
+    const project = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!project) {
+      return null;
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id: userId,
+        tenantId,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+      },
+    });
+    if (!user) {
+      return null;
+    }
+
+    if (user.role === UserRole.ADMIN) {
+      return {
+        userId: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role as ProjectUserRole,
+      };
+    }
+
+    const membership = await this.prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: project.id,
+          userId: user.id,
+        },
+      },
+      select: { status: true },
+    });
+
+    if (!membership || membership.status !== ProjectMemberStatus.APPROVED) {
+      return null;
+    }
+
+    return {
+      userId: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role as ProjectUserRole,
     };
-    artifacts.tasks[index] = updatedTask;
+  }
+
+  async checkTenantStorageQuota(
+    tenantId: string,
+    additionalBytes: number,
+  ): Promise<boolean> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { storageUsedBytes: true, storageLimitBytes: true },
+    });
+    if (!tenant) {
+      return false;
+    }
+    if (tenant.storageLimitBytes <= BigInt(0)) {
+      return true;
+    }
+    return (
+      tenant.storageUsedBytes + BigInt(Math.max(0, additionalBytes)) <=
+      tenant.storageLimitBytes
+    );
+  }
+
+  async createTaskSubmissionInTenant(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    input: CreateTaskSubmissionPersistenceInput,
+  ): Promise<TaskSubmissionRecord | null> {
+    const existingTask = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        tenantId,
+        project: {
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+      },
+      select: { id: true, projectId: true, title: true },
+    });
+    if (!existingTask) {
+      return null;
+    }
+
+    const totalBytes = input.files.reduce(
+      (sum, file) => sum + Math.max(0, file.sizeBytes),
+      0,
+    );
+    const totalSavedBytes = input.files.reduce(
+      (sum, file) => sum + Math.max(0, file.savedBytes ?? 0),
+      0,
+    );
+    const totalOriginalBytes = input.files.reduce(
+      (sum, file) => sum + Math.max(0, file.originalSizeBytes ?? file.sizeBytes),
+      0,
+    );
+
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const submission = await tx.taskSubmission.create({
+          data: {
+            tenantId,
+            projectId: existingTask.projectId,
+            taskId: existingTask.id,
+            clientGeneratedId: input.clientGeneratedId ?? null,
+            answers: input.answers as Prisma.InputJsonValue,
+            notes: input.notes,
+            submittedByUserId: input.submittedByUserId,
+            submittedByName: input.submittedByName,
+            ...(input.files.length > 0
+              ? {
+                  files: {
+                    create: input.files.map((file) => ({
+                      tenantId,
+                      fieldId: file.fieldId,
+                      fieldType: file.fieldType as PrismaTaskFormFieldType,
+                      originalName: file.originalName,
+                      storagePath: file.storagePath,
+                      disk: file.disk,
+                      mimeType: file.mimeType,
+                      sizeBytes: file.sizeBytes,
+                      originalSizeBytes: file.originalSizeBytes ?? file.sizeBytes,
+                      savedBytes: file.savedBytes ?? 0,
+                      isCompressed: file.isCompressed ?? false,
+                      compressionEncoding: file.compressionEncoding ?? null,
+                      uploadedById: file.uploadedById,
+                    })),
+                  },
+                }
+              : {}),
+          },
+          include: {
+            files: { orderBy: { createdAt: 'asc' } },
+          },
+        });
+
+        if (totalBytes > 0 || totalSavedBytes > 0 || totalOriginalBytes > 0) {
+          await tx.tenant.update({
+            where: { id: tenantId },
+            data: {
+              ...(totalBytes > 0
+                ? { storageUsedBytes: { increment: BigInt(totalBytes) } }
+                : {}),
+              ...(totalSavedBytes > 0
+                ? { storageSavedBytes: { increment: BigInt(totalSavedBytes) } }
+                : {}),
+              ...(totalOriginalBytes > 0
+                ? {
+                    storageOriginalBytes: {
+                      increment: BigInt(totalOriginalBytes),
+                    },
+                  }
+                : {}),
+            },
+          });
+        }
+
+        return submission;
+      });
+
+      const artifacts = this.ensureArtifacts(existingTask.projectId);
+      artifacts.activities.unshift({
+        id: `act-${randomBytes(4).toString('hex')}`,
+        type: 'EVIDENCE',
+        actorName: input.submittedByName,
+        summary: `Envió evidencia para la tarea "${existingTask.title}".`,
+        occurredAt: created.submittedAt.toISOString(),
+      });
+
+      return mapSubmissionRow(created);
+    } catch (error) {
+      if (isPrismaUniqueViolation(error) && input.clientGeneratedId) {
+        throw new DuplicateClientGeneratedIdError(input.clientGeneratedId);
+      }
+      throw error;
+    }
+  }
+
+  async listTaskSubmissionsInTenant(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+  ): Promise<readonly TaskSubmissionRecord[]> {
+    const rows = await this.prisma.taskSubmission.findMany({
+      where: {
+        tenantId,
+        taskId,
+        project: {
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+      },
+      include: {
+        files: { orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+
+    return rows.map(mapSubmissionRow);
+  }
+
+  async findSubmissionFileInTenant(
+    taskId: string,
+    submissionId: string,
+    fileId: string,
+    tenantId: string,
+  ): Promise<TaskSubmissionFileItem | null> {
+    const file = await this.prisma.taskSubmissionFile.findFirst({
+      where: {
+        id: fileId,
+        submissionId,
+        tenantId,
+        submission: {
+          taskId,
+          tenantId,
+        },
+      },
+    });
+    if (!file) {
+      return null;
+    }
+    return mapSubmissionFileRow(taskId, file);
+  }
+
+  async updateTaskStatusInTenant(
+    projectId: string,
+    tenantId: string,
+    taskId: string,
+    status: ProjectTaskStatus,
+    actorName: string,
+  ): Promise<ProjectTaskItem | null> {
+    const existing = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        tenantId,
+        project: {
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+      },
+      select: { id: true, projectId: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const updated = await this.prisma.task.update({
+      where: { id: existing.id },
+      data: { status: status as PrismaTaskStatus },
+      include: TASK_RELATIONS_INCLUDE,
+    });
+
+    const artifacts = this.ensureArtifacts(existing.projectId);
     artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'TASK',
       actorName,
-      summary: `Cambió el estado de "${updatedTask.title}" a ${status}.`,
-      occurredAt: now,
+      summary: `Cambió el estado de "${updated.title}" a ${status}.`,
+      occurredAt: updated.updatedAt.toISOString(),
     });
 
-    return updatedTask;
+    return mapTaskRow(updated);
   }
 
   async addEvidenceInTenant(
@@ -532,29 +1203,35 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     taskId: string,
     tenantId: string,
   ): Promise<TaskWithProjectContext | null> {
-    for (const [projectId, artifacts] of this.artifactsByProjectId.entries()) {
-      const task = artifacts.tasks.find((item) => item.id === taskId);
-      if (task) {
-        const project = await this.findByIdInTenant(projectId, tenantId);
-        if (!project) {
-          return null;
-        }
-        return { project, task };
-      }
+    const foundTask = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        tenantId,
+      },
+      include: TASK_RELATIONS_INCLUDE,
+    });
+    if (!foundTask) {
+      return null;
     }
-    return null;
+    const project = await this.findByIdInTenant(foundTask.projectId, tenantId);
+    if (!project) {
+      return null;
+    }
+    return { project, task: mapTaskRow(foundTask) };
   }
 
   async existsTaskOutsideTenant(
     taskId: string,
     tenantId: string,
   ): Promise<boolean> {
-    for (const [projectId, artifacts] of this.artifactsByProjectId.entries()) {
-      if (artifacts.tasks.some((item) => item.id === taskId)) {
-        return this.existsOutsideTenant(projectId, tenantId);
-      }
-    }
-    return false;
+    const found = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        tenantId: { not: tenantId },
+      },
+      select: { id: true },
+    });
+    return found !== null;
   }
 
   async addTaskFormResponseInTenant(
@@ -563,47 +1240,50 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     taskId: string,
     input: SubmitTaskFormResponsePersistenceInput,
   ): Promise<ProjectTaskFormResponse | null> {
-    const existing = await this.prisma.project.findFirst({
+    const existingTask = await this.prisma.task.findFirst({
       where: {
+        id: taskId,
         tenantId,
-        OR: [{ id: projectId }, { code: projectId }],
+        project: {
+          OR: [{ id: projectId }, { code: projectId }],
+        },
       },
-      select: { id: true },
+      select: { id: true, projectId: true, title: true },
     });
-    if (!existing) {
+    if (!existingTask) {
       return null;
     }
 
-    const artifacts = this.ensureArtifacts(existing.id);
-    const index = artifacts.tasks.findIndex((item) => item.id === taskId);
-    if (index === -1) {
-      return null;
-    }
+    const created = await this.prisma.taskSubmission.create({
+      data: {
+        tenantId,
+        projectId: existingTask.projectId,
+        taskId: existingTask.id,
+        answers: { ...input.answers, __formName: input.formName },
+        notes: input.notes,
+        submittedByUserId: input.submittedByUserId,
+        submittedByName: input.submittedByName,
+      },
+    });
 
-    const now = new Date().toISOString();
     const response: ProjectTaskFormResponse = {
-      id: `frm-${randomBytes(4).toString('hex')}`,
-      taskId,
+      id: created.id,
+      taskId: existingTask.id,
       formName: input.formName,
       answers: { ...input.answers },
-      notes: input.notes,
+      notes: created.notes,
       submittedByUserId: input.submittedByUserId,
-      submittedByName: input.submittedByName,
-      submittedAt: now,
+      submittedByName: created.submittedByName,
+      submittedAt: created.submittedAt.toISOString(),
     };
 
-    const currentTask = artifacts.tasks[index];
-    artifacts.tasks[index] = {
-      ...currentTask,
-      formResponses: [response, ...(currentTask.formResponses ?? [])],
-      updatedAt: now,
-    };
+    const artifacts = this.ensureArtifacts(existingTask.projectId);
     artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'TASK',
       actorName: input.submittedByName,
-      summary: `Envió el formulario "${response.formName}" para la tarea "${currentTask.title}".`,
-      occurredAt: now,
+      summary: `Envió el formulario "${response.formName}" para la tarea "${existingTask.title}".`,
+      occurredAt: response.submittedAt,
     });
 
     return response;
@@ -615,29 +1295,84 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     taskId: string,
     actorName: string,
   ): Promise<boolean> {
-    const existing = await this.prisma.project.findFirst({
+    const existingTask = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        tenantId,
+        project: {
+          OR: [{ id: projectId }, { code: projectId }],
+        },
+      },
+      select: { id: true, projectId: true, title: true },
+    });
+    if (!existingTask) {
+      return false;
+    }
+
+    const filesToDelete = await this.prisma.taskSubmissionFile.findMany({
       where: {
         tenantId,
-        OR: [{ id: projectId }, { code: projectId }],
+        submission: {
+          taskId: existingTask.id,
+          tenantId,
+        },
       },
-      select: { id: true },
+      select: {
+        disk: true,
+        storagePath: true,
+        sizeBytes: true,
+      },
     });
-    if (!existing) {
-      return false;
+
+    const reclaimedBytes = filesToDelete.reduce(
+      (sum, file) =>
+        file.disk !== 'metadata'
+          ? sum + BigInt(Math.max(0, file.sizeBytes))
+          : sum,
+      BigInt(0),
+    );
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.task.delete({
+        where: { id: existingTask.id },
+      });
+
+      if (reclaimedBytes > BigInt(0)) {
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantId },
+          select: { storageUsedBytes: true },
+        });
+        if (tenant) {
+          const nextUsed =
+            tenant.storageUsedBytes > reclaimedBytes
+              ? tenant.storageUsedBytes - reclaimedBytes
+              : BigInt(0);
+          await tx.tenant.update({
+            where: { id: tenantId },
+            data: { storageUsedBytes: nextUsed },
+          });
+        }
+      }
+    });
+
+    if (filesToDelete.length > 0) {
+      await Promise.allSettled(
+        filesToDelete.map((file) =>
+          this.objectStorage
+            ? this.objectStorage.deleteObject(file.storagePath, file.disk)
+            : file.disk === 'local'
+              ? this.localStorage?.deleteFile(file.storagePath)
+              : Promise.resolve(),
+        ),
+      );
     }
 
-    const artifacts = this.ensureArtifacts(existing.id);
-    const index = artifacts.tasks.findIndex((item) => item.id === taskId);
-    if (index === -1) {
-      return false;
-    }
-
-    const [removed] = artifacts.tasks.splice(index, 1);
+    const artifacts = this.ensureArtifacts(existingTask.projectId);
     artifacts.activities.unshift({
       id: `act-${randomBytes(4).toString('hex')}`,
       type: 'TASK',
       actorName,
-      summary: `Eliminó la tarea "${removed.title}".`,
+      summary: `Eliminó la tarea "${existingTask.title}".`,
       occurredAt: new Date().toISOString(),
     });
 
@@ -1168,6 +1903,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
   private toRecord(
     row: PrismaProjectWithMembers,
     tenantContext: ProjectTenantContext,
+    allTenantUsers: readonly ProjectCrewMember[] = [],
   ): ProjectRecord {
     const artifacts = this.artifactsByProjectId.get(row.id);
     const rawMembers = row.members ?? [];
@@ -1194,6 +1930,20 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       isActive: member.user.isActive,
     }));
 
+    const assignableMap = new Map<string, ProjectCrewMember>();
+    for (const member of crewMembers) {
+      if (member.isActive) {
+        assignableMap.set(member.userId, member);
+      }
+    }
+    for (const tenantUser of allTenantUsers) {
+      if (tenantUser.role === 'ADMIN' && tenantUser.isActive) {
+        assignableMap.set(tenantUser.userId, tenantUser);
+      }
+    }
+
+    const dbTasks = row.tasks ? row.tasks.map(mapTaskRow) : null;
+
     return {
       id: row.id,
       tenantId: row.tenantId,
@@ -1217,7 +1967,8 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       assignedMemberIds: approvedMembers.map((member) => member.userId),
       pendingMembers,
       crewMembers,
-      tasks: artifacts ? [...artifacts.tasks] : [],
+      assignableUsers: Array.from(assignableMap.values()),
+      tasks: dbTasks ?? (artifacts ? [...artifacts.tasks] : []),
       actas: artifacts ? [...artifacts.actas] : [],
       evidences: artifacts ? [...artifacts.evidences] : [],
       activities: artifacts ? [...artifacts.activities] : [],

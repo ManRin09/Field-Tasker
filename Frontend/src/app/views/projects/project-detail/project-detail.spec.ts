@@ -281,9 +281,9 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     const qrBtn = el.querySelector('#btn-invite-qr') as HTMLButtonElement;
     expect(qrBtn).not.toBeNull();
-    expect(el.querySelector('[data-testid="create-task-form"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-task-form"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-new-task"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-evidence-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-edit-task"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="btn-delete-task"]')).not.toBeNull();
     qrBtn.click();
     harness.detectChanges();
@@ -319,10 +319,10 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
 
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('Instalación Torre Norte');
-    expect(el.querySelector('[data-testid="create-task-form"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-task-form"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-task-evidence"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="btn-delete-task"]')).toBeNull();
+    expect(el.querySelector('[data-testid="btn-new-task"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-task-evidence-form"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-edit-task"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="btn-delete-task"]')).not.toBeNull();
     expect(el.querySelector('#btn-invite-qr')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/cuadrillas"]')).toBeNull();
     expect(el.querySelector('a[href="/projects/torre-norte/configuracion"]')).toBeNull();
@@ -532,7 +532,7 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     const navSections = Array.from(el.querySelectorAll('nav a[data-section]')).map((a) =>
       a.getAttribute('data-section'),
     );
-    expect(navSections).toEqual(['actas', 'evidencias', 'ubicacion']);
+    expect(navSections).toEqual(['tareas', 'actas', 'evidencias', 'ubicacion']);
 
     expect(el.querySelector('#btn-invite-qr')).toBeNull();
     expect(el.querySelector('[data-testid="plan-usage-panel"]')).toBeNull();

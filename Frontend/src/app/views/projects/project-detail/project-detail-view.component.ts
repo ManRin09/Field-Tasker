@@ -15,7 +15,7 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { catchError, combineLatest, filter, finalize, forkJoin, of, startWith } from 'rxjs';
 import { ActasFileExplorerComponent } from '../../../components/actas/actas-file-explorer/actas-file-explorer.component';
 import { PlanUsageBarComponent } from '../../../components/billing/plan-usage-bar/plan-usage-bar.component';
-import { HasRoleDirective } from '../../../core/directives/has-role.directive';
+import { ProjectTasksSectionComponent } from '../../../components/tasks/project-tasks-section/project-tasks-section.component';
 import {
   ApiRequestError,
   AuthProfileResponse,
@@ -38,6 +38,7 @@ import { ProjectsService } from '../../../services/projects.service';
 
 export type ProjectSectionKey =
   | 'resumen'
+  | 'tareas'
   | 'cuadrillas'
   | 'actas'
   | 'evidencias'
@@ -55,6 +56,7 @@ type ViewLoadState = 'VALIDATING' | 'READY' | 'FORBIDDEN' | 'ERROR';
 
 const ALL_NAV_ITEMS: readonly SidebarNavItem[] = [
   { key: 'resumen', label: 'Resumen', icon: 'dashboard', subPath: '' },
+  { key: 'tareas', label: 'Tareas', icon: 'task_alt', subPath: 'tareas' },
   { key: 'cuadrillas', label: 'Cuadrillas y QR', icon: 'qr_code_2', subPath: 'cuadrillas' },
   { key: 'actas', label: 'Actas y Firmas', icon: 'description', subPath: 'actas' },
   { key: 'evidencias', label: 'Evidencias y Fotos', icon: 'photo_library', subPath: 'evidencias' },
@@ -109,7 +111,7 @@ function isLocalOrInvalidInviteUrl(rawUrl: string): boolean {
     ReactiveFormsModule,
     PlanUsageBarComponent,
     ActasFileExplorerComponent,
-    HasRoleDirective,
+    ProjectTasksSectionComponent,
   ],
   templateUrl: './project-detail-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -247,7 +249,7 @@ export class ProjectDetailViewComponent {
     title: ['', [Validators.required, Validators.maxLength(160)]],
     fileName: ['', [Validators.required, Validators.maxLength(255)]],
     mimeType: ['image/webp' as 'image/webp' | 'image/jpeg' | 'image/png' | 'application/pdf'],
-    sizeBytes: [245_000, [Validators.required, Validators.min(1), Validators.max(10 * 1024 * 1024)]],
+    sizeBytes: [245_000, [Validators.required, Validators.min(1)]],
     taskId: [''],
   });
 
@@ -369,6 +371,17 @@ export class ProjectDetailViewComponent {
   protected sectionLink(item: SidebarNavItem): string[] {
     const projectId = this.project()?.id ?? this.loadedProjectId ?? '';
     return item.subPath ? ['/projects', projectId, item.subPath] : ['/projects', projectId];
+  }
+
+  protected onTasksChanged(): void {
+    const current = this.project();
+    if (current) {
+      this.refreshProjectOnly(current.id);
+    }
+  }
+
+  protected currentActorUserId(): string | null {
+    return this.profile()?.userId ?? this.authService.getCurrentUser()?.userId ?? null;
   }
 
   protected canUpdateTask(task: ProjectTaskItem): boolean {
@@ -579,7 +592,7 @@ export class ProjectDetailViewComponent {
 
     this.evidenceForm.markAllAsTouched();
     if (this.evidenceForm.invalid) {
-      this.actionError.set('Completa el título y el archivo de la evidencia (máx. 10 MB).');
+      this.actionError.set('Completa el título y el archivo de la evidencia.');
       return;
     }
 

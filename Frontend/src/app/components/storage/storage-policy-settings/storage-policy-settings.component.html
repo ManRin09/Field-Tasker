@@ -1,0 +1,125 @@
+<div
+  class="pt-5 mt-5 border-t border-surface-variant space-y-5"
+  data-testid="storage-policy-settings"
+>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h4 class="text-sm font-bold text-ft-ink">
+        Límite opcional por archivo
+      </h4>
+      <p class="text-xs text-ft-muted">
+        Sin límite fijo obligatorio por plan. Los archivos se guardan en el servidor local respetando el espacio disponible de tu empresa.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+      <span
+        class="px-2 py-0.5 border rounded-[5px]"
+        [class.border-primary-container/60]="perFileLimitEnabled()"
+        [class.bg-primary-container/15]="perFileLimitEnabled()"
+        [class.text-primary]="perFileLimitEnabled()"
+        [class.border-surface-variant]="!perFileLimitEnabled()"
+        [class.text-ft-muted]="!perFileLimitEnabled()"
+        data-testid="badge-limit-state"
+      >
+        {{ perFileLimitEnabled() ? ('Máx. ' + perFileMaxSizeMb() + ' MB/archivo') : 'Límite por archivo: OFF' }}
+      </span>
+    </div>
+  </div>
+
+  <!-- Storage Summary: Used & Available -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div class="bg-surface-container-low border border-surface-variant rounded-md p-3.5">
+      <span class="font-mono text-[11px] text-ft-muted block">Espacio usado actual</span>
+      <p class="font-mono text-lg font-bold text-ft-ink mt-0.5">
+        {{ formatStorageBytes(storageUsedBytes()) }}
+        <span class="text-xs font-normal text-ft-muted">
+          / {{ formatStorageBytes(storageLimitBytes()) }}
+        </span>
+      </p>
+    </div>
+
+    <div
+      class="bg-surface-container-low border border-surface-variant rounded-md p-3.5"
+      data-testid="storage-available-card"
+    >
+      <span class="font-mono text-[11px] text-ft-muted block">Espacio disponible</span>
+      <p class="font-mono text-lg font-bold text-ft-ink mt-0.5">
+        {{ formatStorageBytes(storageAvailableBytes()) }}
+      </p>
+    </div>
+  </div>
+
+  @if (feedback(); as msg) {
+    <div
+      class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-3.5 py-2 text-xs text-emerald-200 rounded-[6px] flex items-center gap-2"
+      role="status"
+      data-testid="storage-policy-feedback"
+    >
+      <span class="material-symbols-outlined text-[15px] text-emerald-400">check_circle</span>
+      <span>{{ msg }}</span>
+    </div>
+  }
+  @if (errorMessage(); as err) {
+    <div
+      class="ft-toast-enter bg-red-950/50 border border-red-500/50 border-l-4 border-l-red-400 px-3.5 py-2 text-xs text-red-200 rounded-[6px] flex items-center gap-2"
+      role="alert"
+      data-testid="storage-policy-error"
+    >
+      <span class="material-symbols-outlined text-[15px] text-red-400">error</span>
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  <!-- Optional Per-file Limit Control -->
+  <div class="bg-surface-container-low border border-surface-variant rounded-md p-4 space-y-4">
+    <label class="flex items-start justify-between gap-3 cursor-pointer">
+      <div>
+        <span class="text-xs font-bold text-ft-ink block">Límite por archivo</span>
+        <span class="text-[11px] text-ft-muted block mt-0.5">
+          Si está apagado, se acepta cualquier tamaño que quepa en tu almacenamiento disponible (resguardo técnico del servidor).
+        </span>
+      </div>
+      <input
+        type="checkbox"
+        data-testid="toggle-per-file-limit"
+        [checked]="perFileLimitEnabled()"
+        (change)="onPerFileLimitToggle($any($event.target).checked)"
+        class="mt-0.5 h-4 w-4 accent-orange-500 cursor-pointer shrink-0"
+      />
+    </label>
+
+    <div class="space-y-1 max-w-xs">
+      <label class="block text-[11px] font-mono text-ft-muted" for="per_file_max_mb">
+        MB máximos por archivo
+      </label>
+      <input
+        id="per_file_max_mb"
+        type="number"
+        min="1"
+        max="10240"
+        step="1"
+        data-testid="input-per-file-max-mb"
+        [disabled]="!perFileLimitEnabled()"
+        [value]="perFileMaxSizeMb() ?? ''"
+        (input)="perFileMaxSizeMb.set($any($event.target).value)"
+        class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs font-mono text-ft-ink rounded-[6px] disabled:opacity-45 disabled:cursor-not-allowed"
+      />
+      @if (!perFileLimitEnabled()) {
+        <p class="text-[10px] text-ft-muted">Sin límite por archivo activo.</p>
+      }
+    </div>
+  </div>
+
+  <div class="flex justify-end">
+    <button
+      type="button"
+      data-testid="btn-save-storage-policy"
+      [disabled]="saving()"
+      (click)="saveSettings()"
+      class="ft-btn-tactile px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
+    >
+      {{ saving() ? 'Guardando...' : 'Guardar configuración' }}
+    </button>
+  </div>
+</div>

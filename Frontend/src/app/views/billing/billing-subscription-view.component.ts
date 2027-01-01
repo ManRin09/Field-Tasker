@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { StoragePolicySettingsComponent } from '../../components/storage/storage-policy-settings/storage-policy-settings.component';
 import { finalize } from 'rxjs';
 import { ApiRequestError, type DowngradeBlockReason } from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
@@ -83,7 +84,7 @@ function computeMeterPercent(used: number, limit: number | null): number {
 
 @Component({
   selector: 'app-billing-subscription-view',
-  imports: [RouterLink],
+  imports: [RouterLink, StoragePolicySettingsComponent],
   templateUrl: './billing-subscription-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },

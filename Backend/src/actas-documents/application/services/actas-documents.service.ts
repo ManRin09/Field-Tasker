@@ -1,9 +1,26 @@
 import * as path from 'node:path';
-import type { ReadStream } from 'node:fs';
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import type { Readable } from 'node:stream';
+import { createGunzip } from 'node:zlib';
+import { ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
 import { type DocumentFile, type DocumentFolder } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../core/types/authenticated-user.type.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
+import { FileCompressionService } from '../../../storage/application/services/file-compression.service.js';
+import { StorageSettingsService } from '../../../storage/application/services/storage-settings.service.js';
+import { UploadPolicyValidatorService } from '../../../storage/application/services/upload-policy-validator.service.js';
+import {
+  DEFAULT_STORAGE_SETTINGS,
+  getUploadSafetyMaxBytes,
+} from '../../../storage/domain/constants/storage-policy.constants.js';
+import {
+  PerFileSizeLimitExceededError,
+  TechnicalUploadSafetyLimitError,
+} from '../../../storage/domain/errors/storage-domain.errors.js';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../../storage/domain/ports/object-storage.port.js';
+import { cleanupTempFilePaths } from '../../../storage/infrastructure/storage/multer-temp-disk.config.js';
 import type {
   BreadcrumbItemDto,
   DocumentFileDto,
@@ -16,7 +33,6 @@ import type {
 import {
   ACTAS_MODULE_NAME,
   ALLOWED_ACTAS_MIME_TYPES,
-  getMaxUploadBytes,
   sanitizeFolderName,
   TASK_EVIDENCES_ROOT_FOLDER_NAME,
 } from '../../domain/constants/actas-documents.constants.js';
@@ -98,6 +114,10 @@ function toDocumentFileDto(
     disk: row.disk,
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
+    originalSizeBytes: row.originalSizeBytes,
+    savedBytes: row.savedBytes,
+    isCompressed: row.isCompressed,
+    compressionEncoding: row.compressionEncoding,
     taskId: row.taskId,
     evidenceId: row.evidenceId,
     uploadedById: row.uploadedById,
@@ -114,6 +134,12 @@ export class ActasDocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly localStorage: LocalFileStorageService,
+    @Optional() private readonly storageSettingsService?: StorageSettingsService,
+    @Optional() private readonly uploadPolicyValidator?: UploadPolicyValidatorService,
+    @Optional() private readonly fileCompressionService?: FileCompressionService,
+    @Optional()
+    @Inject(OBJECT_STORAGE_PORT)
+    private readonly objectStorage?: ObjectStoragePort,
   ) {}
 
   async listContents(
@@ -485,77 +511,186 @@ export class ActasDocumentsService {
       readonly files: readonly UploadedBinaryFileInput[];
     },
   ): Promise<readonly DocumentFileDto[]> {
-    if (input.files.length === 0) {
-      throw new InvalidFolderMoveError(
-        'Debes adjuntar al menos un archivo para subir.',
-      );
-    }
-
-    const maxBytes = getMaxUploadBytes();
-    const maxMb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
-
-    let totalBytes = 0;
-    for (const file of input.files) {
-      if (!ALLOWED_ACTAS_MIME_TYPES.has(file.mimeType)) {
-        throw new UnsupportedFileTypeError(file.mimeType);
-      }
-      if (file.sizeBytes <= 0 || file.sizeBytes > maxBytes) {
-        throw new FileSizeLimitExceededError(maxMb);
-      }
-      totalBytes += file.sizeBytes;
-    }
-
-    const resolvedProjectId = await this.resolveProjectIdInTenant(
-      actor.tenantId,
-      input.projectId,
+    const tempPathsToClean: (string | undefined)[] = input.files.map(
+      (f) => f.tempFilePath,
     );
-    const folderId = input.folderId?.trim() || null;
-
-    if (folderId) {
-      const folder = await this.prisma.documentFolder.findFirst({
-        where: {
-          id: folderId,
-          tenantId: actor.tenantId,
-          projectId: resolvedProjectId,
-          module: ACTAS_MODULE_NAME,
-        },
-        select: { id: true },
-      });
-      if (!folder) {
-        throw new FolderNotFoundError(folderId);
-      }
-    }
-
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: actor.tenantId },
-      select: { storageUsedBytes: true, storageLimitBytes: true },
-    });
-    if (
-      tenant &&
-      tenant.storageLimitBytes > BigInt(0) &&
-      tenant.storageUsedBytes + BigInt(totalBytes) > tenant.storageLimitBytes
-    ) {
-      throw new StorageQuotaExceededError();
-    }
-
     const savedObjects: Array<{
-      readonly file: UploadedBinaryFileInput;
+      readonly originalName: string;
+      readonly mimeType: string;
+      readonly originalSizeBytes: number;
+      readonly storedSizeBytes: number;
+      readonly savedBytes: number;
+      readonly isCompressed: boolean;
+      readonly compressionEncoding: 'webp' | null;
       readonly storagePath: string;
-      readonly disk: 'local';
+      readonly disk: string;
     }> = [];
 
     try {
+      if (input.files.length === 0) {
+        throw new InvalidFolderMoveError(
+          'Debes adjuntar al menos un archivo para subir.',
+        );
+      }
+
+      const settings = this.storageSettingsService
+        ? await this.storageSettingsService.getSettings(actor.tenantId)
+        : { ...DEFAULT_STORAGE_SETTINGS };
+      const safetyMaxBytes = getUploadSafetyMaxBytes();
+
       for (const file of input.files) {
-        const stored = await this.localStorage.saveFile({
-          tenantId: actor.tenantId,
-          projectId: resolvedProjectId,
-          originalName: file.originalName,
-          buffer: file.buffer,
+        if (!ALLOWED_ACTAS_MIME_TYPES.has(file.mimeType)) {
+          throw new UnsupportedFileTypeError(file.mimeType);
+        }
+
+        if (this.uploadPolicyValidator) {
+          try {
+            this.uploadPolicyValidator.assertFileAllowed(
+              file,
+              'ACTA',
+              settings,
+              safetyMaxBytes,
+            );
+          } catch (error) {
+            if (error instanceof TechnicalUploadSafetyLimitError) {
+              throw new FileSizeLimitExceededError(error.safetyMaxMb);
+            }
+            if (error instanceof PerFileSizeLimitExceededError) {
+              throw new FileSizeLimitExceededError(error.maxSizeMb);
+            }
+            throw error;
+          }
+        } else {
+          if (file.sizeBytes <= 0 || file.sizeBytes > safetyMaxBytes) {
+            throw new FileSizeLimitExceededError(
+              Math.round((safetyMaxBytes / (1024 * 1024)) * 10) / 10,
+            );
+          }
+          if (
+            settings.perFileLimitEnabled &&
+            settings.perFileMaxSizeMb &&
+            file.sizeBytes > settings.perFileMaxSizeMb * 1024 * 1024
+          ) {
+            throw new FileSizeLimitExceededError(settings.perFileMaxSizeMb);
+          }
+        }
+      }
+
+      const resolvedProjectId = await this.resolveProjectIdInTenant(
+        actor.tenantId,
+        input.projectId,
+      );
+      const folderId = input.folderId?.trim() || null;
+
+      if (folderId) {
+        const folder = await this.prisma.documentFolder.findFirst({
+          where: {
+            id: folderId,
+            tenantId: actor.tenantId,
+            projectId: resolvedProjectId,
+            module: ACTAS_MODULE_NAME,
+          },
+          select: { id: true },
         });
+        if (!folder) {
+          throw new FolderNotFoundError(folderId);
+        }
+      }
+
+      const processedFiles: Array<{
+        readonly originalName: string;
+        readonly mimeType: string;
+        readonly originalSizeBytes: number;
+        readonly storedSizeBytes: number;
+        readonly savedBytes: number;
+        readonly isCompressed: boolean;
+        readonly compressionEncoding: 'webp' | null;
+        readonly tempFilePath?: string;
+        readonly buffer?: Buffer;
+      }> = [];
+
+      let totalStoredBytes = 0;
+      let totalSavedBytes = 0;
+      let totalOriginalBytes = 0;
+
+      for (const file of input.files) {
+        const isImage = file.mimeType.toLowerCase().startsWith('image/');
+        if (this.fileCompressionService) {
+          const processed = await this.fileCompressionService.processFile(
+            file,
+            isImage ? 'PHOTO' : 'FILE',
+          );
+          tempPathsToClean.push(...processed.cleanupPaths);
+          totalStoredBytes += processed.storedSizeBytes;
+          totalSavedBytes += processed.savedBytes;
+          totalOriginalBytes += processed.originalSizeBytes;
+          processedFiles.push(processed);
+        } else {
+          totalStoredBytes += file.sizeBytes;
+          totalOriginalBytes += file.sizeBytes;
+          processedFiles.push({
+            originalName: file.originalName,
+            mimeType: file.mimeType,
+            originalSizeBytes: file.sizeBytes,
+            storedSizeBytes: file.sizeBytes,
+            savedBytes: 0,
+            isCompressed: false,
+            compressionEncoding: null,
+            tempFilePath: file.tempFilePath,
+            buffer: file.buffer,
+          });
+        }
+      }
+
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: actor.tenantId },
+        select: { storageUsedBytes: true, storageLimitBytes: true },
+      });
+      if (
+        tenant &&
+        tenant.storageLimitBytes > BigInt(0) &&
+        tenant.storageUsedBytes + BigInt(totalStoredBytes) >
+          tenant.storageLimitBytes
+      ) {
+        throw new StorageQuotaExceededError();
+      }
+
+      for (const file of processedFiles) {
+        let storagePath: string;
+        let disk: string;
+
+        if (this.objectStorage) {
+          const stored = await this.objectStorage.saveFromFileOrBuffer({
+            tenantId: actor.tenantId,
+            projectId: resolvedProjectId,
+            originalName: file.originalName,
+            mimeType: file.mimeType,
+            tempFilePath: file.tempFilePath,
+            buffer: file.buffer,
+          });
+          storagePath = stored.storagePath;
+          disk = stored.disk;
+        } else {
+          const stored = await this.localStorage.saveFile({
+            tenantId: actor.tenantId,
+            projectId: resolvedProjectId,
+            originalName: file.originalName,
+            buffer: file.buffer ?? Buffer.alloc(0),
+          });
+          storagePath = stored.storagePath;
+          disk = stored.disk;
+        }
+
         savedObjects.push({
-          file,
-          storagePath: stored.storagePath,
-          disk: stored.disk,
+          originalName: file.originalName,
+          mimeType: file.mimeType,
+          originalSizeBytes: file.originalSizeBytes,
+          storedSizeBytes: file.storedSizeBytes,
+          savedBytes: file.savedBytes,
+          isCompressed: file.isCompressed,
+          compressionEncoding: file.compressionEncoding,
+          storagePath,
+          disk,
         });
       }
 
@@ -563,13 +698,11 @@ export class ActasDocumentsService {
       const createdRecords = await this.prisma.$transaction(async (tx) => {
         const rows: DocumentFile[] = [];
         for (const obj of savedObjects) {
-          const fallbackTitle = obj.file.originalName
-            .replace(/\.[^.]+$/, '')
-            .trim();
+          const fallbackTitle = obj.originalName.replace(/\.[^.]+$/, '').trim();
           const title =
-            input.files.length === 1 && customTitle
+            savedObjects.length === 1 && customTitle
               ? customTitle
-              : fallbackTitle || obj.file.originalName;
+              : fallbackTitle || obj.originalName;
           const row = await tx.documentFile.create({
             data: {
               tenantId: actor.tenantId,
@@ -577,11 +710,15 @@ export class ActasDocumentsService {
               folderId,
               module: ACTAS_MODULE_NAME,
               title,
-              originalName: obj.file.originalName,
+              originalName: obj.originalName,
               storagePath: obj.storagePath,
               disk: obj.disk,
-              mimeType: obj.file.mimeType,
-              sizeBytes: obj.file.sizeBytes,
+              mimeType: obj.mimeType,
+              sizeBytes: obj.storedSizeBytes,
+              originalSizeBytes: obj.originalSizeBytes,
+              savedBytes: obj.savedBytes,
+              isCompressed: obj.isCompressed,
+              compressionEncoding: obj.compressionEncoding,
               taskId: input.taskId?.trim() || null,
               uploadedById: actor.userId,
               uploadedByName: actor.email,
@@ -594,8 +731,18 @@ export class ActasDocumentsService {
           where: { id: actor.tenantId },
           data: {
             storageUsedBytes: {
-              increment: BigInt(totalBytes),
+              increment: BigInt(totalStoredBytes),
             },
+            ...(totalSavedBytes > 0
+              ? { storageSavedBytes: { increment: BigInt(totalSavedBytes) } }
+              : {}),
+            ...(totalOriginalBytes > 0
+              ? {
+                  storageOriginalBytes: {
+                    increment: BigInt(totalOriginalBytes),
+                  },
+                }
+              : {}),
           },
         });
 
@@ -605,16 +752,22 @@ export class ActasDocumentsService {
       return createdRecords.map((row) => toDocumentFileDto(row, true));
     } catch (error) {
       await Promise.allSettled(
-        savedObjects.map((obj) => this.localStorage.deleteFile(obj.storagePath)),
+        savedObjects.map((obj) =>
+          this.objectStorage
+            ? this.objectStorage.deleteObject(obj.storagePath, obj.disk)
+            : this.localStorage.deleteFile(obj.storagePath),
+        ),
       );
       throw error;
+    } finally {
+      await cleanupTempFilePaths(tempPathsToClean);
     }
   }
 
   async getFileForDownload(
     actor: AuthenticatedUser,
     fileId: string,
-  ): Promise<{ readonly file: DocumentFile; readonly stream: ReadStream }> {
+  ): Promise<{ readonly file: DocumentFile; readonly stream: Readable }> {
     const file = await this.prisma.documentFile.findFirst({
       where: {
         id: fileId,
@@ -626,17 +779,35 @@ export class ActasDocumentsService {
       throw new FileNotFoundError(fileId);
     }
 
-    if (
-      file.disk !== 'local' ||
-      !this.localStorage.fileExists(file.storagePath)
-    ) {
-      throw new FileNotFoundError(fileId);
+    let rawStream: Readable;
+    if (this.objectStorage) {
+      const exists = await this.objectStorage.exists(
+        file.storagePath,
+        file.disk,
+      );
+      if (!exists) {
+        throw new FileNotFoundError(fileId);
+      }
+      rawStream = await this.objectStorage.readStream(
+        file.storagePath,
+        file.disk,
+      );
+    } else {
+      if (
+        file.disk !== 'local' ||
+        !this.localStorage.fileExists(file.storagePath)
+      ) {
+        throw new FileNotFoundError(fileId);
+      }
+      rawStream = this.localStorage.readFileStream(file.storagePath);
     }
 
-    return {
-      file,
-      stream: this.localStorage.readFileStream(file.storagePath),
-    };
+    const stream =
+      file.compressionEncoding === 'gzip'
+        ? rawStream.pipe(createGunzip())
+        : rawStream;
+
+    return { file, stream };
   }
 
   async renameFile(

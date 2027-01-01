@@ -64,6 +64,12 @@ const projectDetailChildren: Routes = [
     children: [],
   },
   {
+    path: 'tareas',
+    canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
+    data: { section: 'tareas' },
+    children: [],
+  },
+  {
     path: 'actas',
     canActivate: [authGuard, roleGuard(['ADMIN', 'SUPERVISOR', 'TECH'])],
     data: { section: 'actas' },

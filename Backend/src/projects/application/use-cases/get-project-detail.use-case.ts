@@ -1,3 +1,4 @@
+import type { StorageSettingsService } from '../../../storage/application/services/storage-settings.service.js';
 import {
   isUserApprovedProjectMember,
   type ProjectActor,
@@ -13,7 +14,10 @@ import {
 } from '../dto/project.dto.js';
 
 export class GetProjectDetailUseCase {
-  constructor(private readonly projectsRepository: ProjectsRepositoryPort) {}
+  constructor(
+    private readonly projectsRepository: ProjectsRepositoryPort,
+    private readonly storageSettingsService?: StorageSettingsService,
+  ) {}
 
   async execute(
     actor: ProjectActor,
@@ -48,6 +52,14 @@ export class GetProjectDetailUseCase {
       );
     }
 
-    return mapProjectDetail(project, actor.role);
+    const detail = mapProjectDetail(project, actor.role);
+    if (!this.storageSettingsService) {
+      return detail;
+    }
+
+    const storagePolicy = await this.storageSettingsService.getSettings(
+      actor.tenantId,
+    );
+    return { ...detail, storagePolicy };
   }
 }

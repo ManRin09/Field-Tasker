@@ -1,0 +1,489 @@
+<div
+  class="ft-modal-backdrop fixed inset-0 z-50 bg-surface-container-lowest/85 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  data-testid="evidence-submission-modal"
+>
+  <div
+    class="ft-modal-panel w-full max-w-3xl max-h-[92vh] bg-surface-container border border-primary-container/60 rounded-lg flex flex-col overflow-hidden"
+  >
+    <!-- Header -->
+    <div
+      class="px-6 py-4 border-b border-surface-variant bg-surface-container-low flex items-center justify-between gap-4 shrink-0"
+    >
+      <div class="min-w-0">
+        <span class="font-mono text-[11px] uppercase tracking-wider text-primary block">
+          Formulario de evidencia
+        </span>
+        <h2 class="text-lg font-bold text-ft-ink truncate">{{ activeTaskTitle() }}</h2>
+      </div>
+      <button
+        type="button"
+        (click)="closed.emit()"
+        aria-label="Cerrar modal de evidencia"
+        class="ft-btn-tactile p-1.5 text-ft-muted hover:text-ft-ink border border-surface-variant hover:border-primary-container rounded-[6px] cursor-pointer shrink-0"
+      >
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="px-6 pt-3 border-b border-surface-variant bg-surface-container-low/60 flex gap-2 shrink-0">
+      @if (canSubmit()) {
+        <button
+          type="button"
+          (click)="activeTab.set('fill')"
+          data-testid="tab-fill-evidence"
+          class="px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer"
+          [class.border-primary-container]="activeTab() === 'fill'"
+          [class.text-primary]="activeTab() === 'fill'"
+          [class.border-transparent]="activeTab() !== 'fill'"
+          [class.text-ft-muted]="activeTab() !== 'fill'"
+        >
+          Diligenciar evidencia
+        </button>
+      }
+      <button
+        type="button"
+        (click)="activeTab.set('history')"
+        data-testid="tab-history-evidence"
+        class="px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer"
+        [class.border-primary-container]="activeTab() === 'history'"
+        [class.text-primary]="activeTab() === 'history'"
+        [class.border-transparent]="activeTab() !== 'history'"
+        [class.text-ft-muted]="activeTab() !== 'history'"
+      >
+        Evidencias enviadas ({{ submissions().length }})
+      </button>
+    </div>
+
+    <!-- Body -->
+    <div class="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+      @if (successBanner(); as msg) {
+        <div
+          class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-4 py-2.5 text-xs text-emerald-200 rounded-[6px] flex items-center gap-2"
+          role="status"
+        >
+          <span class="material-symbols-outlined text-[16px] text-emerald-400">check_circle</span>
+          <span>{{ msg }}</span>
+        </div>
+      }
+
+      @if (errorBanner(); as err) {
+        <div
+          class="ft-toast-enter bg-red-950/60 border border-red-500/50 border-l-4 border-l-red-400 px-4 py-2.5 text-xs text-red-200 rounded-[6px] flex items-center gap-2"
+          role="alert"
+          data-testid="submission-error-banner"
+        >
+          <span class="material-symbols-outlined text-[16px] text-red-400">error</span>
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="space-y-3 py-4">
+          <div class="ft-skeleton h-10 w-full rounded-[6px]"></div>
+          <div class="ft-skeleton h-16 w-full rounded-[6px]"></div>
+          <div class="ft-skeleton h-12 w-full rounded-[6px]"></div>
+        </div>
+      } @else if (activeTab() === 'fill' && canSubmit()) {
+        @if (fields().length === 0) {
+          <div
+            class="p-4 bg-surface-container-low border border-dashed border-surface-variant rounded-[6px] text-xs text-ft-muted"
+          >
+            Esta tarea no tiene preguntas específicas configuradas. Puedes registrar una nota de
+            cierre o seguimiento.
+          </div>
+        }
+
+        <div class="space-y-5">
+          @for (field of fields(); track field.id) {
+            <div
+              class="bg-surface-container-low border border-surface-variant rounded-lg p-4 space-y-2.5"
+              [class.border-red-500/60]="!!fieldErrors()[field.id]"
+              [attr.data-testid]="'submit-field-' + field.type"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="text-sm font-semibold text-ft-ink">
+                  {{ field.label }}
+                  @if (field.required) {
+                    <span class="text-primary-container ml-0.5">*</span>
+                  }
+                </label>
+                @if (field.type === 'DATE' && field.config?.dateMode === 'auto') {
+                  <span
+                    class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono bg-ft-info/15 border border-ft-info/40 text-secondary rounded-[5px]"
+                    data-testid="auto-date-badge"
+                  >
+                    <span class="material-symbols-outlined text-[13px]">lock</span>
+                    <span>Fecha capturada automáticamente</span>
+                  </span>
+                }
+              </div>
+
+              @if (field.description) {
+                <p class="text-xs text-ft-muted">{{ field.description }}</p>
+              }
+
+              @switch (field.type) {
+                @case ('DATE') {
+                  <input
+                    type="date"
+                    [attr.data-testid]="'input-date-' + field.id"
+                    [value]="getTextAnswer(field.id)"
+                    [disabled]="field.config?.dateMode === 'auto'"
+                    [readOnly]="field.config?.dateMode === 'auto'"
+                    (input)="setAnswer(field.id, $any($event.target).value)"
+                    class="ft-input-field ft-focus-ring w-full sm:w-64 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-75 disabled:cursor-not-allowed"
+                  />
+                }
+
+                @case ('TIME') {
+                  <input
+                    type="time"
+                    [attr.data-testid]="'input-time-' + field.id"
+                    [value]="getTextAnswer(field.id)"
+                    (input)="setAnswer(field.id, $any($event.target).value)"
+                    class="ft-input-field ft-focus-ring w-full sm:w-48 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+                  />
+                }
+
+                @case ('TEXT') {
+                  @if (field.config?.multiline) {
+                    <textarea
+                      rows="3"
+                      [value]="getTextAnswer(field.id)"
+                      (input)="setAnswer(field.id, $any($event.target).value)"
+                      placeholder="Escribe tu respuesta..."
+                      class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+                    ></textarea>
+                  } @else {
+                    <input
+                      type="text"
+                      [value]="getTextAnswer(field.id)"
+                      (input)="setAnswer(field.id, $any($event.target).value)"
+                      placeholder="Escribe tu respuesta..."
+                      class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+                    />
+                  }
+                }
+
+                @case ('INTEGER') {
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    [attr.data-testid]="'input-integer-' + field.id"
+                    [value]="getTextAnswer(field.id)"
+                    (input)="onIntegerInput(field.id, $any($event.target).value)"
+                    placeholder="Solo números enteros (ej. 12)"
+                    class="ft-input-field ft-focus-ring w-full sm:w-64 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm font-mono text-ft-ink rounded-[6px]"
+                  />
+                }
+
+                @case ('DECIMAL') {
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    [attr.data-testid]="'input-decimal-' + field.id"
+                    [value]="getTextAnswer(field.id)"
+                    (input)="onDecimalInput(field.id, $any($event.target).value)"
+                    placeholder="Ej. 12.5 o 0.75"
+                    class="ft-input-field ft-focus-ring w-full sm:w-64 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm font-mono text-ft-ink rounded-[6px]"
+                  />
+                }
+
+                @case ('SINGLE_SELECT') {
+                  <div class="space-y-2 pt-1">
+                    @for (option of field.config?.options ?? []; track option) {
+                      <label
+                        class="flex items-center gap-2.5 px-3 py-2 bg-surface-container border border-surface-variant/80 hover:border-primary-container/60 rounded-[6px] text-xs text-ft-ink cursor-pointer transition-colors"
+                      >
+                        <input
+                          type="radio"
+                          [name]="'single_' + field.id"
+                          [value]="option"
+                          [checked]="getTextAnswer(field.id) === option"
+                          (change)="setAnswer(field.id, option)"
+                        />
+                        <span>{{ option }}</span>
+                      </label>
+                    }
+                  </div>
+                }
+
+                @case ('MULTI_SELECT') {
+                  <div class="space-y-2 pt-1">
+                    @for (option of field.config?.options ?? []; track option) {
+                      <label
+                        class="flex items-center gap-2.5 px-3 py-2 bg-surface-container border border-surface-variant/80 hover:border-primary-container/60 rounded-[6px] text-xs text-ft-ink cursor-pointer transition-colors"
+                      >
+                        <input
+                          type="checkbox"
+                          [checked]="isMultiOptionChecked(field.id, option)"
+                          (change)="toggleMultiOption(field.id, option, $any($event.target).checked)"
+                          class="rounded-[4px] border-surface-variant bg-surface-container-lowest text-primary-container focus:ring-0"
+                        />
+                        <span>{{ option }}</span>
+                      </label>
+                    }
+                  </div>
+                }
+
+                @case ('PHOTO') {
+                  <div class="space-y-3">
+                    <p class="text-[11px] text-secondary" data-testid="photo-format-hint">
+                      Formatos aceptados: .jpg, .jpeg, .png, .webp
+                      @if (activePerFileLimitMb(); as limitMb) {
+                        · Máximo {{ limitMb }} MB por archivo
+                      }
+                      @if (field.config?.multiple) {
+                        · Máximo {{ field.config?.maxFiles ?? 5 }} fotos
+                      }
+                    </p>
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      [multiple]="field.config?.multiple === true"
+                      [attr.data-testid]="'input-photo-' + field.id"
+                      (change)="onFileSelected(field, $event)"
+                      class="ft-input-field w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-[6px]"
+                    />
+                    @if (getFiles(field.id).length > 0) {
+                      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        @for (entry of getFiles(field.id); track $index; let fi = $index) {
+                          <div
+                            class="relative bg-surface-container border border-surface-variant rounded-[6px] overflow-hidden"
+                          >
+                            @if (entry.previewUrl) {
+                              <img
+                                [src]="entry.previewUrl"
+                                [alt]="entry.file.name"
+                                class="w-full h-28 object-cover block"
+                              />
+                            }
+                            <div class="px-2 py-1.5 flex items-center justify-between gap-2">
+                              <span class="text-[11px] text-ft-muted truncate">{{
+                                entry.file.name
+                              }}</span>
+                              <button
+                                type="button"
+                                (click)="removeSelectedFile(field.id, fi)"
+                                aria-label="Quitar foto"
+                                class="text-red-300 hover:text-red-200 cursor-pointer shrink-0"
+                              >
+                                <span class="material-symbols-outlined text-[16px]">close</span>
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+
+                @case ('FILE') {
+                  <div class="space-y-3">
+                    <p class="text-[11px] text-ft-muted" data-testid="file-format-hint">
+                      Cualquier formato permitido (PDF, DOCX, XLSX, ZIP, TXT, etc.)
+                      @if (activePerFileLimitMb(); as limitMb) {
+                        · Máximo {{ limitMb }} MB por archivo
+                      }
+                      @if (field.config?.multiple) {
+                        · Máximo {{ field.config?.maxFiles ?? 5 }} archivos
+                      }
+                    </p>
+                    <input
+                      type="file"
+                      [multiple]="field.config?.multiple === true"
+                      [attr.data-testid]="'input-file-' + field.id"
+                      (change)="onFileSelected(field, $event)"
+                      class="ft-input-field w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-[6px]"
+                    />
+                    @if (getFiles(field.id).length > 0) {
+                      <ul class="space-y-1.5">
+                        @for (entry of getFiles(field.id); track $index; let fi = $index) {
+                          <li
+                            class="flex items-center justify-between gap-2 px-3 py-2 bg-surface-container border border-surface-variant rounded-[6px] text-xs"
+                          >
+                            <div class="flex items-center gap-2 min-w-0">
+                              <span class="material-symbols-outlined text-[16px] text-secondary shrink-0">
+                                description
+                              </span>
+                              <span class="text-ft-ink truncate">{{ entry.file.name }}</span>
+                              <span class="font-mono text-[11px] text-ft-muted shrink-0">
+                                {{ formatBytes(entry.file.size) }}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              (click)="removeSelectedFile(field.id, fi)"
+                              aria-label="Quitar archivo"
+                              class="text-red-300 hover:text-red-200 cursor-pointer shrink-0"
+                            >
+                              <span class="material-symbols-outlined text-[16px]">close</span>
+                            </button>
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </div>
+                }
+              }
+
+              @if (fieldErrors()[field.id]; as fErr) {
+                <p
+                  class="text-xs text-red-300 flex items-center gap-1"
+                  role="alert"
+                  [attr.data-testid]="'field-error-' + field.id"
+                >
+                  <span class="material-symbols-outlined text-[14px]">warning</span>
+                  <span>{{ fErr }}</span>
+                </p>
+              }
+            </div>
+          }
+
+          <div>
+            <label class="block text-xs text-ft-ink mb-1" for="sub_notes">
+              Observaciones generales (opcional)
+            </label>
+            <textarea
+              id="sub_notes"
+              rows="2"
+              [ngModel]="notes()"
+              (ngModelChange)="notes.set($event)"
+              placeholder="Agrega cualquier nota adicional del reporte..."
+              class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
+            ></textarea>
+          </div>
+        </div>
+      } @else {
+        <!-- History tab -->
+        @if (submissions().length === 0) {
+          <div
+            class="p-6 bg-surface-container-low border border-dashed border-surface-variant rounded-lg text-center text-xs text-ft-muted"
+          >
+            Todavía no hay evidencias enviadas para esta tarea.
+          </div>
+        } @else {
+          <div class="space-y-4">
+            @for (sub of submissions(); track sub.id) {
+              <article
+                class="bg-surface-container-low border border-surface-variant rounded-lg p-4 space-y-3"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-surface-variant/70">
+                  <div class="flex items-center gap-2.5">
+                    <span
+                      class="w-8 h-8 rounded-full bg-surface-container-high border border-primary-container/50 text-primary font-mono text-[11px] font-bold flex items-center justify-center shrink-0"
+                    >
+                      {{ initials(sub.submittedByName) }}
+                    </span>
+                    <div>
+                      <p class="text-xs font-semibold text-ft-ink">{{ sub.submittedByName }}</p>
+                      <p class="text-[11px] font-mono text-ft-muted">
+                        {{ formatDateTime(sub.submittedAt) }}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                @if (fields().length > 0) {
+                  <dl class="space-y-2.5">
+                    @for (field of fields(); track field.id) {
+                      <div>
+                        <dt class="text-[11px] font-mono text-ft-muted">{{ field.label }}</dt>
+                        @if (field.type === 'PHOTO' || field.type === 'FILE') {
+                          <dd class="mt-1 space-y-2">
+                            @for (file of filesForField(sub, field.id); track file.id) {
+                              <div
+                                class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-surface-container border border-surface-variant rounded-[6px]"
+                              >
+                                <div class="flex items-center gap-2 min-w-0">
+                                  <span class="material-symbols-outlined text-[16px] text-secondary">
+                                    {{ field.type === 'PHOTO' ? 'image' : 'description' }}
+                                  </span>
+                                  <span class="text-xs text-ft-ink truncate">
+                                    {{ file.originalName }}
+                                  </span>
+                                  <span class="text-[11px] font-mono text-ft-muted">
+                                    {{ formatBytes(file.sizeBytes) }}
+                                  </span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                  @if (field.type === 'PHOTO') {
+                                    <button
+                                      type="button"
+                                      (click)="loadFilePreview(file)"
+                                      class="text-[11px] font-mono text-primary hover:underline cursor-pointer"
+                                    >
+                                      Vista previa
+                                    </button>
+                                  }
+                                  <button
+                                    type="button"
+                                    (click)="downloadFile(file)"
+                                    class="text-[11px] font-mono text-secondary hover:underline cursor-pointer"
+                                  >
+                                    Descargar
+                                  </button>
+                                </div>
+                                @if (previewUrlsByFileId()[file.id]; as pUrl) {
+                                  <img
+                                    [src]="pUrl"
+                                    [alt]="file.originalName"
+                                    class="w-full max-h-56 object-contain rounded-[6px] mt-2 border border-surface-variant bg-surface-container-lowest"
+                                  />
+                                }
+                              </div>
+                            } @empty {
+                              <span class="text-xs text-ft-muted">—</span>
+                            }
+                          </dd>
+                        } @else {
+                          <dd class="text-xs text-ft-ink mt-0.5">
+                            {{ formatAnswerValue(sub, field) }}
+                          </dd>
+                        }
+                      </div>
+                    }
+                  </dl>
+                }
+
+                @if (sub.notes) {
+                  <div class="pt-2 border-t border-surface-variant/60">
+                    <span class="text-[11px] font-mono text-ft-muted block">Observaciones</span>
+                    <p class="text-xs text-ft-ink mt-0.5">{{ sub.notes }}</p>
+                  </div>
+                }
+              </article>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <!-- Footer -->
+    <div
+      class="px-6 py-4 border-t border-surface-variant bg-surface-container-low flex items-center justify-end gap-3 shrink-0"
+    >
+      <button
+        type="button"
+        (click)="closed.emit()"
+        class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-muted hover:text-ft-ink rounded-[6px] cursor-pointer"
+      >
+        Cerrar
+      </button>
+      @if (activeTab() === 'fill' && canSubmit() && !loading()) {
+        <button
+          type="button"
+          data-testid="btn-submit-evidence"
+          [disabled]="submitting()"
+          (click)="submit()"
+          class="ft-btn-tactile px-5 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
+        >
+          {{ submitting() ? 'Enviando...' : 'Enviar evidencia' }}
+        </button>
+      }
+    </div>
+  </div>
+</div>

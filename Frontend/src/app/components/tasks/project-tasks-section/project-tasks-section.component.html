@@ -1,0 +1,313 @@
+<section
+  class="ft-stagger-item bg-surface-container border border-surface-variant rounded-lg overflow-hidden"
+  [style.--stagger-index]="2"
+  data-testid="project-tasks-section"
+>
+  <!-- Header -->
+  <div
+    class="px-5 py-4 border-b border-surface-variant flex flex-wrap items-center justify-between gap-3"
+  >
+    <div>
+      <div class="flex items-center gap-2">
+        <h2 class="text-base font-bold text-ft-ink">Tareas en terreno</h2>
+        <span
+          class="px-2 py-0.5 font-mono text-[11px] bg-surface-container-low border border-surface-variant text-secondary rounded-[5px]"
+        >
+          {{ displayedTasks().length }}
+        </span>
+      </div>
+      <p class="text-xs text-ft-muted mt-0.5">
+        @if (canManageTasks()) {
+          Crea tareas, asigna cualquier miembro del proyecto y define formularios dinámicos de evidencia.
+        } @else {
+          Consulta tus tareas y diligencia sus formularios de evidencia en campo.
+        }
+      </p>
+    </div>
+
+    @if (canManageTasks()) {
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          (click)="openBulkModal()"
+          data-testid="btn-bulk-tasks"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[16px]">table_view</span>
+          <span>Carga masiva (Excel)</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          data-testid="btn-new-task"
+          class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[16px]">add</span>
+          <span>Nueva tarea</span>
+        </button>
+      </div>
+    }
+  </div>
+
+  <!-- Feedback banners -->
+  @if (feedback(); as msg) {
+    <div
+      class="mx-5 mt-3 bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-3.5 py-2 text-xs text-emerald-200 rounded-[6px] flex items-center gap-2"
+      role="status"
+    >
+      <span class="material-symbols-outlined text-[15px] text-emerald-400">check_circle</span>
+      <span>{{ msg }}</span>
+    </div>
+  }
+  @if (errorMessage(); as err) {
+    <div
+      class="mx-5 mt-3 bg-red-950/50 border border-red-500/50 border-l-4 border-l-red-400 px-3.5 py-2 text-xs text-red-200 rounded-[6px] flex items-center gap-2"
+      role="alert"
+    >
+      <span class="material-symbols-outlined text-[15px] text-red-400">error</span>
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  <!-- Filters -->
+  <div
+    class="px-5 py-3 border-b border-surface-variant bg-surface-container-low/70 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center"
+  >
+    <input
+      type="search"
+      data-testid="tasks-filter-search"
+      [ngModel]="searchFilter()"
+      (ngModelChange)="searchFilter.set($event)"
+      (keyup.enter)="applyFilters()"
+      placeholder="Buscar por título o descripción..."
+      class="ft-input-field ft-focus-ring md:col-span-4 bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs text-ft-ink rounded-[6px]"
+    />
+
+    <select
+      [ngModel]="statusFilter()"
+      (ngModelChange)="statusFilter.set($event); applyFilters()"
+      aria-label="Filtrar por estado"
+      class="ft-input-field ft-focus-ring md:col-span-3 bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs text-ft-ink rounded-[6px]"
+    >
+      <option value="">Todos los estados</option>
+      <option value="PENDING">Pendiente</option>
+      <option value="IN_PROGRESS">En progreso</option>
+      <option value="COMPLETED">Completada</option>
+    </select>
+
+    <select
+      [ngModel]="assigneeFilter()"
+      (ngModelChange)="assigneeFilter.set($event); applyFilters()"
+      aria-label="Filtrar por responsable"
+      class="ft-input-field ft-focus-ring md:col-span-3 bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs text-ft-ink rounded-[6px]"
+    >
+      <option value="">Todos los responsables</option>
+      @for (user of assignableUsers(); track user.userId) {
+        <option [value]="user.userId">{{ user.fullName }}</option>
+      }
+    </select>
+
+    <div class="md:col-span-2 flex items-center gap-2 justify-end">
+      <button
+        type="button"
+        (click)="applyFilters()"
+        [disabled]="loadingFilter()"
+        class="ft-btn-tactile px-3 py-1.5 text-xs font-mono border border-primary-container/60 text-primary hover:bg-primary-container/15 rounded-[6px] cursor-pointer"
+      >
+        Filtrar
+      </button>
+      @if (hasActiveFilters()) {
+        <button
+          type="button"
+          (click)="clearFilters()"
+          class="ft-btn-tactile px-2 py-1.5 text-xs font-mono text-ft-muted hover:text-ft-ink cursor-pointer"
+          title="Limpiar filtros"
+        >
+          Limpiar
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Tasks List -->
+  @if (loadingFilter()) {
+    <div class="p-5 space-y-3">
+      <div class="ft-skeleton h-14 w-full rounded-[6px]"></div>
+      <div class="ft-skeleton h-14 w-full rounded-[6px]"></div>
+    </div>
+  } @else if (displayedTasks().length === 0) {
+    <div
+      class="m-5 p-6 bg-surface-container-low/70 border border-dashed border-surface-variant rounded-[6px] text-center space-y-2"
+    >
+      <span class="material-symbols-outlined text-[28px] text-ft-muted">task_alt</span>
+      <p class="text-sm text-ft-muted">
+        @if (hasActiveFilters()) {
+          No hay tareas que coincidan con los filtros aplicados.
+        } @else {
+          No hay tareas registradas todavía para este proyecto.
+        }
+      </p>
+    </div>
+  } @else {
+    <div class="divide-y divide-surface-variant">
+      @for (task of displayedTasks(); track task.id) {
+        <div
+          class="ft-stagger-item ft-row-interactive px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          [style.--stagger-index]="$index"
+          [attr.data-testid]="'task-row-' + task.id"
+        >
+          <div class="min-w-0 space-y-2 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="text-sm font-semibold text-ft-ink">{{ task.title }}</p>
+              <span
+                class="px-2 py-0.5 text-[10px] font-mono uppercase border rounded-[5px]"
+                [class]="priorityBadgeClass(task.priority)"
+              >
+                {{ priorityLabel(task.priority) }}
+              </span>
+              @if (task.dueDate) {
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono border border-surface-variant text-ft-muted rounded-[5px]"
+                >
+                  <span class="material-symbols-outlined text-[12px]">event</span>
+                  <span>{{ task.dueDate }}</span>
+                </span>
+              }
+            </div>
+
+            @if (task.description) {
+              <p class="text-xs text-ft-muted line-clamp-2">{{ task.description }}</p>
+            }
+
+            <div class="flex flex-wrap items-center gap-4 text-[11px]">
+              <!-- Circular avatar + assignee -->
+              <div class="flex items-center gap-2" data-testid="task-assignee">
+                @if (task.assignedToName) {
+                  <span
+                    class="ft-crew-avatar w-7 h-7 rounded-full bg-surface-container-high border border-outline text-primary-container font-mono text-[10px] font-bold flex items-center justify-center shrink-0"
+                    [attr.data-tooltip]="task.assignedToName"
+                  >
+                    {{ initials(task.assignedToName) }}
+                  </span>
+                  <span class="text-ft-ink font-medium">{{ task.assignedToName }}</span>
+                  @if (task.assignedToRole) {
+                    <span class="font-mono text-[10px] text-secondary">
+                      ({{ roleLabel(task.assignedToRole) }})
+                    </span>
+                  }
+                } @else {
+                  <span
+                    class="w-7 h-7 rounded-full bg-surface-container-lowest border border-dashed border-surface-variant text-ft-muted flex items-center justify-center shrink-0"
+                  >
+                    <span class="material-symbols-outlined text-[14px]">group</span>
+                  </span>
+                  <span class="text-ft-muted">Sin asignar</span>
+                }
+              </div>
+
+              <span class="font-mono text-ft-muted">
+                {{ task.fields?.length ?? 0 }} pregunta(s)
+              </span>
+              <span class="font-mono text-secondary">
+                {{ task.submissionsCount ?? 0 }} evidencia(s)
+              </span>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            @if (canRespondToTask(task)) {
+              <select
+                [value]="task.status"
+                [disabled]="updatingTaskId() === task.id"
+                (change)="onStatusChange(task, $any($event.target).value)"
+                aria-label="Estado de tarea"
+                data-testid="select-task-status"
+                class="ft-input-field ft-focus-ring bg-surface-container-lowest border border-surface-variant px-2.5 py-1.5 text-xs font-mono text-ft-ink rounded-[6px]"
+              >
+                <option value="PENDING">Pendiente</option>
+                <option value="IN_PROGRESS">En progreso</option>
+                <option value="COMPLETED">Completada</option>
+              </select>
+
+              <button
+                type="button"
+                (click)="openSubmissionModal(task)"
+                data-testid="btn-task-evidence-form"
+                class="ft-btn-tactile inline-flex items-center gap-1 px-3 py-1.5 text-xs font-mono border border-primary-container/60 text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer"
+              >
+                <span class="material-symbols-outlined text-[14px]">assignment</span>
+                <span>Diligenciar evidencia</span>
+              </button>
+            } @else {
+              <span
+                class="px-2.5 py-1 text-xs font-mono border border-surface-variant text-ft-muted rounded-[6px]"
+              >
+                {{ statusLabel(task.status) }}
+              </span>
+            }
+
+            @if (canManageTasks()) {
+              <button
+                type="button"
+                (click)="openEditModal(task)"
+                data-testid="btn-edit-task"
+                class="ft-btn-tactile px-2.5 py-1.5 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer"
+              >
+                Editar
+              </button>
+
+              <button
+                type="button"
+                (click)="deleteTask(task)"
+                [disabled]="deletingTaskId() === task.id"
+                data-testid="btn-delete-task"
+                class="ft-btn-tactile px-2.5 py-1.5 text-xs font-mono border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
+              >
+                {{ deletingTaskId() === task.id ? '...' : 'Eliminar' }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  }
+</section>
+
+<!-- Task Builder Modal (Create / Edit) -->
+@if (builderOpen() && canManageTasks()) {
+  <app-task-form-builder-modal
+    [projectId]="projectId()"
+    [assignableUsers]="assignableUsers()"
+    [task]="editingTask()"
+    [storagePolicy]="storagePolicy()"
+    [showModeSwitch]="!editingTask()"
+    (switchToBulk)="switchToBulkMode()"
+    (closed)="closeBuilderModal()"
+    (saved)="onTaskSaved($event)"
+  />
+}
+
+<!-- Bulk Excel-Style Task Grid Modal -->
+@if (bulkModalOpen() && canManageTasks()) {
+  <app-task-bulk-grid
+    [projectId]="projectId()"
+    [assignableUsers]="assignableUsers()"
+    [storagePolicy]="storagePolicy()"
+    (switchToIndividual)="switchToIndividualMode()"
+    (closed)="closeBulkModal()"
+    (saved)="onBulkTasksSaved($event)"
+  />
+}
+
+<!-- Evidence Submission Modal -->
+@if (submissionTask(); as activeTask) {
+  <app-task-evidence-submission-modal
+    [task]="activeTask"
+    [canSubmit]="canRespondToTask(activeTask)"
+    [storagePolicy]="storagePolicy()"
+    (closed)="closeSubmissionModal()"
+    (submitted)="onEvidenceSubmitted()"
+  />
+}

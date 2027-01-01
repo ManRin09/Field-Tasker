@@ -16,15 +16,20 @@ import type {
   AuthenticatedUser,
 } from '../../core/types/authenticated-user.type.js';
 import { CreateProjectTaskUseCase } from '../../projects/application/use-cases/create-project-task.use-case.js';
+import { CreateProjectTasksBulkUseCase } from '../../projects/application/use-cases/create-project-tasks-bulk.use-case.js';
 import { CreateProjectUseCase } from '../../projects/application/use-cases/create-project.use-case.js';
 import { DeleteProjectTaskUseCase } from '../../projects/application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../projects/application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../../projects/application/use-cases/get-project-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../projects/application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../projects/application/use-cases/list-projects.use-case.js';
+import { ListTaskSubmissionsUseCase } from '../../projects/application/use-cases/list-task-submissions.use-case.js';
+import { ListTasksUseCase } from '../../projects/application/use-cases/list-tasks.use-case.js';
 import { ManageProjectMembersUseCase } from '../../projects/application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from '../../projects/application/use-cases/rotate-project-qr.use-case.js';
+import { SubmitTaskEvidenceUseCase } from '../../projects/application/use-cases/submit-task-evidence.use-case.js';
 import { SubmitTaskFormResponseUseCase } from '../../projects/application/use-cases/submit-task-form-response.use-case.js';
+import { UpdateProjectTaskUseCase } from '../../projects/application/use-cases/update-project-task.use-case.js';
 import { UpdateProjectUseCase } from '../../projects/application/use-cases/update-project.use-case.js';
 import { UpdateTaskStatusUseCase } from '../../projects/application/use-cases/update-task-status.use-case.js';
 import { UploadProjectEvidenceUseCase } from '../../projects/application/use-cases/upload-project-evidence.use-case.js';
@@ -656,8 +661,13 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
         { provide: UpdateProjectUseCase, useValue: {} },
         { provide: DeleteProjectUseCase, useValue: {} },
         { provide: CreateProjectTaskUseCase, useValue: {} },
+        { provide: CreateProjectTasksBulkUseCase, useValue: {} },
+        { provide: ListTasksUseCase, useValue: {} },
+        { provide: UpdateProjectTaskUseCase, useValue: {} },
         { provide: UpdateTaskStatusUseCase, useValue: {} },
         { provide: SubmitTaskFormResponseUseCase, useValue: {} },
+        { provide: SubmitTaskEvidenceUseCase, useValue: {} },
+        { provide: ListTaskSubmissionsUseCase, useValue: {} },
         { provide: DeleteProjectTaskUseCase, useValue: {} },
         { provide: UploadProjectEvidenceUseCase, useValue: {} },
         { provide: RotateProjectQrUseCase, useValue: {} },

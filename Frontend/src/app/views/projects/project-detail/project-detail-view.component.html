@@ -279,11 +279,11 @@
                 @if (permissions().canAssignTasks) {
                   <button
                     type="button"
-                    (click)="navigateToSection('resumen')"
+                    (click)="navigateToSection('tareas')"
                     class="w-full text-left px-3 py-2 text-xs text-ft-ink hover:bg-surface-container flex items-center gap-2 rounded-[6px] transition-colors cursor-pointer"
                   >
                     <span class="material-symbols-outlined text-[16px] text-primary">add_task</span>
-                    <span>Asignar tarea en campo</span>
+                    <span>Gestionar tareas y formularios</span>
                   </button>
                 }
                 @if (permissions().canUploadEvidence) {
@@ -426,148 +426,17 @@
               </article>
             </section>
 
-            <!-- Tareas operativas (asignación para ADMIN/SUPERVISOR; estado propio para TECH) -->
-            <section
-              class="ft-stagger-item bg-surface-container border border-surface-variant rounded-lg overflow-hidden"
-              [style.--stagger-index]="2"
-            >
-              <div
-                class="px-5 py-4 border-b border-surface-variant flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <h2 class="text-base font-bold text-ft-ink">Tareas en terreno</h2>
-                  <p class="text-xs text-ft-muted">
-                    @if (permissions().isTechnician) {
-                      Actualiza el estado de tus tareas asignadas y adjunta evidencias.
-                    } @else {
-                      Coordina y asigna el avance técnico de las cuadrillas en obra.
-                    }
-                  </p>
-                </div>
-                @if (permissions().canUploadEvidence) {
-                  <button
-                    type="button"
-                    (click)="navigateToSection('evidencias')"
-                    class="ft-btn-tactile px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border border-secondary/50 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer"
-                  >
-                    Subir evidencia
-                  </button>
-                }
-              </div>
-
-              <form
-                *appHasRole="['ADMIN', 'SUPERVISOR']"
-                [formGroup]="taskForm"
-                (ngSubmit)="submitNewTask()"
-                data-testid="create-task-form"
-                class="px-5 py-4 border-b border-surface-variant bg-surface-container-low grid grid-cols-1 md:grid-cols-12 gap-3"
-              >
-                <input
-                  formControlName="title"
-                  type="text"
-                  placeholder="Nueva tarea operativa..."
-                  class="ft-input-field ft-focus-ring md:col-span-5 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-[6px]"
-                />
-                <select
-                  formControlName="assignedToUserId"
-                  class="ft-input-field ft-focus-ring md:col-span-4 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs text-ft-ink rounded-[6px]"
-                >
-                  <option value="">Sin técnico específico</option>
-                  @for (member of currentProject.crewMembers; track member.userId) {
-                    <option [value]="member.userId">
-                      {{ member.fullName }} ({{ member.role }})
-                    </option>
-                  }
-                </select>
-                <button
-                  type="submit"
-                  [disabled]="creatingTask()"
-                  class="ft-btn-tactile md:col-span-3 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
-                >
-                  {{ creatingTask() ? 'Asignando...' : 'Asignar tarea' }}
-                </button>
-              </form>
-
-              @if (currentProject.tasks.length === 0) {
-                <div
-                  class="m-5 p-5 bg-surface-container-low/70 border border-dashed border-surface-variant rounded-[6px] text-sm text-ft-muted"
-                >
-                  No hay tareas registradas todavía para este proyecto.
-                </div>
-              } @else {
-                <div class="divide-y divide-surface-variant">
-                  @for (task of currentProject.tasks; track task.id) {
-                    <div
-                      class="ft-stagger-item ft-row-interactive px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      [style.--stagger-index]="$index"
-                    >
-                      <div class="min-w-0">
-                        <p class="text-sm font-semibold text-ft-ink">{{ task.title }}</p>
-                        @if (task.description) {
-                          <p class="text-xs text-ft-muted mt-0.5">{{ task.description }}</p>
-                        }
-                        <p class="text-[11px] font-mono text-secondary mt-1">
-                          Responsable: {{ task.assignedToName ?? 'Equipo general' }}
-                          @if ((task.formResponses?.length ?? 0) > 0) {
-                            · {{ task.formResponses?.length }} formulario(s)
-                          }
-                        </p>
-                      </div>
-
-                      <div class="flex flex-wrap items-center gap-2 shrink-0">
-                        @if (canUpdateTask(task)) {
-                          <select
-                            [value]="task.status"
-                            [disabled]="updatingTaskId() === task.id"
-                            (change)="onTaskStatusChange(task, $any($event.target).value)"
-                            aria-label="Estado de tarea"
-                            data-testid="select-task-status"
-                            class="ft-input-field ft-focus-ring bg-surface-container-lowest border border-surface-variant px-3 py-1.5 text-xs font-mono text-ft-ink rounded-[6px]"
-                          >
-                            <option value="PENDING">Pendiente</option>
-                            <option value="IN_PROGRESS">En progreso</option>
-                            <option value="COMPLETED">Completada</option>
-                          </select>
-                          <button
-                            type="button"
-                            (click)="openTaskFormModal(task)"
-                            data-testid="btn-task-form"
-                            class="ft-btn-tactile px-2.5 py-1.5 text-xs font-mono border border-primary-container/60 text-primary hover:bg-primary-container hover:text-surface-container-lowest rounded-[6px] cursor-pointer"
-                          >
-                            Formulario
-                          </button>
-                          <button
-                            type="button"
-                            (click)="openEvidenceForTask(task)"
-                            data-testid="btn-task-evidence"
-                            class="ft-btn-tactile px-2.5 py-1.5 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer"
-                          >
-                            Evidencia
-                          </button>
-                        } @else {
-                          <span
-                            class="px-2.5 py-1 text-xs font-mono border border-surface-variant text-ft-muted rounded-[6px]"
-                          >
-                            {{ taskStatusLabel(task.status) }}
-                          </span>
-                        }
-
-                        <button
-                          *appHasRole="'ADMIN'"
-                          type="button"
-                          (click)="deleteTask(task)"
-                          [disabled]="deletingTaskId() === task.id"
-                          data-testid="btn-delete-task"
-                          class="ft-btn-tactile px-2.5 py-1.5 text-xs font-mono border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-surface-container-lowest rounded-[6px] cursor-pointer disabled:opacity-60"
-                        >
-                          {{ deletingTaskId() === task.id ? '...' : 'Eliminar' }}
-                        </button>
-                      </div>
-                    </div>
-                  }
-                </div>
-              }
-            </section>
+            <!-- Tareas operativas con constructor de formularios dinámicos -->
+            <app-project-tasks-section
+              [projectId]="currentProject.id"
+              [initialTasks]="currentProject.tasks"
+              [assignableUsers]="currentProject.assignableUsers ?? currentProject.crewMembers"
+              [currentUserId]="currentActorUserId()"
+              [currentRole]="currentRole()"
+              [canManageTasks]="permissions().canAssignTasks"
+              [storagePolicy]="currentProject.storagePolicy"
+              (tasksChanged)="onTasksChanged()"
+            />
 
             <!-- Actas del proyecto + Actividad en campo -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -656,6 +525,19 @@
                 }
               </section>
             </div>
+          }
+
+          @case ('tareas') {
+            <app-project-tasks-section
+              [projectId]="currentProject.id"
+              [initialTasks]="currentProject.tasks"
+              [assignableUsers]="currentProject.assignableUsers ?? currentProject.crewMembers"
+              [currentUserId]="currentActorUserId()"
+              [currentRole]="currentRole()"
+              [canManageTasks]="permissions().canAssignTasks"
+              [storagePolicy]="currentProject.storagePolicy"
+              (tasksChanged)="onTasksChanged()"
+            />
           }
 
           @case ('cuadrillas') {
@@ -924,8 +806,7 @@
                 <div class="bg-surface-container border border-surface-variant p-6 rounded-lg">
                   <h2 class="text-base font-bold text-ft-ink mb-1">Cargar evidencia en campo</h2>
                   <p class="text-xs text-ft-muted mb-4">
-                    Adjunta fotografías o soportes técnicos del avance (WEBP, JPG, PNG o PDF, máx.
-                    10 MB).
+                    Adjunta fotografías o soportes técnicos del avance (WEBP, JPG, PNG o PDF).
                   </p>
                   <form
                     [formGroup]="evidenceForm"

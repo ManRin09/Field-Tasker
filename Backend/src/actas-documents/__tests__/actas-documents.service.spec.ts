@@ -431,6 +431,7 @@ describe('ActasDocumentsService', () => {
       }),
     ).rejects.toBeInstanceOf(UnsupportedFileTypeError);
 
+    // Without a per-file policy limit, a 20 MB file is rejected only by available tenant storage quota (5000 B here)
     await expect(
       service.uploadFiles(admin, {
         files: [
@@ -438,6 +439,20 @@ describe('ActasDocumentsService', () => {
             originalName: 'huge.pdf',
             mimeType: 'application/pdf',
             sizeBytes: 20 * 1024 * 1024,
+            buffer: Buffer.from('x'),
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(StorageQuotaExceededError);
+
+    // Exceeding the technical server safety cap raises FileSizeLimitExceededError
+    await expect(
+      service.uploadFiles(admin, {
+        files: [
+          {
+            originalName: 'safety-overflow.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 2 * 1024 * 1024 * 1024,
             buffer: Buffer.from('x'),
           },
         ],

@@ -37,6 +37,10 @@ export interface DocumentFileDto {
   readonly disk: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  readonly originalSizeBytes?: number;
+  readonly savedBytes?: number;
+  readonly isCompressed?: boolean;
+  readonly compressionEncoding?: string | null;
   readonly taskId: string | null;
   readonly evidenceId: string | null;
   readonly uploadedById: string | null;
@@ -59,7 +63,8 @@ export interface UploadedBinaryFileInput {
   readonly originalName: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
-  readonly buffer: Buffer;
+  readonly tempFilePath?: string;
+  readonly buffer?: Buffer;
 }
 
 export interface RegisterTaskEvidenceFileInput {

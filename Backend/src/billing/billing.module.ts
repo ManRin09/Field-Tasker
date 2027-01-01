@@ -1,5 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { ProjectsModule } from '../projects/projects.module.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { CreateCheckoutIntentUseCase } from './application/use-cases/create-checkout-intent.use-case.js';
 import { GetCheckoutStatusUseCase } from './application/use-cases/get-checkout-status.use-case.js';
 import { ProcessWompiWebhookUseCase } from './application/use-cases/process-wompi-webhook.use-case.js';
@@ -34,7 +35,7 @@ import { SubscriptionsController } from './presentation/controllers/subscription
 import { WompiWebhooksController } from './presentation/controllers/wompi-webhooks.controller.js';
 
 @Module({
-  imports: [forwardRef(() => ProjectsModule)],
+  imports: [StorageModule, forwardRef(() => ProjectsModule)],
   controllers: [
     BillingController,
     SubscriptionsController,
