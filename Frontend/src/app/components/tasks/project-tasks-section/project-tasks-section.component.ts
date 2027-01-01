@@ -13,6 +13,7 @@ import { finalize } from 'rxjs';
 import { ApiRequestError, UserRole } from '../../../core/models/auth.model';
 import {
   ProjectCrewMember,
+  ProjectSettingsConfig,
   ProjectTaskItem,
   ProjectTaskStatus,
   TaskPriority,
@@ -43,6 +44,7 @@ export class ProjectTasksSectionComponent {
   readonly currentRole = input<UserRole | null>(null);
   readonly canManageTasks = input<boolean>(false);
   readonly storagePolicy = input<StoragePolicySettings | undefined>(undefined);
+  readonly projectSettings = input<ProjectSettingsConfig | undefined>(undefined);
 
   readonly tasksChanged = output<void>();
 

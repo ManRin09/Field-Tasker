@@ -17,11 +17,14 @@ import {
   ProjectEvidenceItem,
   ProjectInvitePreview,
   ProjectInviteQrJsonResponse,
+  ProjectMemberLocation,
+  ProjectSettingsResponse,
   ProjectSummary,
   ProjectTaskFormResponse,
   ProjectTaskItem,
   ProjectTaskStatus,
   RedeemInviteResponse,
+  ReportMemberLocationPayload,
   RotateQrInviteResponse,
   SubmitTaskFormResponsePayload,
   TaskDetail,
@@ -54,6 +57,31 @@ export class ProjectsService {
   getProjectDetail(projectId: string): Observable<ProjectDetail> {
     return this.http.get<ProjectDetail>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}`,
+    );
+  }
+
+  getProjectSettings(projectId: string): Observable<ProjectSettingsResponse> {
+    return this.http.get<ProjectSettingsResponse>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/settings`,
+      { context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true) },
+    );
+  }
+
+  reportMyLocation(
+    projectId: string,
+    payload: ReportMemberLocationPayload,
+  ): Observable<ProjectMemberLocation> {
+    return this.http.post<ProjectMemberLocation>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/locations/me`,
+      payload,
+      { context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true) },
+    );
+  }
+
+  listTeamLocations(projectId: string): Observable<readonly ProjectMemberLocation[]> {
+    return this.http.get<readonly ProjectMemberLocation[]>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/locations`,
+      { context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true) },
     );
   }
 

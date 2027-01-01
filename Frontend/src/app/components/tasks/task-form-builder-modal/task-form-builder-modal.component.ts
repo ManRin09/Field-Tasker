@@ -13,6 +13,7 @@ import { finalize } from 'rxjs';
 import { ApiRequestError, UserRole } from '../../../core/models/auth.model';
 import {
   ProjectCrewMember,
+  ProjectSettingsConfig,
   ProjectTaskItem,
   ProjectTaskStatus,
   TaskFormFieldPayload,
@@ -78,6 +79,37 @@ export class TaskFormBuilderModalComponent {
   readonly assignableUsers = input<readonly ProjectCrewMember[]>([]);
   readonly task = input<ProjectTaskItem | null>(null);
   readonly storagePolicy = input<StoragePolicySettings | undefined>(undefined);
+  readonly projectSettings = input<ProjectSettingsConfig | undefined>(undefined);
+
+  protected readonly activePhotoLimitMb = computed<number | null>(() => {
+    const tenantLimit =
+      this.storagePolicy()?.perFileLimitEnabled && this.storagePolicy()?.perFileMaxSizeMb
+        ? this.storagePolicy()!.perFileMaxSizeMb!
+        : null;
+    const projectLimit =
+      this.projectSettings()?.photoLimitEnabled && this.projectSettings()?.photoMaxSizeMb
+        ? this.projectSettings()!.photoMaxSizeMb!
+        : null;
+    if (tenantLimit !== null && projectLimit !== null) {
+      return Math.min(tenantLimit, projectLimit);
+    }
+    return tenantLimit ?? projectLimit;
+  });
+
+  protected readonly activeFileLimitMb = computed<number | null>(() => {
+    const tenantLimit =
+      this.storagePolicy()?.perFileLimitEnabled && this.storagePolicy()?.perFileMaxSizeMb
+        ? this.storagePolicy()!.perFileMaxSizeMb!
+        : null;
+    const projectLimit =
+      this.projectSettings()?.fileLimitEnabled && this.projectSettings()?.fileMaxSizeMb
+        ? this.projectSettings()!.fileMaxSizeMb!
+        : null;
+    if (tenantLimit !== null && projectLimit !== null) {
+      return Math.min(tenantLimit, projectLimit);
+    }
+    return tenantLimit ?? projectLimit;
+  });
 
   readonly closed = output<void>();
   readonly saved = output<ProjectTaskItem>();

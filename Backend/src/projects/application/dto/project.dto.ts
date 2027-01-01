@@ -6,6 +6,7 @@ import type {
   ProjectLocationInfo,
   ProjectPendingMember,
   ProjectRecord,
+  ProjectSettingsConfig,
   ProjectStatus,
   ProjectTaskItem,
   ProjectTaskStatus,
@@ -15,6 +16,7 @@ import type {
   TaskFormFieldDefinition,
   TaskPriority,
 } from '../../domain/entities/project.entity.js';
+import { DEFAULT_PROJECT_SETTINGS } from '../../domain/entities/project.entity.js';
 import type { StoragePolicySettings } from '../../../storage/domain/entities/storage-settings.entity.js';
 import type { RawTaskFormFieldInput } from '../../domain/validators/task-form.validator.js';
 
@@ -79,6 +81,7 @@ export interface ProjectDetailDto {
   readonly evidences: readonly ProjectEvidenceItem[];
   readonly activities: readonly ProjectActivityItem[];
   readonly tenantContext: ProjectTenantContext;
+  readonly settings?: ProjectSettingsConfig;
   readonly storagePolicy?: StoragePolicySettings;
   readonly permissions: ProjectPermissionsDto;
   readonly createdAt: string;
@@ -100,6 +103,10 @@ export interface CreateProjectInputDto {
   readonly city?: string;
   readonly country?: string;
   readonly referenceNotes?: string;
+  readonly projectLocationEnabled?: boolean;
+  readonly projectLatitude?: number | null;
+  readonly projectLongitude?: number | null;
+  readonly projectAddress?: string;
 }
 
 export interface UpdateProjectInputDto {
@@ -113,6 +120,37 @@ export interface UpdateProjectInputDto {
   readonly country?: string;
   readonly referenceNotes?: string;
   readonly lastActaCode?: string | null;
+  readonly fileLimitEnabled?: boolean;
+  readonly fileMaxSizeMb?: number | null;
+  readonly photoLimitEnabled?: boolean;
+  readonly photoMaxSizeMb?: number | null;
+  readonly projectLocationEnabled?: boolean;
+  readonly projectLatitude?: number | null;
+  readonly projectLongitude?: number | null;
+  readonly projectAddress?: string;
+  readonly teamLocationTrackingEnabled?: boolean;
+}
+
+export interface ProjectSettingsDto extends ProjectSettingsConfig {
+  readonly projectId: string;
+  readonly description: string;
+}
+
+export interface ProjectMemberLocationDto {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly role: ProjectUserRole;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy: number | null;
+  readonly recordedAt: string;
+}
+
+export interface ReportMemberLocationInputDto {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy?: number | null;
 }
 
 export interface CreateProjectTaskInputDto {
@@ -166,6 +204,7 @@ export interface TaskDetailDto extends ProjectTaskItem {
   readonly fields: readonly TaskFormFieldDefinition[];
   readonly submissionsCount: number;
   readonly storagePolicy?: StoragePolicySettings;
+  readonly projectSettings?: ProjectSettingsConfig;
 }
 
 export interface UpdateTaskStatusInputDto {
@@ -412,6 +451,15 @@ export function mapProjectDetail(
       subscriptionStatus: permissions.canManageBilling
         ? project.tenantContext.subscriptionStatus
         : null,
+    },
+    settings: project.settings ?? {
+      ...DEFAULT_PROJECT_SETTINGS,
+      projectLocationEnabled:
+        project.location.latitude !== null &&
+        project.location.longitude !== null,
+      projectLatitude: project.location.latitude,
+      projectLongitude: project.location.longitude,
+      projectAddress: project.location.address,
     },
     permissions,
     createdAt: project.createdAt,

@@ -15,6 +15,8 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { catchError, combineLatest, filter, finalize, forkJoin, of, startWith } from 'rxjs';
 import { ActasFileExplorerComponent } from '../../../components/actas/actas-file-explorer/actas-file-explorer.component';
 import { PlanUsageBarComponent } from '../../../components/billing/plan-usage-bar/plan-usage-bar.component';
+import { LeafletLocationMapComponent } from '../../../components/maps/leaflet-location-map/leaflet-location-map.component';
+import { ProjectSettingsSectionComponent } from '../../../components/projects/project-settings-section/project-settings-section.component';
 import { ProjectTasksSectionComponent } from '../../../components/tasks/project-tasks-section/project-tasks-section.component';
 import {
   ApiRequestError,
@@ -28,12 +30,14 @@ import {
   ProjectActaItem,
   ProjectCrewMember,
   ProjectDetail,
+  ProjectMemberLocation,
   ProjectPendingMember,
   ProjectStatus,
   ProjectTaskItem,
   ProjectTaskStatus,
 } from '../../../models/project-detail.model';
 import { EntitlementsService } from '../../../services/entitlements.service';
+import { GeolocationRequestError, GeolocationService } from '../../../services/geolocation.service';
 import { ProjectsService } from '../../../services/projects.service';
 
 export type ProjectSectionKey =
@@ -112,6 +116,8 @@ function isLocalOrInvalidInviteUrl(rawUrl: string): boolean {
     PlanUsageBarComponent,
     ActasFileExplorerComponent,
     ProjectTasksSectionComponent,
+    ProjectSettingsSectionComponent,
+    LeafletLocationMapComponent,
   ],
   templateUrl: './project-detail-view.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -122,6 +128,7 @@ export class ProjectDetailViewComponent {
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly projectsService = inject(ProjectsService);
+  private readonly geolocationService = inject(GeolocationService);
   private readonly entitlementsService = inject(EntitlementsService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
@@ -155,6 +162,10 @@ export class ProjectDetailViewComponent {
   protected readonly savingSettings = signal(false);
   protected readonly deletingProject = signal(false);
   protected readonly processingMemberId = signal<string | null>(null);
+  protected readonly locationTrackingNotice = signal<string | null>(null);
+  protected readonly teamLocations = signal<readonly ProjectMemberLocation[]>([]);
+  protected readonly loadingTeamLocations = signal(false);
+  private reportedLocationProjectId: string | null = null;
   protected readonly selectedActaPdf = signal<{
     readonly code: string;
     readonly title: string;
@@ -733,6 +744,29 @@ export class ProjectDetailViewComponent {
       });
   }
 
+  protected onProjectSettingsUpdated(updated: ProjectDetail): void {
+    this.project.set(updated);
+    this.patchSettingsForm(updated);
+    if (!updated.settings?.teamLocationTrackingEnabled) {
+      this.teamLocations.set([]);
+    }
+  }
+
+  protected loadTeamLocations(projectId?: string): void {
+    const targetId = projectId ?? this.project()?.id;
+    if (!targetId) {
+      return;
+    }
+    this.loadingTeamLocations.set(true);
+    this.projectsService
+      .listTeamLocations(targetId)
+      .pipe(
+        catchError(() => of([] as readonly ProjectMemberLocation[])),
+        finalize(() => this.loadingTeamLocations.set(false)),
+      )
+      .subscribe((locations) => this.teamLocations.set(locations));
+  }
+
   protected deleteCurrentProject(): void {
     const current = this.project();
     if (!current || !this.permissions().canDeleteProject || this.deletingProject()) {
@@ -1066,6 +1100,7 @@ export class ProjectDetailViewComponent {
           this.qrError.set(null);
           this.patchSettingsForm(project);
           this.viewState.set('READY');
+          this.handleAutomaticLocationTracking(project, profile.role);
         },
         error: (error: unknown) => {
           this.project.set(null);
@@ -1144,6 +1179,41 @@ export class ProjectDetailViewComponent {
   private clearActionBanners(): void {
     this.actionFeedback.set(null);
     this.actionError.set(null);
+  }
+
+  private handleAutomaticLocationTracking(project: ProjectDetail, role: UserRole): void {
+    this.locationTrackingNotice.set(null);
+    if (!project.settings?.teamLocationTrackingEnabled) {
+      this.reportedLocationProjectId = null;
+      this.teamLocations.set([]);
+      return;
+    }
+
+    if ((role === 'ADMIN' || role === 'SUPERVISOR') && this.activeSection() === 'ubicacion') {
+      this.loadTeamLocations(project.id);
+    }
+
+    if (
+      (role === 'TECH' || role === 'SUPERVISOR') &&
+      this.reportedLocationProjectId !== project.id
+    ) {
+      this.reportedLocationProjectId = project.id;
+      void this.geolocationService
+        .getCurrentPosition()
+        .then((coords) => {
+          this.projectsService
+            .reportMyLocation(project.id, coords)
+            .pipe(catchError(() => of(null)))
+            .subscribe();
+        })
+        .catch((error: unknown) => {
+          this.locationTrackingNotice.set(
+            error instanceof GeolocationRequestError
+              ? 'No se pudo compartir tu ubicación automáticamente. Puedes seguir usando tus tareas con normalidad.'
+              : 'Permiso de ubicación no disponible. Puedes continuar trabajando en tus tareas.',
+          );
+        });
+    }
   }
 
   private measureSidebarIndicator(

@@ -506,3 +506,69 @@
     margin-left: -8px;
   }
 }
+
+/* Leaflet dark-theme overrides (OpenStreetMap tiles + custom divIcon pins) */
+.ft-leaflet-map {
+  z-index: 1;
+  background-color: var(--color-surface-container-lowest);
+}
+
+.ft-leaflet-map .leaflet-popup-content-wrapper,
+.ft-leaflet-map .leaflet-popup-tip {
+  background-color: #102034;
+  color: #f1f5f9;
+  border: 1px solid #26364a;
+}
+
+.ft-leaflet-map .leaflet-popup-content {
+  margin: 10px 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ft-leaflet-map .leaflet-control-attribution {
+  background: rgba(3, 20, 39, 0.82);
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.ft-leaflet-map .leaflet-control-attribution a {
+  color: #89ceff;
+}
+
+.ft-map-project-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  background: #f97316;
+  color: #031427;
+  border: 2px solid #f1f5f9;
+  font-weight: 700;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.ft-map-member-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: #0b1c30;
+  color: #89ceff;
+  border: 2px solid #0ea5e9;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.ft-map-member-pin--sup {
+  color: #ffb690;
+  border-color: #f97316;
+}

@@ -270,6 +270,7 @@
     [assignableUsers]="assignableUsers()"
     [task]="editingTask()"
     [storagePolicy]="storagePolicy()"
+    [projectSettings]="projectSettings()"
     (closed)="closeBuilderModal()"
     (saved)="onTaskSaved($event)"
   />
@@ -281,6 +282,7 @@
     [task]="activeTask"
     [canSubmit]="canRespondToTask(activeTask)"
     [storagePolicy]="storagePolicy()"
+    [projectSettings]="projectSettings()"
     (closed)="closeSubmissionModal()"
     (submitted)="onEvidenceSubmitted()"
   />

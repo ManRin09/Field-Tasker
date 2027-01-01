@@ -43,6 +43,8 @@ import {
 import type {
   JoinProjectByInviteResponseDto,
   ProjectDetailDto,
+  ProjectMemberLocationDto,
+  ProjectSettingsDto,
   ProjectSummaryDto,
   ProjectTaskSummaryDto,
 } from '../../application/dto/project.dto.js';
@@ -51,10 +53,12 @@ import { CreateProjectUseCase } from '../../application/use-cases/create-project
 import { DeleteProjectTaskUseCase } from '../../application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../../application/use-cases/get-project-detail.use-case.js';
+import { GetProjectSettingsUseCase } from '../../application/use-cases/get-project-settings.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../application/use-cases/list-projects.use-case.js';
 import { ListTaskSubmissionsUseCase } from '../../application/use-cases/list-task-submissions.use-case.js';
 import { ListTasksUseCase } from '../../application/use-cases/list-tasks.use-case.js';
+import { ManageProjectLocationsUseCase } from '../../application/use-cases/manage-project-locations.use-case.js';
 import {
   ManageProjectMembersUseCase,
   type RemoveProjectMemberResult,
@@ -83,6 +87,7 @@ import {
   JoinProjectByInviteRequestDto,
   ListProjectsQueryDto,
   ListProjectTasksQueryDto,
+  ReportMemberLocationRequestDto,
   SubmitTaskFormResponseRequestDto,
   UpdateProjectMemberActiveRequestDto,
   UpdateProjectMemberRoleRequestDto,
@@ -123,6 +128,8 @@ export class ProjectsController {
     private readonly rotateProjectQrUseCase: RotateProjectQrUseCase,
     private readonly joinProjectByInviteUseCase: JoinProjectByInviteUseCase,
     private readonly manageProjectMembersUseCase: ManageProjectMembersUseCase,
+    private readonly getProjectSettingsUseCase: GetProjectSettingsUseCase,
+    private readonly manageProjectLocationsUseCase: ManageProjectLocationsUseCase,
     private readonly entitlementsService: EntitlementsService,
     private readonly qrCodeService: QrCodeService,
     private readonly jwtTokenStrategy: JwtTokenStrategy,
@@ -268,6 +275,19 @@ export class ProjectsController {
     }
   }
 
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
+  @Get(':id/settings')
+  async getProjectSettings(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<ProjectSettingsDto> {
+    try {
+      return await this.getProjectSettingsUseCase.execute(actor, id);
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
   @Roles(UserRole.ADMIN)
   @Patch(':id/settings')
   async updateProjectSettings(
@@ -280,6 +300,41 @@ export class ProjectsController {
         actor,
         id,
         body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.TECH, UserRole.SUPERVISOR)
+  @Post(':id/locations/me')
+  @HttpCode(HttpStatus.OK)
+  async reportOwnLocation(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: ReportMemberLocationRequestDto,
+  ): Promise<ProjectMemberLocationDto> {
+    try {
+      return await this.manageProjectLocationsUseCase.reportOwnLocation(
+        actor,
+        id,
+        body.toApplicationDto(),
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
+  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
+  @Get(':id/locations')
+  async listTeamLocations(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<readonly ProjectMemberLocationDto[]> {
+    try {
+      return await this.manageProjectLocationsUseCase.listTeamLocations(
+        actor,
+        id,
       );
     } catch (error) {
       this.rethrowDomainError(error);

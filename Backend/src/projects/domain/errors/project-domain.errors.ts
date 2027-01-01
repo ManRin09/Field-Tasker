@@ -105,3 +105,10 @@ export class DuplicateClientGeneratedIdError extends Error {
     this.name = 'DuplicateClientGeneratedIdError';
   }
 }
+
+export class InvalidProjectSettingsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidProjectSettingsError';
+  }
+}

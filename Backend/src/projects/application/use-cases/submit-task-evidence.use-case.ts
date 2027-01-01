@@ -141,12 +141,37 @@ export class SubmitTaskEvidenceUseCase {
         ? await this.storageSettingsService.getSettings(actor.tenantId)
         : { ...DEFAULT_STORAGE_SETTINGS };
 
-      const perFileMaxBytes =
+      const tenantPerFileMaxBytes =
         settings.perFileLimitEnabled &&
         settings.perFileMaxSizeMb !== null &&
         settings.perFileMaxSizeMb > 0
           ? settings.perFileMaxSizeMb * 1024 * 1024
           : null;
+
+      const projectFileMaxBytes =
+        project.settings?.fileLimitEnabled &&
+        project.settings.fileMaxSizeMb !== null &&
+        project.settings.fileMaxSizeMb > 0
+          ? project.settings.fileMaxSizeMb * 1024 * 1024
+          : null;
+
+      const projectPhotoMaxBytes =
+        project.settings?.photoLimitEnabled &&
+        project.settings.photoMaxSizeMb !== null &&
+        project.settings.photoMaxSizeMb > 0
+          ? project.settings.photoMaxSizeMb * 1024 * 1024
+          : null;
+
+      const minLimit = (a: number | null, b: number | null): number | null => {
+        if (a !== null && b !== null) return Math.min(a, b);
+        return a ?? b;
+      };
+
+      const fileMaxBytes = minLimit(tenantPerFileMaxBytes, projectFileMaxBytes);
+      const photoMaxBytes = minLimit(
+        tenantPerFileMaxBytes,
+        projectPhotoMaxBytes,
+      );
 
       const validation = validateTaskSubmission(
         task.fields ?? [],
@@ -154,7 +179,8 @@ export class SubmitTaskEvidenceUseCase {
         input.files,
         {
           safetyMaxBytes: getUploadSafetyMaxBytes(),
-          perFileMaxBytes,
+          fileMaxBytes,
+          photoMaxBytes,
         },
       );
 

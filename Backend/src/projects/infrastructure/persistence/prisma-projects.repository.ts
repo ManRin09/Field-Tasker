@@ -7,6 +7,7 @@ import {
 import {
   Prisma,
   type Project as PrismaProjectModel,
+  type ProjectSettings as PrismaProjectSettingsModel,
   ProjectMemberStatus,
   ProjectStatus as PrismaProjectStatus,
   SubscriptionStatus,
@@ -26,27 +27,30 @@ import {
 } from '../../../project-invites/utils/invite-code.util.js';
 import { toBillingPlanCode } from '../../../billing/domain/constants/plan-limits.js';
 import { PrismaService } from '../../../shared/prisma/prisma.service.js';
-import type {
-  InvitedCrewRole,
-  ProjectActaItem,
-  ProjectActivityItem,
-  ProjectCrewMember,
-  ProjectEvidenceItem,
-  ProjectInviteMatch,
-  ProjectPendingMember,
-  ProjectRecord,
-  ProjectStatus,
-  ProjectTaskFormResponse,
-  ProjectTaskItem,
-  ProjectTaskStatus,
-  ProjectTenantContext,
-  ProjectUserRole,
-  TaskFormFieldConfig,
-  TaskFormFieldDefinition,
-  TaskFormFieldType,
-  TaskPriority,
-  TaskSubmissionFileItem,
-  TaskSubmissionRecord,
+import {
+  DEFAULT_PROJECT_SETTINGS,
+  type InvitedCrewRole,
+  type ProjectActaItem,
+  type ProjectActivityItem,
+  type ProjectCrewMember,
+  type ProjectEvidenceItem,
+  type ProjectInviteMatch,
+  type ProjectMemberLocationRecord,
+  type ProjectPendingMember,
+  type ProjectRecord,
+  type ProjectSettingsConfig,
+  type ProjectStatus,
+  type ProjectTaskFormResponse,
+  type ProjectTaskItem,
+  type ProjectTaskStatus,
+  type ProjectTenantContext,
+  type ProjectUserRole,
+  type TaskFormFieldConfig,
+  type TaskFormFieldDefinition,
+  type TaskFormFieldType,
+  type TaskPriority,
+  type TaskSubmissionFileItem,
+  type TaskSubmissionRecord,
 } from '../../domain/entities/project.entity.js';
 import {
   DuplicateClientGeneratedIdError,
@@ -104,6 +108,7 @@ type PrismaSubmissionWithFiles = PrismaTaskSubmissionModel & {
 type PrismaProjectWithMembers = PrismaProjectModel & {
   members?: readonly PrismaProjectMemberWithUser[];
   tasks?: readonly PrismaTaskWithRelations[];
+  settings?: PrismaProjectSettingsModel | null;
 };
 
 const TASK_RELATIONS_INCLUDE = {
@@ -142,6 +147,7 @@ const PROJECT_MEMBERS_INCLUDE = {
     include: TASK_RELATIONS_INCLUDE,
     orderBy: { createdAt: 'desc' as const },
   },
+  settings: true,
 } satisfies Prisma.ProjectInclude;
 
 function isPrismaUniqueViolation(error: unknown): boolean {
@@ -407,6 +413,11 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     const [tenantContext, tenantUsers] = await this.loadTenantData(input.tenantId);
 
     const code = generateProjectCode();
+    const initialSettings = input.settings;
+    const hasInitialSettings =
+      initialSettings !== undefined &&
+      typeof this.prisma.projectSettings?.upsert === 'function';
+
     const created = await this.prisma.project.create({
       data: {
         tenantId: input.tenantId,
@@ -424,6 +435,29 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         referenceNotes: input.location.referenceNotes,
         qrInviteCode: generateQrInviteCode(code),
         invitePlateCode: generateRandomPlateCode(),
+        ...(hasInitialSettings
+          ? {
+              settings: {
+                create: {
+                  tenantId: input.tenantId,
+                  fileLimitEnabled:
+                    initialSettings.fileLimitEnabled ?? false,
+                  fileMaxSizeMb: initialSettings.fileMaxSizeMb ?? null,
+                  photoLimitEnabled:
+                    initialSettings.photoLimitEnabled ?? false,
+                  photoMaxSizeMb: initialSettings.photoMaxSizeMb ?? null,
+                  projectLocationEnabled:
+                    initialSettings.projectLocationEnabled ?? false,
+                  projectLatitude: initialSettings.projectLatitude ?? null,
+                  projectLongitude: initialSettings.projectLongitude ?? null,
+                  projectAddress:
+                    initialSettings.projectAddress ?? input.location.address,
+                  teamLocationTrackingEnabled:
+                    initialSettings.teamLocationTrackingEnabled ?? false,
+                },
+              },
+            }
+          : {}),
       },
       include: PROJECT_MEMBERS_INCLUDE,
     });
@@ -464,6 +498,61 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
           ? 100
           : undefined;
 
+    if (
+      data.settings &&
+      typeof this.prisma.projectSettings?.upsert === 'function'
+    ) {
+      await this.prisma.projectSettings.upsert({
+        where: { projectId: existing.id },
+        create: {
+          tenantId,
+          projectId: existing.id,
+          fileLimitEnabled: data.settings.fileLimitEnabled ?? false,
+          fileMaxSizeMb: data.settings.fileMaxSizeMb ?? null,
+          photoLimitEnabled: data.settings.photoLimitEnabled ?? false,
+          photoMaxSizeMb: data.settings.photoMaxSizeMb ?? null,
+          projectLocationEnabled: data.settings.projectLocationEnabled ?? false,
+          projectLatitude: data.settings.projectLatitude ?? null,
+          projectLongitude: data.settings.projectLongitude ?? null,
+          projectAddress: data.settings.projectAddress ?? existing.address,
+          teamLocationTrackingEnabled:
+            data.settings.teamLocationTrackingEnabled ?? false,
+        },
+        update: {
+          ...(data.settings.fileLimitEnabled !== undefined
+            ? { fileLimitEnabled: data.settings.fileLimitEnabled }
+            : {}),
+          ...(data.settings.fileMaxSizeMb !== undefined
+            ? { fileMaxSizeMb: data.settings.fileMaxSizeMb }
+            : {}),
+          ...(data.settings.photoLimitEnabled !== undefined
+            ? { photoLimitEnabled: data.settings.photoLimitEnabled }
+            : {}),
+          ...(data.settings.photoMaxSizeMb !== undefined
+            ? { photoMaxSizeMb: data.settings.photoMaxSizeMb }
+            : {}),
+          ...(data.settings.projectLocationEnabled !== undefined
+            ? { projectLocationEnabled: data.settings.projectLocationEnabled }
+            : {}),
+          ...(data.settings.projectLatitude !== undefined
+            ? { projectLatitude: data.settings.projectLatitude }
+            : {}),
+          ...(data.settings.projectLongitude !== undefined
+            ? { projectLongitude: data.settings.projectLongitude }
+            : {}),
+          ...(data.settings.projectAddress !== undefined
+            ? { projectAddress: data.settings.projectAddress }
+            : {}),
+          ...(data.settings.teamLocationTrackingEnabled !== undefined
+            ? {
+                teamLocationTrackingEnabled:
+                  data.settings.teamLocationTrackingEnabled,
+              }
+            : {}),
+        },
+      });
+    }
+
     const updated = await this.prisma.project.update({
       where: { id: existing.id },
       data: {
@@ -481,6 +570,8 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         ...(data.address !== undefined ? { address: data.address.trim() } : {}),
         ...(data.city !== undefined ? { city: data.city.trim() } : {}),
         ...(data.country !== undefined ? { country: data.country.trim() } : {}),
+        ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
+        ...(data.longitude !== undefined ? { longitude: data.longitude } : {}),
         ...(data.referenceNotes !== undefined
           ? { referenceNotes: data.referenceNotes.trim() }
           : {}),
@@ -1820,6 +1911,130 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     };
   }
 
+  async upsertMemberLocationInTenant(
+    projectId: string,
+    tenantId: string,
+    userId: string,
+    input: {
+      readonly latitude: number;
+      readonly longitude: number;
+      readonly accuracy: number | null;
+    },
+  ): Promise<ProjectMemberLocationRecord | null> {
+    const project = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!project) {
+      return null;
+    }
+
+    const now = new Date();
+    const row = await this.prisma.projectMemberLocation.upsert({
+      where: {
+        projectId_userId: {
+          projectId: project.id,
+          userId,
+        },
+      },
+      create: {
+        tenantId,
+        projectId: project.id,
+        userId,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        accuracy: input.accuracy,
+        recordedAt: now,
+      },
+      update: {
+        latitude: input.latitude,
+        longitude: input.longitude,
+        accuracy: input.accuracy,
+        recordedAt: now,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    return {
+      userId: row.user.id,
+      fullName: row.user.fullName,
+      email: row.user.email,
+      role: row.user.role as ProjectUserRole,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracy: row.accuracy,
+      recordedAt: row.recordedAt.toISOString(),
+    };
+  }
+
+  async listActiveTeamLocationsInTenant(
+    projectId: string,
+    tenantId: string,
+  ): Promise<readonly ProjectMemberLocationRecord[]> {
+    const project = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!project) {
+      return [];
+    }
+
+    const rows = await this.prisma.projectMemberLocation.findMany({
+      where: {
+        tenantId,
+        projectId: project.id,
+        user: {
+          isActive: true,
+          role: { in: [UserRole.TECH, UserRole.SUPERVISOR] },
+          projectMemberships: {
+            some: {
+              projectId: project.id,
+              status: ProjectMemberStatus.APPROVED,
+              isActive: true,
+            },
+          },
+        },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+      orderBy: { recordedAt: 'desc' },
+    });
+
+    return rows.map((row) => ({
+      userId: row.user.id,
+      fullName: row.user.fullName,
+      email: row.user.email,
+      role: row.user.role as ProjectUserRole,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      accuracy: row.accuracy,
+      recordedAt: row.recordedAt.toISOString(),
+    }));
+  }
+
   private ensureArtifacts(projectId: string): RuntimeProjectArtifacts {
     let artifacts = this.artifactsByProjectId.get(projectId);
     if (!artifacts) {
@@ -1920,6 +2135,26 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     }
 
     const dbTasks = row.tasks ? row.tasks.map(mapTaskRow) : null;
+    const mappedSettings: ProjectSettingsConfig = row.settings
+      ? {
+          fileLimitEnabled: row.settings.fileLimitEnabled,
+          fileMaxSizeMb: row.settings.fileMaxSizeMb,
+          photoLimitEnabled: row.settings.photoLimitEnabled,
+          photoMaxSizeMb: row.settings.photoMaxSizeMb,
+          projectLocationEnabled: row.settings.projectLocationEnabled,
+          projectLatitude: row.settings.projectLatitude,
+          projectLongitude: row.settings.projectLongitude,
+          projectAddress: row.settings.projectAddress,
+          teamLocationTrackingEnabled: row.settings.teamLocationTrackingEnabled,
+        }
+      : {
+          ...DEFAULT_PROJECT_SETTINGS,
+          projectLocationEnabled:
+            row.latitude !== null && row.longitude !== null,
+          projectLatitude: row.latitude,
+          projectLongitude: row.longitude,
+          projectAddress: row.address,
+        };
 
     return {
       id: row.id,
@@ -1934,11 +2169,15 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       qrInviteCode: row.qrInviteCode,
       invitePlateCode: row.invitePlateCode,
       location: {
-        address: row.address,
+        address: mappedSettings.projectAddress || row.address,
         city: row.city,
         country: row.country,
-        latitude: row.latitude,
-        longitude: row.longitude,
+        latitude: mappedSettings.projectLocationEnabled
+          ? (mappedSettings.projectLatitude ?? row.latitude)
+          : null,
+        longitude: mappedSettings.projectLocationEnabled
+          ? (mappedSettings.projectLongitude ?? row.longitude)
+          : null,
         referenceNotes: row.referenceNotes,
       },
       assignedMemberIds: approvedMembers
@@ -1952,6 +2191,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       evidences: artifacts ? [...artifacts.evidences] : [],
       activities: artifacts ? [...artifacts.activities] : [],
       tenantContext,
+      settings: mappedSettings,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

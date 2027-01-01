@@ -13,6 +13,7 @@ import {
 } from '../../../storage/domain/errors/storage-domain.errors.js';
 import {
   DuplicateClientGeneratedIdError,
+  InvalidProjectSettingsError,
   InvalidTaskAssigneeError,
   InvalidTaskStatusTransitionError,
   InviteEmailAlreadyRegisteredError,
@@ -31,6 +32,7 @@ import {
 export function rethrowProjectDomainError(error: unknown): never {
   if (
     error instanceof InvalidTaskStatusTransitionError ||
+    error instanceof InvalidProjectSettingsError ||
     error instanceof TaskFormValidationError ||
     error instanceof InvalidTaskAssigneeError ||
     error instanceof InvalidStorageSettingsError ||

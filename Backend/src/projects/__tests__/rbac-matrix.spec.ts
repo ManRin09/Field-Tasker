@@ -680,6 +680,18 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
         ).toBe(true);
       }
     }
+
+    // Settings read & team location list -> ADMIN & SUPERVISOR allowed, TECH 403
+    for (const handler of ['getProjectSettings', 'listTeamLocations']) {
+      expect(guard.canActivate(createControllerGuardContext(ProjectsController, handler, 'ADMIN'))).toBe(true);
+      expect(guard.canActivate(createControllerGuardContext(ProjectsController, handler, 'SUPERVISOR'))).toBe(true);
+      expect(() => guard.canActivate(createControllerGuardContext(ProjectsController, handler, 'TECH'))).toThrow(ForbiddenException);
+    }
+
+    // Own location report -> TECH & SUPERVISOR allowed, ADMIN 403
+    expect(guard.canActivate(createControllerGuardContext(ProjectsController, 'reportOwnLocation', 'TECH'))).toBe(true);
+    expect(guard.canActivate(createControllerGuardContext(ProjectsController, 'reportOwnLocation', 'SUPERVISOR'))).toBe(true);
+    expect(() => guard.canActivate(createControllerGuardContext(ProjectsController, 'reportOwnLocation', 'ADMIN'))).toThrow(ForbiddenException);
   });
 
   it('blocks PENDING/REJECTED users from listing or accessing projects, and restricts member approve/reject/remove strictly to ADMIN', async () => {

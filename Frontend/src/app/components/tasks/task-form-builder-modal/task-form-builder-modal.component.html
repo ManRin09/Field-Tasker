@@ -456,8 +456,8 @@
                         <span class="material-symbols-outlined text-[16px]">info</span>
                         <span>
                           Formatos permitidos: <strong>.jpg, .jpeg, .png, .webp</strong>
-                          @if (storagePolicy()?.perFileLimitEnabled && storagePolicy()?.perFileMaxSizeMb) {
-                            · Máx. {{ storagePolicy()?.perFileMaxSizeMb }} MB/archivo
+                          @if (activePhotoLimitMb(); as photoLimitMb) {
+                            · Máx. {{ photoLimitMb }} MB/foto
                           }
                         </span>
                       </div>
@@ -496,8 +496,8 @@
                         <span class="material-symbols-outlined text-[16px]">attach_file</span>
                         <span>
                           Admite cualquier tipo de archivo (PDF, DOCX, XLSX, ZIP, TXT, etc.)
-                          @if (storagePolicy()?.perFileLimitEnabled && storagePolicy()?.perFileMaxSizeMb) {
-                            · Máx. {{ storagePolicy()?.perFileMaxSizeMb }} MB/archivo
+                          @if (activeFileLimitMb(); as fileLimitMb) {
+                            · Máx. {{ fileLimitMb }} MB/archivo
                           }
                         </span>
                       </div>

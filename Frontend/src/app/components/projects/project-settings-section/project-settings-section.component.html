@@ -1,0 +1,390 @@
+<div class="space-y-6" data-testid="project-settings-section">
+  @if (feedback(); as msg) {
+    <div
+      class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-4 py-2.5 text-xs text-emerald-200 rounded-[6px] flex items-center gap-2"
+      role="status"
+      data-testid="project-settings-feedback"
+    >
+      <span class="material-symbols-outlined text-[16px] text-emerald-400">check_circle</span>
+      <span>{{ msg }}</span>
+    </div>
+  }
+
+  @if (errorMessage(); as err) {
+    <div
+      class="ft-toast-enter bg-red-950/50 border border-red-500/50 border-l-4 border-l-red-400 px-4 py-2.5 text-xs text-red-200 rounded-[6px] flex items-center gap-2"
+      role="alert"
+      data-testid="project-settings-error"
+    >
+      <span class="material-symbols-outlined text-[16px] text-red-400">error</span>
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  <!-- Blocks 1 & 2: Independent FILE and PHOTO per-project size limits -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <!-- Block 1: FILE size limit -->
+    <article class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-ft-ink">Tamaño máximo de archivos (FILE)</h3>
+          <p class="text-xs text-ft-muted mt-0.5">
+            Si está apagado, no aplica límite individual por proyecto (solo cuota disponible del plan y techo técnico del servidor).
+          </p>
+        </div>
+        <input
+          type="checkbox"
+          data-testid="toggle-project-file-limit"
+          aria-label="Activar límite máximo para archivos"
+          [disabled]="!canEdit()"
+          [checked]="fileLimitEnabled()"
+          (change)="onFileLimitToggle($any($event.target).checked)"
+          class="mt-0.5 h-4 w-4 accent-orange-500 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+        />
+      </div>
+
+      <div class="space-y-1 max-w-xs">
+        <label class="block text-[11px] font-mono text-ft-muted" for="prj_cfg_file_mb">
+          Límite máximo para FILE (MB)
+        </label>
+        <input
+          id="prj_cfg_file_mb"
+          type="number"
+          min="0.1"
+          max="10240"
+          step="any"
+          data-testid="input-project-file-max-mb"
+          [disabled]="!canEdit() || !fileLimitEnabled()"
+          [value]="fileMaxSizeMb() ?? ''"
+          (input)="fileMaxSizeMb.set($any($event.target).value)"
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs font-mono text-ft-ink rounded-[6px] disabled:opacity-45 disabled:cursor-not-allowed"
+        />
+        @if (!fileLimitEnabled()) {
+          <p class="text-[10px] text-ft-muted">Sin límite individual para archivos en este proyecto.</p>
+        }
+      </div>
+    </article>
+
+    <!-- Block 2: PHOTO size limit -->
+    <article class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-ft-ink">Tamaño máximo de fotos (PHOTO)</h3>
+          <p class="text-xs text-ft-muted mt-0.5">
+            Interruptor independiente para evidencias fotográficas (.jpg, .jpeg, .png, .webp).
+          </p>
+        </div>
+        <input
+          type="checkbox"
+          data-testid="toggle-project-photo-limit"
+          aria-label="Activar límite máximo para fotos"
+          [disabled]="!canEdit()"
+          [checked]="photoLimitEnabled()"
+          (change)="onPhotoLimitToggle($any($event.target).checked)"
+          class="mt-0.5 h-4 w-4 accent-orange-500 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+        />
+      </div>
+
+      <div class="space-y-1 max-w-xs">
+        <label class="block text-[11px] font-mono text-ft-muted" for="prj_cfg_photo_mb">
+          Límite máximo para PHOTO (MB)
+        </label>
+        <input
+          id="prj_cfg_photo_mb"
+          type="number"
+          min="0.1"
+          max="10240"
+          step="any"
+          data-testid="input-project-photo-max-mb"
+          [disabled]="!canEdit() || !photoLimitEnabled()"
+          [value]="photoMaxSizeMb() ?? ''"
+          (input)="photoMaxSizeMb.set($any($event.target).value)"
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs font-mono text-ft-ink rounded-[6px] disabled:opacity-45 disabled:cursor-not-allowed"
+        />
+        @if (!photoLimitEnabled()) {
+          <p class="text-[10px] text-ft-muted">Sin límite individual para fotos en este proyecto.</p>
+        }
+      </div>
+    </article>
+  </div>
+
+  <!-- Block 3: Description + general project metadata -->
+  <article class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="text-sm font-bold text-ft-ink">Descripción y datos del proyecto</h3>
+        <p class="text-xs text-ft-muted mt-0.5">
+          Actualiza la descripción sin sobrescribir las demás políticas del proyecto.
+        </p>
+      </div>
+      @if (canEdit()) {
+        <button
+          type="button"
+          data-testid="btn-save-project-description"
+          [disabled]="savingDescription()"
+          (click)="saveDescriptionOnly()"
+          class="ft-btn-tactile px-3.5 py-1.5 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer disabled:opacity-60"
+        >
+          {{ savingDescription() ? 'Guardando...' : 'Guardar descripción' }}
+        </button>
+      }
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs text-ft-ink mb-1" for="cfg_name">Nombre del proyecto</label>
+        <input
+          id="cfg_name"
+          type="text"
+          [disabled]="!canEdit()"
+          [value]="name()"
+          (input)="name.set($any($event.target).value)"
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-55"
+        />
+      </div>
+      <div>
+        <label class="block text-xs text-ft-ink mb-1" for="cfg_client">Cliente</label>
+        <input
+          id="cfg_client"
+          type="text"
+          [disabled]="!canEdit()"
+          [value]="clientName()"
+          (input)="clientName.set($any($event.target).value)"
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-55"
+        />
+      </div>
+      <div>
+        <label class="block text-xs text-ft-ink mb-1" for="cfg_status">Estado</label>
+        <select
+          id="cfg_status"
+          [disabled]="!canEdit()"
+          [value]="status()"
+          (change)="status.set($any($event.target).value)"
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-55"
+        >
+          <option value="ACTIVE">En ejecución</option>
+          <option value="PENDING_SIGNATURE">Por firmar</option>
+          <option value="PAUSED">Pausado</option>
+          <option value="COMPLETED">Completado</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-ft-ink mb-1" for="cfg_city">Ciudad</label>
+        <input
+          id="cfg_city"
+          type="text"
+          [disabled]="!canEdit()"
+          [value]="city()"
+          (input)="city.set($any($event.target).value)"
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-55"
+        />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-xs text-ft-ink mb-1" for="cfg_desc">Descripción operativa</label>
+        <textarea
+          id="cfg_desc"
+          rows="3"
+          data-testid="input-project-description"
+          [disabled]="!canEdit()"
+          [value]="description()"
+          (input)="description.set($any($event.target).value)"
+          placeholder="Describe el alcance y objetivos del proyecto..."
+          class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-55"
+        ></textarea>
+      </div>
+    </div>
+  </article>
+
+  <!-- Block 4: Project geographic location (Leaflet + OpenStreetMap) -->
+  <article class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h3 class="text-sm font-bold text-ft-ink">Ubicación geográfica del proyecto</h3>
+        <p class="text-xs text-ft-muted mt-0.5">
+          Actívalo para fijar el punto exacto en el mapa (OpenStreetMap gratuito, sin API keys).
+        </p>
+      </div>
+      <input
+        type="checkbox"
+        data-testid="toggle-project-location"
+        aria-label="Activar ubicación geográfica del proyecto"
+        [disabled]="!canEdit()"
+        [checked]="projectLocationEnabled()"
+        (change)="onProjectLocationToggle($any($event.target).checked)"
+        class="mt-0.5 h-4 w-4 accent-orange-500 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+      />
+    </div>
+
+    @if (projectLocationEnabled()) {
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center gap-3">
+          @if (canEdit()) {
+            <button
+              type="button"
+              data-testid="btn-settings-detect-location"
+              [disabled]="detectingLocation()"
+              (click)="detectCurrentLocation()"
+              class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-primary-container/70 text-primary hover:bg-primary-container/15 rounded-[6px] cursor-pointer disabled:opacity-60"
+            >
+              <span class="material-symbols-outlined text-[15px]">my_location</span>
+              <span>{{ detectingLocation() ? 'Detectando...' : 'Usar mi ubicación actual' }}</span>
+            </button>
+          }
+
+          <span class="font-mono text-xs text-secondary" data-testid="settings-coords-readout">
+            @if (hasProjectCoords()) {
+              {{ projectLatitude() }}, {{ projectLongitude() }}
+            } @else {
+              Haz clic en el mapa o detecta tu ubicación
+            }
+          </span>
+        </div>
+
+        @if (locationError(); as locErr) {
+          <p
+            class="text-xs text-amber-200 bg-amber-950/50 border border-amber-500/40 rounded-[6px] px-3 py-2"
+            role="status"
+          >
+            {{ locErr }}
+          </p>
+        }
+
+        <app-leaflet-location-map
+          mode="picker"
+          [latitude]="projectLatitude()"
+          [longitude]="projectLongitude()"
+          [projectName]="name() || project().name"
+          [disabled]="!canEdit()"
+          heightClass="h-64"
+          (coordinatesChange)="onMapCoordinatesChange($event)"
+        />
+
+        <div>
+          <label class="block text-[11px] font-mono text-ft-muted mb-1" for="cfg_project_address">
+            Dirección / referencia de ubicación (opcional)
+          </label>
+          <input
+            id="cfg_project_address"
+            type="text"
+            data-testid="input-project-address"
+            [disabled]="!canEdit()"
+            [value]="projectAddress()"
+            (input)="projectAddress.set($any($event.target).value)"
+            placeholder="Ej. Cra 15 #93-40, Torre Norte"
+            class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px] disabled:opacity-55"
+          />
+        </div>
+      </div>
+    }
+  </article>
+
+  <!-- Block 5: Team location tracking -->
+  <article class="bg-surface-container border border-surface-variant rounded-lg p-5 space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h3 class="text-sm font-bold text-ft-ink">Ubicación de cada técnico y supervisor</h3>
+        <p class="text-xs text-ft-muted mt-0.5">
+          Al activar esta opción, cada técnico y supervisor activo compartirá su ubicación al ingresar al proyecto (si acepta el permiso del navegador).
+        </p>
+      </div>
+      <input
+        type="checkbox"
+        data-testid="toggle-team-location-tracking"
+        aria-label="Activar seguimiento de ubicación del equipo"
+        [disabled]="!canEdit()"
+        [checked]="teamLocationTrackingEnabled()"
+        (change)="onTeamTrackingToggle($any($event.target).checked)"
+        class="mt-0.5 h-4 w-4 accent-orange-500 cursor-pointer shrink-0 disabled:cursor-not-allowed"
+      />
+    </div>
+
+    @if (teamLocationTrackingEnabled()) {
+      <div class="space-y-4" data-testid="team-locations-panel">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-mono text-xs text-ft-muted">
+            {{ teamLocations().length }} miembro(s) con reporte de ubicación
+          </span>
+          <button
+            type="button"
+            data-testid="btn-refresh-team-locations"
+            [disabled]="loadingTeamLocations()"
+            (click)="loadTeamLocations()"
+            class="ft-btn-tactile inline-flex items-center gap-1 px-3 py-1.5 text-xs font-mono border border-surface-variant text-secondary hover:border-secondary rounded-[6px] cursor-pointer disabled:opacity-60"
+          >
+            <span class="material-symbols-outlined text-[14px]">refresh</span>
+            <span>{{ loadingTeamLocations() ? 'Actualizando...' : 'Actualizar ubicaciones' }}</span>
+          </button>
+        </div>
+
+        @if (teamLocationsError(); as tErr) {
+          <p class="text-xs text-amber-200 bg-amber-950/40 border border-amber-500/40 rounded-[6px] px-3 py-2">
+            {{ tErr }}
+          </p>
+        }
+
+        <app-leaflet-location-map
+          mode="team"
+          [latitude]="projectLocationEnabled() ? projectLatitude() : null"
+          [longitude]="projectLocationEnabled() ? projectLongitude() : null"
+          [projectName]="name() || project().name"
+          [teamLocations]="teamLocations()"
+          heightClass="h-72"
+        />
+
+        @if (teamLocations().length === 0) {
+          <p class="text-xs text-ft-muted">
+            Aún no hay reportes de ubicación del equipo. Cuando un técnico o supervisor activo entre al proyecto y acepte el permiso GPS, aparecerá aquí.
+          </p>
+        } @else {
+          <div class="divide-y divide-surface-variant border border-surface-variant rounded-[6px] overflow-hidden">
+            @for (loc of teamLocations(); track loc.userId) {
+              <div
+                class="px-4 py-3 bg-surface-container-low flex flex-wrap items-center justify-between gap-3"
+                data-testid="team-location-row"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <span
+                    class="w-8 h-8 rounded-full bg-surface-container-high border font-mono text-[10px] font-bold flex items-center justify-center shrink-0"
+                    [class.border-primary-container]="loc.role === 'SUPERVISOR'"
+                    [class.text-primary]="loc.role === 'SUPERVISOR'"
+                    [class.border-ft-info]="loc.role !== 'SUPERVISOR'"
+                    [class.text-secondary]="loc.role !== 'SUPERVISOR'"
+                  >
+                    {{ memberInitials(loc.fullName) }}
+                  </span>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-ft-ink truncate">{{ loc.fullName }}</p>
+                    <p class="text-[11px] font-mono text-ft-muted">
+                      {{ loc.role === 'SUPERVISOR' ? 'Supervisor' : 'Técnico' }}
+                      @if (loc.accuracy !== null) {
+                        · ±{{ loc.accuracy }} m
+                      }
+                    </p>
+                  </div>
+                </div>
+                <div class="text-right font-mono text-[11px]">
+                  <p class="text-secondary">{{ loc.latitude }}, {{ loc.longitude }}</p>
+                  <p class="text-ft-muted">{{ formatRecordedAt(loc.recordedAt) }}</p>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  </article>
+
+  @if (canEdit()) {
+    <div class="flex justify-end">
+      <button
+        type="button"
+        data-testid="btn-save-project-settings"
+        [disabled]="savingSettings()"
+        (click)="saveAllSettings()"
+        class="ft-btn-tactile px-5 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
+      >
+        {{ savingSettings() ? 'Guardando...' : 'Guardar configuración del proyecto' }}
+      </button>
+    </div>
+  }
+</div>

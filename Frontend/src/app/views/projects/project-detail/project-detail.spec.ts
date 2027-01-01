@@ -11,6 +11,7 @@ import { errorInterceptor } from '../../../core/interceptors/error.interceptor';
 import { AuthSessionUser, normalizeUserRole } from '../../../core/models/auth.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { EntitlementsService } from '../../../services/entitlements.service';
+import { GeolocationRequestError, GeolocationService } from '../../../services/geolocation.service';
 
 function buildSessionUser(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' | 'TECHNICIAN'): AuthSessionUser {
   const normalized = normalizeUserRole(role) ?? 'TECH';
@@ -643,6 +644,104 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
     const notice = el.querySelector('[data-testid="plan-upgrade-notice"]');
     expect(notice?.textContent).toContain('Función no incluida en tu plan actual');
     expect(notice?.textContent).toContain('Actualizar a PRO');
+  });
+
+  it('auto-reports TECH location when teamLocationTrackingEnabled is true and GPS is allowed', async () => {
+    vi.spyOn(TestBed.inject(GeolocationService), 'getCurrentPosition').mockResolvedValueOnce({
+      latitude: 4.711,
+      longitude: -74.0721,
+      accuracy: 9,
+    });
+    authService.setSession(buildSessionUser('TECHNICIAN'));
+
+    const base = buildProjectDetailResponse('TECH');
+    const trackingProject = {
+      ...base,
+      data: {
+        ...base.data,
+        settings: {
+          fileLimitEnabled: false,
+          fileMaxSizeMb: null,
+          photoLimitEnabled: false,
+          photoMaxSizeMb: null,
+          projectLocationEnabled: false,
+          projectLatitude: null,
+          projectLongitude: null,
+          projectAddress: '',
+          teamLocationTrackingEnabled: true,
+        },
+      },
+    };
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte/tareas');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('TECH'));
+    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`).flush(trackingProject);
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
+      .flush(buildEntitlementsResponse('PRO'));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const postLoc = httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte/locations/me`);
+    expect(postLoc.request.method).toBe('POST');
+    expect(postLoc.request.body).toEqual({
+      latitude: 4.711,
+      longitude: -74.0721,
+      accuracy: 9,
+    });
+    postLoc.flush({
+      success: true,
+      data: {
+        userId: 'user-tech',
+        fullName: 'Luis Técnico',
+        email: 'tech@redesnorte.co',
+        role: 'TECH',
+        latitude: 4.711,
+        longitude: -74.0721,
+        accuracy: 9,
+        recordedAt: '2027-01-01T18:00:00.000Z',
+      },
+      timestamp: '2027-01-01T18:00:00.000Z',
+    });
+  });
+
+  it('shows discreet non-blocking notice without obstructing tasks when GPS permission is denied', async () => {
+    vi.spyOn(TestBed.inject(GeolocationService), 'getCurrentPosition').mockRejectedValueOnce(
+      new GeolocationRequestError('PERMISSION_DENIED', 'Permiso denegado.'),
+    );
+    authService.setSession(buildSessionUser('TECHNICIAN'));
+
+    const base = buildProjectDetailResponse('TECH');
+    const trackingProject = {
+      ...base,
+      data: {
+        ...base.data,
+        settings: {
+          fileLimitEnabled: false,
+          fileMaxSizeMb: null,
+          photoLimitEnabled: false,
+          photoMaxSizeMb: null,
+          projectLocationEnabled: false,
+          projectLatitude: null,
+          projectLongitude: null,
+          projectAddress: '',
+          teamLocationTrackingEnabled: true,
+        },
+      },
+    };
+
+    const harness = await RouterTestingHarness.create('/projects/torre-norte/tareas');
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileResponse('TECH'));
+    httpMock.expectOne(`${apiBaseUrl}/projects/torre-norte`).flush(trackingProject);
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
+      .flush(buildEntitlementsResponse('PRO'));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="location-tracking-notice"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="project-tasks-section"]')).not.toBeNull();
   });
 
   it.each([

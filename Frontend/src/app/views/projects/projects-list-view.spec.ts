@@ -9,6 +9,7 @@ import { authInterceptor } from '../../core/interceptors/auth.interceptor';
 import { errorInterceptor } from '../../core/interceptors/error.interceptor';
 import { AuthService } from '../../core/services/auth.service';
 import { EntitlementsService } from '../../services/entitlements.service';
+import { GeolocationRequestError, GeolocationService } from '../../services/geolocation.service';
 import { ProjectsListViewComponent } from './projects-list-view.component';
 
 function buildProfileEnvelope(role: 'ADMIN' | 'SUPERVISOR' | 'TECH' = 'ADMIN') {
@@ -375,5 +376,78 @@ describe('ProjectsListViewComponent (Real API CRUD + JWT + Rounded UI)', () => {
 
       fixture.destroy();
     }
+  });
+
+  it('captures GPS coordinates when creating a project and still allows creating without location when permission is denied', async () => {
+    vi.spyOn(TestBed.inject(GeolocationService), 'getCurrentPosition')
+      .mockResolvedValueOnce({ latitude: 4.711, longitude: -74.0721, accuracy: 8 })
+      .mockRejectedValueOnce(
+        new GeolocationRequestError('PERMISSION_DENIED', 'Permiso de ubicación denegado.'),
+      );
+    const fixture = TestBed.createComponent(ProjectsListViewComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${apiBaseUrl}/auth/me`).flush(buildProfileEnvelope('ADMIN'));
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(buildProjectsEnvelope());
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(2));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const setVal = (selector: string, value: string): void => {
+      const input = el.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    // Case 1: GPS accepted
+    (el.querySelector('#card-create-project') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    setVal('#prj_name', 'Sede Norte GPS');
+    setVal('#prj_city', 'Bogotá');
+    (el.querySelector('[data-testid="btn-create-detect-location"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="create-location-coords"]')?.textContent).toContain('4.711');
+    (el.querySelector('[data-testid="project-crud-modal"] form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    const req1 = httpMock.expectOne(`${apiBaseUrl}/projects`);
+    expect(req1.request.body).toMatchObject({
+      name: 'Sede Norte GPS',
+      projectLocationEnabled: true,
+      projectLatitude: 4.711,
+      projectLongitude: -74.0721,
+    });
+    req1.flush({ success: true, data: { id: 'prj-gps', name: 'Sede Norte GPS' }, timestamp: new Date().toISOString() });
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(buildProjectsEnvelope());
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(3));
+    fixture.detectChanges();
+
+    // Case 2: GPS denied -> shows clear notice, still allows creating without location
+    (el.querySelector('#card-create-project') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    setVal('#prj_name', 'Sede Sin GPS');
+    setVal('#prj_city', 'Cali');
+    (el.querySelector('[data-testid="btn-create-detect-location"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="create-location-error"]')?.textContent).toContain(
+      'Permiso de ubicación denegado.',
+    );
+    (el.querySelector('[data-testid="project-crud-modal"] form') as HTMLFormElement).dispatchEvent(
+      new Event('submit'),
+    );
+    const req2 = httpMock.expectOne(`${apiBaseUrl}/projects`);
+    expect(req2.request.body).toMatchObject({
+      name: 'Sede Sin GPS',
+      projectLocationEnabled: false,
+      projectLatitude: null,
+      projectLongitude: null,
+    });
+    req2.flush({ success: true, data: { id: 'prj-no-gps', name: 'Sede Sin GPS' }, timestamp: new Date().toISOString() });
+    httpMock.expectOne(`${apiBaseUrl}/projects`).flush(buildProjectsEnvelope());
+    httpMock.expectOne(`${apiBaseUrl}/billing/entitlements`).flush(buildEntitlementsEnvelope(4));
   });
 });

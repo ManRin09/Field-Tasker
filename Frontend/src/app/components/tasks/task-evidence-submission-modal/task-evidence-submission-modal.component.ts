@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import { ApiRequestError } from '../../../core/models/auth.model';
 import {
+  ProjectSettingsConfig,
   ProjectTaskItem,
   TaskDetail,
   TaskFormField,
@@ -73,6 +74,7 @@ export class TaskEvidenceSubmissionModalComponent {
   readonly task = input.required<ProjectTaskItem>();
   readonly canSubmit = input<boolean>(true);
   readonly storagePolicy = input<StoragePolicySettings | undefined>(undefined);
+  readonly projectSettings = input<ProjectSettingsConfig | undefined>(undefined);
 
   readonly closed = output<void>();
   readonly submitted = output<TaskSubmission>();
@@ -98,12 +100,42 @@ export class TaskEvidenceSubmissionModalComponent {
     () => this.taskDetail()?.storagePolicy ?? this.storagePolicy(),
   );
 
+  protected readonly effectiveProjectSettings = computed<ProjectSettingsConfig | undefined>(
+    () => this.taskDetail()?.projectSettings ?? this.projectSettings(),
+  );
+
   protected readonly activePerFileLimitMb = computed<number | null>(() => {
     const policy = this.effectivePolicy();
     if (policy?.perFileLimitEnabled && policy.perFileMaxSizeMb && policy.perFileMaxSizeMb > 0) {
       return policy.perFileMaxSizeMb;
     }
     return null;
+  });
+
+  protected readonly activePhotoLimitMb = computed<number | null>(() => {
+    const tenantLimit = this.activePerFileLimitMb();
+    const ps = this.effectiveProjectSettings();
+    const projectLimit =
+      ps?.photoLimitEnabled && ps.photoMaxSizeMb && ps.photoMaxSizeMb > 0
+        ? ps.photoMaxSizeMb
+        : null;
+    if (tenantLimit !== null && projectLimit !== null) {
+      return Math.min(tenantLimit, projectLimit);
+    }
+    return tenantLimit ?? projectLimit;
+  });
+
+  protected readonly activeFileLimitMb = computed<number | null>(() => {
+    const tenantLimit = this.activePerFileLimitMb();
+    const ps = this.effectiveProjectSettings();
+    const projectLimit =
+      ps?.fileLimitEnabled && ps.fileMaxSizeMb && ps.fileMaxSizeMb > 0
+        ? ps.fileMaxSizeMb
+        : null;
+    if (tenantLimit !== null && projectLimit !== null) {
+      return Math.min(tenantLimit, projectLimit);
+    }
+    return tenantLimit ?? projectLimit;
   });
 
   protected readonly fields = computed<readonly TaskFormField[]>(() => {
@@ -272,11 +304,14 @@ export class TaskEvidenceSubmissionModalComponent {
         }
       }
 
-      const activeLimitMb = this.activePerFileLimitMb();
+      const activeLimitMb =
+        field.type === 'PHOTO' ? this.activePhotoLimitMb() : this.activeFileLimitMb();
       if (activeLimitMb !== null && file.size > activeLimitMb * 1024 * 1024) {
         this.setFieldError(
           field.id,
-          `El archivo "${file.name}" supera el límite configurado por tu administrador (${activeLimitMb} MB).`,
+          field.type === 'PHOTO'
+            ? `La foto "${file.name}" supera el límite máximo configurado para fotos (${activeLimitMb} MB).`
+            : `El archivo "${file.name}" supera el límite máximo configurado para archivos (${activeLimitMb} MB).`,
         );
         input.value = '';
         return;

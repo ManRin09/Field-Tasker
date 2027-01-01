@@ -18,12 +18,14 @@ import { CreateProjectUseCase } from './application/use-cases/create-project.use
 import { DeleteProjectTaskUseCase } from './application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from './application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from './application/use-cases/get-project-detail.use-case.js';
+import { GetProjectSettingsUseCase } from './application/use-cases/get-project-settings.use-case.js';
 import { GetSubmissionFileUseCase } from './application/use-cases/get-submission-file.use-case.js';
 import { GetTaskDetailUseCase } from './application/use-cases/get-task-detail.use-case.js';
 import { JoinProjectByInviteUseCase } from './application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
 import { ListTaskSubmissionsUseCase } from './application/use-cases/list-task-submissions.use-case.js';
 import { ListTasksUseCase } from './application/use-cases/list-tasks.use-case.js';
+import { ManageProjectLocationsUseCase } from './application/use-cases/manage-project-locations.use-case.js';
 import { ManageProjectMembersUseCase } from './application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from './application/use-cases/rotate-project-qr.use-case.js';
 import { SubmitTaskEvidenceUseCase } from './application/use-cases/submit-task-evidence.use-case.js';
@@ -199,6 +201,18 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
           entitlementsService.assertCanAddMember(tenantId, role, projectId),
         ),
       inject: [PROJECTS_REPOSITORY_PORT, EntitlementsService],
+    },
+    {
+      provide: GetProjectSettingsUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new GetProjectSettingsUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
+    },
+    {
+      provide: ManageProjectLocationsUseCase,
+      useFactory: (repo: ProjectsRepositoryPort) =>
+        new ManageProjectLocationsUseCase(repo),
+      inject: [PROJECTS_REPOSITORY_PORT],
     },
     {
       provide: JoinProjectByInviteUseCase,

@@ -336,6 +336,27 @@
             (dismissNotice)="dismissUpgradeNotice()"
           />
         }
+        @if (locationTrackingNotice(); as locNotice) {
+          <div
+            class="bg-surface-container-low border border-surface-variant border-l-4 border-l-amber-400 px-4 py-2 text-xs text-ft-muted rounded-[6px] flex items-center justify-between gap-2"
+            role="status"
+            data-testid="location-tracking-notice"
+          >
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[15px] text-amber-400" aria-hidden="true">
+                location_off
+              </span>
+              <span>{{ locNotice }}</span>
+            </div>
+            <button
+              type="button"
+              (click)="locationTrackingNotice.set(null)"
+              class="text-[11px] font-mono text-ft-muted hover:text-ft-ink cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        }
         @if (actionFeedback(); as feedback) {
           <div
             class="ft-toast-enter bg-emerald-950/50 border border-emerald-500/40 border-l-4 border-l-emerald-400 px-4 py-2.5 text-xs text-emerald-200 rounded-[6px] flex items-center gap-2"
@@ -435,6 +456,7 @@
               [currentRole]="currentRole()"
               [canManageTasks]="permissions().canAssignTasks"
               [storagePolicy]="currentProject.storagePolicy"
+              [projectSettings]="currentProject.settings"
               (tasksChanged)="onTasksChanged()"
             />
 
@@ -536,6 +558,7 @@
               [currentRole]="currentRole()"
               [canManageTasks]="permissions().canAssignTasks"
               [storagePolicy]="currentProject.storagePolicy"
+              [projectSettings]="currentProject.settings"
               (tasksChanged)="onTasksChanged()"
             />
           }
@@ -945,120 +968,92 @@
           }
 
           @case ('ubicacion') {
-            <section class="bg-surface-container border border-surface-variant p-6 rounded-lg">
-              <h2 class="text-base font-bold text-ft-ink mb-4">Ubicación en campo</h2>
-              <dl class="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
-                <div>
-                  <dt class="font-mono text-xs text-ft-muted mb-1">Dirección</dt>
-                  <dd class="text-ft-ink font-medium">
-                    {{ currentProject.location.address || 'Sin dirección registrada' }}
-                  </dd>
+            <section class="space-y-6">
+              <div class="bg-surface-container border border-surface-variant p-6 rounded-lg space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <h2 class="text-base font-bold text-ft-ink">Ubicación en campo</h2>
+                  @if (
+                    currentProject.settings?.teamLocationTrackingEnabled &&
+                    (currentRole() === 'ADMIN' || currentRole() === 'SUPERVISOR')
+                  ) {
+                    <button
+                      type="button"
+                      [disabled]="loadingTeamLocations()"
+                      (click)="loadTeamLocations()"
+                      class="ft-btn-tactile px-3 py-1.5 text-xs font-mono border border-surface-variant text-secondary hover:border-secondary rounded-[6px] cursor-pointer disabled:opacity-60"
+                    >
+                      {{ loadingTeamLocations() ? 'Actualizando...' : 'Actualizar ubicaciones' }}
+                    </button>
+                  }
                 </div>
-                <div>
-                  <dt class="font-mono text-xs text-ft-muted mb-1">Ciudad / País</dt>
-                  <dd class="text-ft-ink font-medium">
-                    {{ currentProject.location.city }}, {{ currentProject.location.country }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="font-mono text-xs text-ft-muted mb-1">Coordenadas</dt>
-                  <dd class="font-mono text-secondary">
-                    @if (
-                      currentProject.location.latitude !== null &&
-                      currentProject.location.longitude !== null
-                    ) {
-                      {{ currentProject.location.latitude }}, {{ currentProject.location.longitude }}
-                    } @else {
-                      Sin coordenadas geográficas
-                    }
-                  </dd>
-                </div>
-                <div>
-                  <dt class="font-mono text-xs text-ft-muted mb-1">Indicaciones de acceso</dt>
-                  <dd class="text-ft-muted">
-                    {{ currentProject.location.referenceNotes || 'Sin notas de ingreso' }}
-                  </dd>
-                </div>
-              </dl>
+
+                <dl class="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
+                  <div>
+                    <dt class="font-mono text-xs text-ft-muted mb-1">Dirección</dt>
+                    <dd class="text-ft-ink font-medium">
+                      {{ currentProject.settings?.projectAddress || currentProject.location.address || 'Sin dirección registrada' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="font-mono text-xs text-ft-muted mb-1">Ciudad / País</dt>
+                    <dd class="text-ft-ink font-medium">
+                      {{ currentProject.location.city }}, {{ currentProject.location.country }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="font-mono text-xs text-ft-muted mb-1">Coordenadas</dt>
+                    <dd class="font-mono text-secondary">
+                      @if (
+                        currentProject.location.latitude !== null &&
+                        currentProject.location.longitude !== null
+                      ) {
+                        {{ currentProject.location.latitude }}, {{ currentProject.location.longitude }}
+                      } @else {
+                        Sin coordenadas geográficas
+                      }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="font-mono text-xs text-ft-muted mb-1">Indicaciones de acceso</dt>
+                    <dd class="text-ft-muted">
+                      {{ currentProject.location.referenceNotes || 'Sin notas de ingreso' }}
+                    </dd>
+                  </div>
+                </dl>
+
+                @if (
+                  (currentProject.settings?.projectLocationEnabled &&
+                    currentProject.location.latitude !== null &&
+                    currentProject.location.longitude !== null) ||
+                  (currentProject.settings?.teamLocationTrackingEnabled &&
+                    (currentRole() === 'ADMIN' || currentRole() === 'SUPERVISOR'))
+                ) {
+                  <app-leaflet-location-map
+                    mode="team"
+                    [latitude]="currentProject.location.latitude"
+                    [longitude]="currentProject.location.longitude"
+                    [projectName]="currentProject.name"
+                    [teamLocations]="
+                      currentProject.settings?.teamLocationTrackingEnabled &&
+                      (currentRole() === 'ADMIN' || currentRole() === 'SUPERVISOR')
+                        ? teamLocations()
+                        : []
+                    "
+                    heightClass="h-80"
+                  />
+                }
+              </div>
             </section>
           }
 
           @case ('configuracion') {
             @if (permissions().canManageSettings) {
               <section class="space-y-6">
-                <div class="bg-surface-container border border-surface-variant p-6 rounded-lg">
-                  <h2 class="text-base font-bold text-ft-ink mb-4">Configuración del proyecto</h2>
-                  <form
-                    [formGroup]="settingsForm"
-                    (ngSubmit)="submitProjectSettings()"
-                    class="grid grid-cols-1 md:grid-cols-2 gap-4"
-                  >
-                    <div>
-                      <label class="block text-xs text-ft-ink mb-1" for="cfg_name">
-                        Nombre del proyecto
-                      </label>
-                      <input
-                        id="cfg_name"
-                        formControlName="name"
-                        type="text"
-                        class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
-                      />
-                    </div>
-                    <div>
-                      <label class="block text-xs text-ft-ink mb-1" for="cfg_client">
-                        Cliente
-                      </label>
-                      <input
-                        id="cfg_client"
-                        formControlName="clientName"
-                        type="text"
-                        class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
-                      />
-                    </div>
-                    <div>
-                      <label class="block text-xs text-ft-ink mb-1" for="cfg_status">Estado</label>
-                      <select
-                        id="cfg_status"
-                        formControlName="status"
-                        class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
-                      >
-                        <option value="ACTIVE">En ejecución</option>
-                        <option value="PENDING_SIGNATURE">Por firmar</option>
-                        <option value="PAUSED">Pausado</option>
-                        <option value="COMPLETED">Completado</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label class="block text-xs text-ft-ink mb-1" for="cfg_city">Ciudad</label>
-                      <input
-                        id="cfg_city"
-                        formControlName="city"
-                        type="text"
-                        class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
-                      />
-                    </div>
-                    <div class="md:col-span-2">
-                      <label class="block text-xs text-ft-ink mb-1" for="cfg_desc">
-                        Descripción operativa
-                      </label>
-                      <textarea
-                        id="cfg_desc"
-                        formControlName="description"
-                        rows="3"
-                        class="ft-input-field ft-focus-ring w-full bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
-                      ></textarea>
-                    </div>
-                    <div class="md:col-span-2 flex justify-end">
-                      <button
-                        type="submit"
-                        [disabled]="savingSettings()"
-                        class="ft-btn-tactile px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer disabled:opacity-60"
-                      >
-                        {{ savingSettings() ? 'Guardando...' : 'Guardar cambios' }}
-                      </button>
-                    </div>
-                  </form>
-                </div>
+                <app-project-settings-section
+                  [project]="currentProject"
+                  [canEdit]="permissions().canManageSettings"
+                  (projectUpdated)="onProjectSettingsUpdated($event)"
+                />
 
                 @if (permissions().canDeleteProject) {
                   <div class="bg-surface-container border border-red-500/40 p-6 rounded-lg">

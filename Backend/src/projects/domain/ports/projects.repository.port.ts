@@ -3,7 +3,9 @@ import type {
   ProjectEvidenceItem,
   ProjectInviteMatch,
   ProjectLocationInfo,
+  ProjectMemberLocationRecord,
   ProjectRecord,
+  ProjectSettingsConfig,
   ProjectStatus,
   ProjectTaskFormResponse,
   ProjectTaskItem,
@@ -57,6 +59,7 @@ export interface CreateProjectPersistenceInput {
   readonly status: ProjectStatus;
   readonly progressPercent: number;
   readonly location: ProjectLocationInfo;
+  readonly settings?: Partial<ProjectSettingsConfig>;
   readonly actorName: string;
 }
 
@@ -69,8 +72,11 @@ export interface UpdateProjectPersistenceInput {
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
+  readonly latitude?: number | null;
+  readonly longitude?: number | null;
   readonly referenceNotes?: string;
   readonly lastActaCode?: string | null;
+  readonly settings?: Partial<ProjectSettingsConfig>;
 }
 
 export interface ListProjectTasksFilters {
@@ -311,5 +317,19 @@ export interface ProjectsRepositoryPort {
     readonly userId: string;
     readonly role: 'TECH' | 'SUPERVISOR';
   } | null>;
+  upsertMemberLocationInTenant?(
+    projectId: string,
+    tenantId: string,
+    userId: string,
+    input: {
+      readonly latitude: number;
+      readonly longitude: number;
+      readonly accuracy: number | null;
+    },
+  ): Promise<ProjectMemberLocationRecord | null>;
+  listActiveTeamLocationsInTenant?(
+    projectId: string,
+    tenantId: string,
+  ): Promise<readonly ProjectMemberLocationRecord[]>;
   getTenantUsageStats?(tenantId: string): Promise<TenantProjectUsageStats>;
 }

@@ -139,6 +139,7 @@ export interface TaskDetail extends ProjectTaskItem {
   readonly fields: readonly TaskFormField[];
   readonly submissionsCount: number;
   readonly storagePolicy?: StoragePolicySettings;
+  readonly projectSettings?: ProjectSettingsConfig;
 }
 
 export interface ProjectActaItem {
@@ -177,6 +178,40 @@ export interface ProjectLocationInfo {
   readonly latitude: number | null;
   readonly longitude: number | null;
   readonly referenceNotes: string;
+}
+
+export interface ProjectSettingsConfig {
+  readonly fileLimitEnabled: boolean;
+  readonly fileMaxSizeMb: number | null;
+  readonly photoLimitEnabled: boolean;
+  readonly photoMaxSizeMb: number | null;
+  readonly projectLocationEnabled: boolean;
+  readonly projectLatitude: number | null;
+  readonly projectLongitude: number | null;
+  readonly projectAddress: string;
+  readonly teamLocationTrackingEnabled: boolean;
+}
+
+export interface ProjectSettingsResponse extends ProjectSettingsConfig {
+  readonly projectId: string;
+  readonly description: string;
+}
+
+export interface ProjectMemberLocation {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly role: UserRole;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy: number | null;
+  readonly recordedAt: string;
+}
+
+export interface ReportMemberLocationPayload {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy?: number | null;
 }
 
 export interface ProjectDetailPermissions {
@@ -224,6 +259,7 @@ export interface ProjectDetail {
     readonly planCode: 'LITE' | 'PRO' | 'PRO_PLUS' | null;
     readonly subscriptionStatus: string | null;
   };
+  readonly settings?: ProjectSettingsConfig;
   readonly storagePolicy?: StoragePolicySettings;
   readonly permissions: ProjectDetailPermissions;
   readonly createdAt: string;
@@ -244,6 +280,10 @@ export interface CreateProjectPayload {
   readonly address?: string;
   readonly city?: string;
   readonly country?: string;
+  readonly projectLocationEnabled?: boolean;
+  readonly projectLatitude?: number | null;
+  readonly projectLongitude?: number | null;
+  readonly projectAddress?: string;
 }
 
 export interface UpdateProjectSettingsPayload {
@@ -256,6 +296,15 @@ export interface UpdateProjectSettingsPayload {
   readonly city?: string;
   readonly country?: string;
   readonly referenceNotes?: string;
+  readonly fileLimitEnabled?: boolean;
+  readonly fileMaxSizeMb?: number | null;
+  readonly photoLimitEnabled?: boolean;
+  readonly photoMaxSizeMb?: number | null;
+  readonly projectLocationEnabled?: boolean;
+  readonly projectLatitude?: number | null;
+  readonly projectLongitude?: number | null;
+  readonly projectAddress?: string;
+  readonly teamLocationTrackingEnabled?: boolean;
 }
 
 export interface TaskFormFieldPayload {

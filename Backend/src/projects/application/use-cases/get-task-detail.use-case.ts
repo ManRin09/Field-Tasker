@@ -68,6 +68,9 @@ export class GetTaskDetailUseCase {
       fields: found.task.fields ?? [],
       submissionsCount: found.task.submissionsCount ?? 0,
       ...(storagePolicy ? { storagePolicy } : {}),
+      ...(found.project.settings
+        ? { projectSettings: found.project.settings }
+        : {}),
     };
   }
 }

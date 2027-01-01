@@ -233,8 +233,8 @@
                   <div class="space-y-3">
                     <p class="text-[11px] text-secondary" data-testid="photo-format-hint">
                       Formatos aceptados: .jpg, .jpeg, .png, .webp
-                      @if (activePerFileLimitMb(); as limitMb) {
-                        · Máximo {{ limitMb }} MB por archivo
+                      @if (activePhotoLimitMb(); as limitMb) {
+                        · Máximo {{ limitMb }} MB por foto
                       }
                       @if (field.config?.multiple) {
                         · Máximo {{ field.config?.maxFiles ?? 5 }} fotos
@@ -285,7 +285,7 @@
                   <div class="space-y-3">
                     <p class="text-[11px] text-ft-muted" data-testid="file-format-hint">
                       Cualquier formato permitido (PDF, DOCX, XLSX, ZIP, TXT, etc.)
-                      @if (activePerFileLimitMb(); as limitMb) {
+                      @if (activeFileLimitMb(); as limitMb) {
                         · Máximo {{ limitMb }} MB por archivo
                       }
                       @if (field.config?.multiple) {

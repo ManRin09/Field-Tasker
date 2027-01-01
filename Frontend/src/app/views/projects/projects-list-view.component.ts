@@ -20,6 +20,7 @@ import {
   switchMap,
 } from 'rxjs';
 import { PlanUsageBarComponent } from '../../components/billing/plan-usage-bar/plan-usage-bar.component';
+import { LeafletLocationMapComponent } from '../../components/maps/leaflet-location-map/leaflet-location-map.component';
 import { HasRoleDirective } from '../../core/directives/has-role.directive';
 import {
   ApiRequestError,
@@ -30,6 +31,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { formatPlanDisplayName } from '../../models/entitlements.model';
 import { ProjectStatus, ProjectSummary } from '../../models/project-detail.model';
 import { EntitlementsService } from '../../services/entitlements.service';
+import { GeolocationRequestError, GeolocationService } from '../../services/geolocation.service';
 import { ProjectsService } from '../../services/projects.service';
 import { ProjectCardComponent } from './components/project-card/project-card.component';
 import { ProjectsHeaderComponent } from './components/projects-header/projects-header.component';
@@ -50,6 +52,7 @@ import {
     ProjectsSubheaderComponent,
     ProjectCardComponent,
     PlanUsageBarComponent,
+    LeafletLocationMapComponent,
     HasRoleDirective,
   ],
   templateUrl: './projects-list-view.component.html',
@@ -58,6 +61,7 @@ import {
 })
 export class ProjectsListViewComponent {
   private readonly projectsService = inject(ProjectsService);
+  private readonly geolocationService = inject(GeolocationService);
   private readonly entitlementsService = inject(EntitlementsService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
@@ -87,6 +91,14 @@ export class ProjectsListViewComponent {
   protected readonly editingProject = signal<ProjectCardViewModel | null>(null);
   protected readonly savingProject = signal(false);
   protected readonly formError = signal<string | null>(null);
+
+  // Ubicación inicial al crear proyecto
+  protected readonly createLocationEnabled = signal(false);
+  protected readonly createLatitude = signal<number | null>(null);
+  protected readonly createLongitude = signal<number | null>(null);
+  protected readonly createProjectAddress = signal('');
+  protected readonly detectingCreateLocation = signal(false);
+  protected readonly createLocationError = signal<string | null>(null);
 
   // Modal Confirmación Eliminar proyecto
   protected readonly deletingTarget = signal<ProjectCardViewModel | null>(null);
@@ -210,7 +222,49 @@ export class ProjectsListViewComponent {
       status: 'ACTIVE',
       progressPercent: 0,
     });
+    this.createLocationEnabled.set(false);
+    this.createLatitude.set(null);
+    this.createLongitude.set(null);
+    this.createProjectAddress.set('');
+    this.createLocationError.set(null);
     this.modalMode.set('CREATE');
+  }
+
+  protected onCreateLocationToggle(enabled: boolean): void {
+    this.createLocationEnabled.set(enabled);
+    this.createLocationError.set(null);
+  }
+
+  protected async detectCreateProjectLocation(): Promise<void> {
+    if (this.detectingCreateLocation()) {
+      return;
+    }
+    this.detectingCreateLocation.set(true);
+    this.createLocationError.set(null);
+    this.createLocationEnabled.set(true);
+    try {
+      const coords = await this.geolocationService.getCurrentPosition();
+      this.createLatitude.set(coords.latitude);
+      this.createLongitude.set(coords.longitude);
+    } catch (error: unknown) {
+      this.createLocationError.set(
+        error instanceof GeolocationRequestError
+          ? error.message
+          : 'No se pudo detectar tu ubicación actual. Puedes fijar el pin en el mapa o crear el proyecto sin ubicación.',
+      );
+    } finally {
+      this.detectingCreateLocation.set(false);
+    }
+  }
+
+  protected onCreateMapCoordinatesChange(coords: {
+    readonly latitude: number;
+    readonly longitude: number;
+  }): void {
+    this.createLocationEnabled.set(true);
+    this.createLatitude.set(coords.latitude);
+    this.createLongitude.set(coords.longitude);
+    this.createLocationError.set(null);
   }
 
   protected openEditModal(project: ProjectCardViewModel): void {
@@ -257,6 +311,12 @@ export class ProjectsListViewComponent {
     this.clearActionBanners();
 
     if (mode === 'CREATE') {
+      const hasCoords =
+        this.createLatitude() !== null && this.createLongitude() !== null;
+      const locEnabled = this.createLocationEnabled() && hasCoords;
+      const resolvedProjectAddress =
+        this.createProjectAddress().trim() || raw.address.trim() || undefined;
+
       this.projectsService
         .createProject({
           name: raw.name.trim(),
@@ -266,6 +326,10 @@ export class ProjectsListViewComponent {
           description: raw.description.trim() || undefined,
           status: raw.status,
           progressPercent: raw.status === 'COMPLETED' ? 100 : Number(raw.progressPercent),
+          projectLocationEnabled: locEnabled,
+          projectLatitude: locEnabled ? this.createLatitude() : null,
+          projectLongitude: locEnabled ? this.createLongitude() : null,
+          projectAddress: resolvedProjectAddress,
         })
         .pipe(finalize(() => this.savingProject.set(false)))
         .subscribe({

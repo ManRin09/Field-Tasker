@@ -304,4 +304,68 @@ describe('ProjectTasksSectionComponent (CRUD, Builder & Dynamic Evidence Form)',
       el.querySelector('[data-testid="field-error-44444444-4444-4444-8444-444444444444"]')?.textContent,
     ).toContain('1 MB');
   });
+
+  it('applies separate PHOTO and FILE limits from projectSettings', () => {
+    const fixture = TestBed.createComponent(ProjectTasksSectionComponent);
+    fixture.componentRef.setInput('projectId', 'prj-1');
+    fixture.componentRef.setInput('initialTasks', [SAMPLE_TASK]);
+    fixture.componentRef.setInput('assignableUsers', SAMPLE_USERS);
+    fixture.componentRef.setInput('currentUserId', 'tech-1');
+    fixture.componentRef.setInput('currentRole', 'TECH');
+    fixture.componentRef.setInput('canManageTasks', false);
+    fixture.componentRef.setInput('projectSettings', {
+      fileLimitEnabled: true,
+      fileMaxSizeMb: 10,
+      photoLimitEnabled: true,
+      photoMaxSizeMb: 1,
+      projectLocationEnabled: false,
+      projectLatitude: null,
+      projectLongitude: null,
+      projectAddress: '',
+      teamLocationTrackingEnabled: false,
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('[data-testid="btn-task-evidence-form"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${apiBaseUrl}/tasks/task-1`).flush({
+      ...SAMPLE_TASK,
+      projectCode: 'PRJ-1',
+      projectName: 'Obra Demo',
+      submissionsCount: 0,
+    });
+    httpMock.expectOne(`${apiBaseUrl}/tasks/task-1/submissions`).flush([]);
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="photo-format-hint"]')?.textContent).toContain('1 MB');
+    expect(el.querySelector('[data-testid="file-format-hint"]')?.textContent).toContain('10 MB');
+
+    const photoInput = el.querySelector(
+      '[data-testid="input-photo-33333333-3333-4333-8333-333333333333"]',
+    ) as HTMLInputElement;
+    const bigPhoto = new File([new Uint8Array(2 * 1024 * 1024)], 'camara.jpg', {
+      type: 'image/jpeg',
+    });
+    Object.defineProperty(photoInput, 'files', { value: [bigPhoto], configurable: true });
+    photoInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(
+      el.querySelector('[data-testid="field-error-33333333-3333-4333-8333-333333333333"]')?.textContent,
+    ).toContain('1 MB');
+
+    const fileInput = el.querySelector(
+      '[data-testid="input-file-44444444-4444-4444-8444-444444444444"]',
+    ) as HTMLInputElement;
+    const okPdf = new File([new Uint8Array(2 * 1024 * 1024)], 'plano.pdf', {
+      type: 'application/pdf',
+    });
+    Object.defineProperty(fileInput, 'files', { value: [okPdf], configurable: true });
+    fileInput.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(
+      el.querySelector('[data-testid="field-error-44444444-4444-4444-8444-444444444444"]'),
+    ).toBeNull();
+  });
 });

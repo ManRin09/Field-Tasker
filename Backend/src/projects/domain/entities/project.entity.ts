@@ -170,6 +170,41 @@ export interface ProjectTenantContext {
   readonly subscriptionStatus: string | null;
 }
 
+export interface ProjectSettingsConfig {
+  readonly fileLimitEnabled: boolean;
+  readonly fileMaxSizeMb: number | null;
+  readonly photoLimitEnabled: boolean;
+  readonly photoMaxSizeMb: number | null;
+  readonly projectLocationEnabled: boolean;
+  readonly projectLatitude: number | null;
+  readonly projectLongitude: number | null;
+  readonly projectAddress: string;
+  readonly teamLocationTrackingEnabled: boolean;
+}
+
+export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsConfig = {
+  fileLimitEnabled: false,
+  fileMaxSizeMb: null,
+  photoLimitEnabled: false,
+  photoMaxSizeMb: null,
+  projectLocationEnabled: false,
+  projectLatitude: null,
+  projectLongitude: null,
+  projectAddress: '',
+  teamLocationTrackingEnabled: false,
+};
+
+export interface ProjectMemberLocationRecord {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly role: ProjectUserRole;
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy: number | null;
+  readonly recordedAt: string;
+}
+
 export type InvitedCrewRole = 'TECH' | 'SUPERVISOR';
 
 export interface ProjectInviteMatch {
@@ -207,6 +242,7 @@ export interface ProjectRecord {
   readonly evidences: readonly ProjectEvidenceItem[];
   readonly activities: readonly ProjectActivityItem[];
   readonly tenantContext: ProjectTenantContext;
+  readonly settings?: ProjectSettingsConfig;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

@@ -61,6 +61,8 @@ export interface IncomingSubmissionFile {
 export interface SubmissionValidationOptions {
   readonly safetyMaxBytes: number;
   readonly perFileMaxBytes?: number | null;
+  readonly fileMaxBytes?: number | null;
+  readonly photoMaxBytes?: number | null;
 }
 
 export interface ValidatedSubmissionFile extends IncomingSubmissionFile {
@@ -323,10 +325,18 @@ export function validateTaskSubmission(
     typeof maxUploadBytesOrOptions === 'number'
       ? maxUploadBytesOrOptions
       : maxUploadBytesOrOptions.safetyMaxBytes;
-  const perFileMaxBytes =
+  const legacyPerFileMaxBytes =
     typeof maxUploadBytesOrOptions === 'number'
       ? null
       : maxUploadBytesOrOptions.perFileMaxBytes ?? null;
+  const fileMaxBytes =
+    typeof maxUploadBytesOrOptions === 'number'
+      ? null
+      : maxUploadBytesOrOptions.fileMaxBytes ?? legacyPerFileMaxBytes;
+  const photoMaxBytes =
+    typeof maxUploadBytesOrOptions === 'number'
+      ? null
+      : maxUploadBytesOrOptions.photoMaxBytes ?? legacyPerFileMaxBytes;
 
   const answersInput =
     rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers)
@@ -362,14 +372,18 @@ export function validateTaskSubmission(
       );
     }
 
+    const effectiveMaxBytes =
+      matchedField.type === 'PHOTO' ? photoMaxBytes : fileMaxBytes;
     if (
-      perFileMaxBytes !== null &&
-      perFileMaxBytes > 0 &&
-      file.sizeBytes > perFileMaxBytes
+      effectiveMaxBytes !== null &&
+      effectiveMaxBytes > 0 &&
+      file.sizeBytes > effectiveMaxBytes
     ) {
-      const limitMb = Math.round((perFileMaxBytes / (1024 * 1024)) * 10) / 10;
+      const limitMb = Math.round((effectiveMaxBytes / (1024 * 1024)) * 100) / 100;
       throw new TaskFormValidationError(
-        `El archivo "${file.originalName}" excede el límite por archivo configurado (${limitMb} MB).`,
+        matchedField.type === 'PHOTO'
+          ? `La foto "${file.originalName}" excede el límite máximo configurado para fotos (${limitMb} MB).`
+          : `El archivo "${file.originalName}" excede el límite máximo configurado para archivos (${limitMb} MB).`,
       );
     }
 

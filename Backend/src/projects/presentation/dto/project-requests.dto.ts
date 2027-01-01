@@ -5,6 +5,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -20,6 +21,7 @@ import type {
   CreateProjectInputDto,
   JoinProjectByInviteInputDto,
   ListProjectsInputDto,
+  ReportMemberLocationInputDto,
   SubmitTaskFormResponseInputDto,
   UpdateProjectInputDto,
   UpdateTaskStatusInputDto,
@@ -165,6 +167,36 @@ export class CreateProjectRequestDto {
   @MaxLength(400)
   referenceNotes?: string;
 
+  @IsOptional()
+  @IsBoolean({ message: 'projectLocationEnabled debe ser booleano.' })
+  projectLocationEnabled?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'projectLatitude debe ser un número válido.' })
+  @Min(-90, { message: 'projectLatitude debe estar entre -90 y 90.' })
+  @Max(90, { message: 'projectLatitude debe estar entre -90 y 90.' })
+  projectLatitude?: number | null;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'projectLongitude debe ser un número válido.' })
+  @Min(-180, { message: 'projectLongitude debe estar entre -180 y 180.' })
+  @Max(180, { message: 'projectLongitude debe estar entre -180 y 180.' })
+  projectLongitude?: number | null;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(250)
+  projectAddress?: string;
+
   toApplicationDto(): CreateProjectInputDto {
     return {
       name: this.name,
@@ -176,6 +208,10 @@ export class CreateProjectRequestDto {
       city: this.city,
       country: this.country,
       referenceNotes: this.referenceNotes,
+      projectLocationEnabled: this.projectLocationEnabled,
+      projectLatitude: this.projectLatitude,
+      projectLongitude: this.projectLongitude,
+      projectAddress: this.projectAddress,
     };
   }
 }
@@ -255,17 +291,112 @@ export class UpdateProjectRequestDto {
   @MaxLength(400)
   referenceNotes?: string;
 
+  @IsOptional()
+  @IsBoolean({ message: 'fileLimitEnabled debe ser booleano.' })
+  fileLimitEnabled?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'fileMaxSizeMb debe ser un número válido.' })
+  @Min(0.01, { message: 'fileMaxSizeMb debe ser mayor a 0 MB.' })
+  @Max(10240, { message: 'fileMaxSizeMb no puede superar 10240 MB.' })
+  fileMaxSizeMb?: number | null;
+
+  @IsOptional()
+  @IsBoolean({ message: 'photoLimitEnabled debe ser booleano.' })
+  photoLimitEnabled?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'photoMaxSizeMb debe ser un número válido.' })
+  @Min(0.01, { message: 'photoMaxSizeMb debe ser mayor a 0 MB.' })
+  @Max(10240, { message: 'photoMaxSizeMb no puede superar 10240 MB.' })
+  photoMaxSizeMb?: number | null;
+
+  @IsOptional()
+  @IsBoolean({ message: 'projectLocationEnabled debe ser booleano.' })
+  projectLocationEnabled?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'projectLatitude debe ser un número válido.' })
+  @Min(-90, { message: 'projectLatitude debe estar entre -90 y 90.' })
+  @Max(90, { message: 'projectLatitude debe estar entre -90 y 90.' })
+  projectLatitude?: number | null;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'projectLongitude debe ser un número válido.' })
+  @Min(-180, { message: 'projectLongitude debe estar entre -180 y 180.' })
+  @Max(180, { message: 'projectLongitude debe estar entre -180 y 180.' })
+  projectLongitude?: number | null;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(250)
+  projectAddress?: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'teamLocationTrackingEnabled debe ser booleano.' })
+  teamLocationTrackingEnabled?: boolean;
+
   toApplicationDto(): UpdateProjectInputDto {
     return {
-      name: this.name,
-      clientName: this.clientName,
-      description: this.description,
-      status: this.status,
-      progressPercent: this.progressPercent,
-      address: this.address,
-      city: this.city,
-      country: this.country,
-      referenceNotes: this.referenceNotes,
+      ...(this.name !== undefined ? { name: this.name } : {}),
+      ...(this.clientName !== undefined
+        ? { clientName: this.clientName }
+        : {}),
+      ...(this.description !== undefined
+        ? { description: this.description }
+        : {}),
+      ...(this.status !== undefined ? { status: this.status } : {}),
+      ...(this.progressPercent !== undefined
+        ? { progressPercent: this.progressPercent }
+        : {}),
+      ...(this.address !== undefined ? { address: this.address } : {}),
+      ...(this.city !== undefined ? { city: this.city } : {}),
+      ...(this.country !== undefined ? { country: this.country } : {}),
+      ...(this.referenceNotes !== undefined
+        ? { referenceNotes: this.referenceNotes }
+        : {}),
+      ...(this.fileLimitEnabled !== undefined
+        ? { fileLimitEnabled: this.fileLimitEnabled }
+        : {}),
+      ...(this.fileMaxSizeMb !== undefined
+        ? { fileMaxSizeMb: this.fileMaxSizeMb }
+        : {}),
+      ...(this.photoLimitEnabled !== undefined
+        ? { photoLimitEnabled: this.photoLimitEnabled }
+        : {}),
+      ...(this.photoMaxSizeMb !== undefined
+        ? { photoMaxSizeMb: this.photoMaxSizeMb }
+        : {}),
+      ...(this.projectLocationEnabled !== undefined
+        ? { projectLocationEnabled: this.projectLocationEnabled }
+        : {}),
+      ...(this.projectLatitude !== undefined
+        ? { projectLatitude: this.projectLatitude }
+        : {}),
+      ...(this.projectLongitude !== undefined
+        ? { projectLongitude: this.projectLongitude }
+        : {}),
+      ...(this.projectAddress !== undefined
+        ? { projectAddress: this.projectAddress }
+        : {}),
+      ...(this.teamLocationTrackingEnabled !== undefined
+        ? { teamLocationTrackingEnabled: this.teamLocationTrackingEnabled }
+        : {}),
     };
   }
 }
@@ -510,5 +641,35 @@ export class UpdateProjectMemberActiveRequestDto {
 
   toApplicationDto(): { readonly isActive: boolean } {
     return { isActive: this.isActive };
+  }
+}
+
+export class ReportMemberLocationRequestDto {
+  @Transform(({ value }: { value: unknown }) => Number(value))
+  @IsNumber({}, { message: 'latitude debe ser un número válido.' })
+  @Min(-90, { message: 'latitude debe estar entre -90 y 90.' })
+  @Max(90, { message: 'latitude debe estar entre -90 y 90.' })
+  latitude: number;
+
+  @Transform(({ value }: { value: unknown }) => Number(value))
+  @IsNumber({}, { message: 'longitude debe ser un número válido.' })
+  @Min(-180, { message: 'longitude debe estar entre -180 y 180.' })
+  @Max(180, { message: 'longitude debe estar entre -180 y 180.' })
+  longitude: number;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' || value === null || value === undefined ? null : Number(value),
+  )
+  @IsNumber({}, { message: 'accuracy debe ser un número válido.' })
+  @Min(0, { message: 'accuracy no puede ser negativo.' })
+  accuracy?: number | null;
+
+  toApplicationDto(): ReportMemberLocationInputDto {
+    return {
+      latitude: this.latitude,
+      longitude: this.longitude,
+      accuracy: this.accuracy ?? null,
+    };
   }
 }

@@ -20,10 +20,12 @@ import { CreateProjectUseCase } from '../../projects/application/use-cases/creat
 import { DeleteProjectTaskUseCase } from '../../projects/application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../projects/application/use-cases/delete-project.use-case.js';
 import { GetProjectDetailUseCase } from '../../projects/application/use-cases/get-project-detail.use-case.js';
+import { GetProjectSettingsUseCase } from '../../projects/application/use-cases/get-project-settings.use-case.js';
 import { JoinProjectByInviteUseCase } from '../../projects/application/use-cases/join-project-by-invite.use-case.js';
 import { ListProjectsUseCase } from '../../projects/application/use-cases/list-projects.use-case.js';
 import { ListTaskSubmissionsUseCase } from '../../projects/application/use-cases/list-task-submissions.use-case.js';
 import { ListTasksUseCase } from '../../projects/application/use-cases/list-tasks.use-case.js';
+import { ManageProjectLocationsUseCase } from '../../projects/application/use-cases/manage-project-locations.use-case.js';
 import { ManageProjectMembersUseCase } from '../../projects/application/use-cases/manage-project-members.use-case.js';
 import { RotateProjectQrUseCase } from '../../projects/application/use-cases/rotate-project-qr.use-case.js';
 import { SubmitTaskEvidenceUseCase } from '../../projects/application/use-cases/submit-task-evidence.use-case.js';
@@ -671,6 +673,8 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
         { provide: RotateProjectQrUseCase, useValue: {} },
         { provide: JoinProjectByInviteUseCase, useValue: {} },
         { provide: ManageProjectMembersUseCase, useValue: {} },
+        { provide: GetProjectSettingsUseCase, useValue: {} },
+        { provide: ManageProjectLocationsUseCase, useValue: {} },
       ],
     }).compile();
 
