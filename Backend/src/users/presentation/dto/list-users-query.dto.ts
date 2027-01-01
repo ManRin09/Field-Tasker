@@ -1,5 +1,14 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import type { ListUsersDto } from '../../application/dto/user.dto.js';
 import {
   type DomainUserRole,
@@ -36,12 +45,21 @@ export class ListUsersQueryDto {
   @IsBoolean({ message: 'isActive debe ser true o false.' })
   isActive?: boolean;
 
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString({ message: 'projectId debe ser una cadena de texto.' })
+  @MaxLength(100, { message: 'projectId no puede exceder 100 caracteres.' })
+  projectId?: string;
+
   toApplicationDto(): ListUsersDto {
     return {
       page: this.page ?? 1,
       limit: this.limit ?? 20,
       role: this.role,
       isActive: this.isActive,
+      projectId: this.projectId || undefined,
     };
   }
 }

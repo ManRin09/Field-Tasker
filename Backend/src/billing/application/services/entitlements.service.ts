@@ -138,6 +138,7 @@ export class EntitlementsService {
     return this.prisma.projectMember.count({
       where: {
         status: ProjectMemberStatus.APPROVED,
+        isActive: true,
         project: {
           tenantId,
           OR: [{ id: normalizedProjectId }, { code: normalizedProjectId }],

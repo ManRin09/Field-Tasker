@@ -26,27 +26,15 @@
     </div>
 
     @if (canManageTasks()) {
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          (click)="openBulkModal()"
-          data-testid="btn-bulk-tasks"
-          class="ft-btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-[6px] cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-[16px]">table_view</span>
-          <span>Carga masiva (Excel)</span>
-        </button>
-
-        <button
-          type="button"
-          (click)="openCreateModal()"
-          data-testid="btn-new-task"
-          class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-[16px]">add</span>
-          <span>Nueva tarea</span>
-        </button>
-      </div>
+      <button
+        type="button"
+        (click)="openCreateModal()"
+        data-testid="btn-new-task"
+        class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-[6px] cursor-pointer"
+      >
+        <span class="material-symbols-outlined text-[16px]">add</span>
+        <span>Nueva tarea</span>
+      </button>
     }
   </div>
 
@@ -282,22 +270,8 @@
     [assignableUsers]="assignableUsers()"
     [task]="editingTask()"
     [storagePolicy]="storagePolicy()"
-    [showModeSwitch]="!editingTask()"
-    (switchToBulk)="switchToBulkMode()"
     (closed)="closeBuilderModal()"
     (saved)="onTaskSaved($event)"
-  />
-}
-
-<!-- Bulk Excel-Style Task Grid Modal -->
-@if (bulkModalOpen() && canManageTasks()) {
-  <app-task-bulk-grid
-    [projectId]="projectId()"
-    [assignableUsers]="assignableUsers()"
-    [storagePolicy]="storagePolicy()"
-    (switchToIndividual)="switchToIndividualMode()"
-    (closed)="closeBulkModal()"
-    (saved)="onBulkTasksSaved($event)"
   />
 }
 

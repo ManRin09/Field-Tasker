@@ -882,6 +882,49 @@ export class ProjectDetailViewComponent {
       });
   }
 
+  protected toggleMemberActive(member: ProjectCrewMember): void {
+    const current = this.project();
+    if (
+      !current ||
+      !this.permissions().canManageMembers ||
+      member.role === 'ADMIN' ||
+      this.processingMemberId()
+    ) {
+      return;
+    }
+
+    const nextActive = !member.isActive;
+    this.processingMemberId.set(member.userId);
+    this.clearActionBanners();
+
+    this.projectsService
+      .updateProjectMemberActive(current.id, member.userId, nextActive)
+      .pipe(finalize(() => this.processingMemberId.set(null)))
+      .subscribe({
+        next: () => {
+          this.entitlementsService.dismissUpgradeNotice();
+          this.actionFeedback.set(
+            nextActive
+              ? `Se reactivó a ${member.fullName} en este proyecto.`
+              : `Se desactivó a ${member.fullName} en este proyecto.`,
+          );
+          this.refreshProjectOnly(current.id);
+          this.entitlementsService.refresh(current.id);
+        },
+        error: (error: unknown) => {
+          const notice = this.entitlementsService.handleEntitlementError(error);
+          if (notice) {
+            return;
+          }
+          this.actionError.set(
+            error instanceof ApiRequestError
+              ? error.message
+              : 'No fue posible actualizar el estado del miembro en este proyecto.',
+          );
+        },
+      });
+  }
+
   protected removeMember(member: ProjectCrewMember): void {
     const current = this.project();
     if (

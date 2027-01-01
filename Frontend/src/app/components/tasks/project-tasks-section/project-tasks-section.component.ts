@@ -12,7 +12,6 @@ import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ApiRequestError, UserRole } from '../../../core/models/auth.model';
 import {
-  BulkCreateProjectTasksResponse,
   ProjectCrewMember,
   ProjectTaskItem,
   ProjectTaskStatus,
@@ -20,7 +19,6 @@ import {
 } from '../../../models/project-detail.model';
 import type { StoragePolicySettings } from '../../../models/storage-settings.model';
 import { ProjectsService } from '../../../services/projects.service';
-import { TaskBulkGridComponent } from '../task-bulk-grid/task-bulk-grid.component';
 import { TaskEvidenceSubmissionModalComponent } from '../task-evidence-submission-modal/task-evidence-submission-modal.component';
 import { TaskFormBuilderModalComponent } from '../task-form-builder-modal/task-form-builder-modal.component';
 
@@ -29,7 +27,6 @@ import { TaskFormBuilderModalComponent } from '../task-form-builder-modal/task-f
   imports: [
     FormsModule,
     TaskFormBuilderModalComponent,
-    TaskBulkGridComponent,
     TaskEvidenceSubmissionModalComponent,
   ],
   templateUrl: './project-tasks-section.component.html',
@@ -62,7 +59,6 @@ export class ProjectTasksSectionComponent {
   protected readonly deletingTaskId = signal<string | null>(null);
 
   protected readonly builderOpen = signal(false);
-  protected readonly bulkModalOpen = signal(false);
   protected readonly editingTask = signal<ProjectTaskItem | null>(null);
   protected readonly submissionTask = signal<ProjectTaskItem | null>(null);
 
@@ -94,48 +90,8 @@ export class ProjectTasksSectionComponent {
       return;
     }
     this.clearBanners();
-    this.bulkModalOpen.set(false);
     this.editingTask.set(null);
     this.builderOpen.set(true);
-  }
-
-  protected openBulkModal(): void {
-    if (!this.canManageTasks()) {
-      return;
-    }
-    this.clearBanners();
-    this.builderOpen.set(false);
-    this.editingTask.set(null);
-    this.bulkModalOpen.set(true);
-  }
-
-  protected closeBulkModal(): void {
-    this.bulkModalOpen.set(false);
-  }
-
-  protected switchToBulkMode(): void {
-    this.builderOpen.set(false);
-    this.editingTask.set(null);
-    this.bulkModalOpen.set(true);
-  }
-
-  protected switchToIndividualMode(): void {
-    this.bulkModalOpen.set(false);
-    this.editingTask.set(null);
-    this.builderOpen.set(true);
-  }
-
-  protected onBulkTasksSaved(response: BulkCreateProjectTasksResponse): void {
-    this.closeBulkModal();
-    this.feedback.set(
-      response.errorCount > 0
-        ? `Se crearon ${response.createdCount} tarea(s) (${response.errorCount} omitida(s)).`
-        : `Se crearon ${response.createdCount} tarea(s) en lote correctamente.`,
-    );
-    if (this.hasActiveFilters()) {
-      this.applyFilters();
-    }
-    this.tasksChanged.emit();
   }
 
   protected openEditModal(task: ProjectTaskItem): void {

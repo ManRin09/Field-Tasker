@@ -2,7 +2,6 @@ import { Transform, Type } from 'class-transformer';
 import {
   Allow,
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -17,7 +16,6 @@ import {
   ValidateNested,
 } from 'class-validator';
 import type {
-  BulkCreateProjectTasksInputDto,
   CreateProjectTaskInputDto,
   ListProjectTasksInputDto,
   UpdateProjectTaskInputDto,
@@ -181,28 +179,6 @@ export class CreateTaskWithFormRequestDto {
       assignedToUserId: this.assignedToUserId,
       clientGeneratedId: this.clientGeneratedId,
       fields: this.fields?.map((field) => field.toRawInput()),
-    };
-  }
-}
-
-export class BulkCreateProjectTasksRequestDto {
-  @IsArray({ message: 'El campo tasks debe ser un arreglo de tareas.' })
-  @ArrayMinSize(1, { message: 'Debes incluir al menos una tarea en el lote.' })
-  @ArrayMaxSize(200, {
-    message: 'Un lote no puede superar 200 tareas simultáneas.',
-  })
-  @ValidateNested({ each: true })
-  @Type(() => CreateTaskWithFormRequestDto)
-  tasks: CreateTaskWithFormRequestDto[];
-
-  @IsOptional()
-  @IsBoolean({ message: 'skipInvalidRows debe ser booleano.' })
-  skipInvalidRows?: boolean;
-
-  toApplicationDto(): BulkCreateProjectTasksInputDto {
-    return {
-      tasks: this.tasks.map((task) => task.toApplicationDto()),
-      skipInvalidRows: this.skipInvalidRows === true,
     };
   }
 }

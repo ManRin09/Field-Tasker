@@ -1,4 +1,8 @@
-import type { DomainUserRole, UserEntity } from '../entities/user.entity.js';
+import type {
+  DomainUserRole,
+  UserAssignedProject,
+  UserEntity,
+} from '../entities/user.entity.js';
 
 export const USERS_REPOSITORY_PORT = Symbol('USERS_REPOSITORY_PORT');
 
@@ -18,11 +22,13 @@ export interface ListUsersFilters {
   readonly limit: number;
   readonly role?: DomainUserRole;
   readonly isActive?: boolean;
+  readonly projectId?: string;
 }
 
 export interface ListUsersResult {
   readonly items: readonly UserEntity[];
   readonly total: number;
+  readonly projects?: readonly UserAssignedProject[];
 }
 
 export interface UpdateUserPersistenceInput {

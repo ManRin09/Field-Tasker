@@ -689,7 +689,7 @@
                   <h2 class="text-base font-bold text-ft-ink">Miembros de cuadrilla</h2>
                   @if (permissions().canManageMembers) {
                     <p class="text-xs text-ft-muted mt-0.5">
-                      Cambiar entre Técnico y Supervisor actualiza el rol de la cuenta en tu empresa según el cupo de tu plan.
+                      Activa o desactiva técnicos y supervisores solo dentro de este proyecto, sin afectar su estado en otros proyectos.
                     </p>
                   }
                 </div>
@@ -702,7 +702,9 @@
                     @for (member of currentProject.crewMembers; track member.userId) {
                       <div
                         class="ft-stagger-item ft-row-interactive px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+                        [class.opacity-75]="!member.isActive"
                         [style.--stagger-index]="$index"
+                        [attr.data-member-id]="member.userId"
                       >
                         <div class="flex items-center gap-3">
                           <span
@@ -713,7 +715,21 @@
                             {{ memberInitials(member.fullName) }}
                           </span>
                           <div>
-                            <p class="text-sm font-semibold text-ft-ink">{{ member.fullName }}</p>
+                            <div class="flex flex-wrap items-center gap-2">
+                              <p class="text-sm font-semibold text-ft-ink">{{ member.fullName }}</p>
+                              <span
+                                data-testid="member-status-badge"
+                                class="inline-flex items-center px-2 py-0.5 font-mono text-[10px] font-semibold border rounded-[4px]"
+                                [class.bg-emerald-950/60]="member.isActive"
+                                [class.border-emerald-500/50]="member.isActive"
+                                [class.text-emerald-300]="member.isActive"
+                                [class.bg-surface-container-high]="!member.isActive"
+                                [class.border-surface-variant]="!member.isActive"
+                                [class.text-ft-muted]="!member.isActive"
+                              >
+                                {{ member.isActive ? 'Activo' : 'Inactivo' }}
+                              </span>
+                            </div>
                             <p class="text-xs text-ft-muted">
                               {{ member.email }} · {{ member.phone }}
                             </p>
@@ -732,6 +748,23 @@
                               <option value="TECH">Técnico</option>
                               <option value="SUPERVISOR">Supervisor</option>
                             </select>
+                            <button
+                              type="button"
+                              data-testid="btn-toggle-member-active"
+                              [disabled]="processingMemberId() === member.userId"
+                              (click)="toggleMemberActive(member)"
+                              class="ft-btn-tactile px-3 py-1.5 text-xs font-mono font-semibold uppercase tracking-wider border rounded-[6px] cursor-pointer disabled:opacity-60"
+                              [class.border-amber-500/60]="member.isActive"
+                              [class.text-amber-300]="member.isActive"
+                              [class.hover:bg-amber-500]="member.isActive"
+                              [class.hover:text-surface-container-lowest]="member.isActive"
+                              [class.border-emerald-500/60]="!member.isActive"
+                              [class.text-emerald-300]="!member.isActive"
+                              [class.hover:bg-emerald-500]="!member.isActive"
+                              [class.hover:text-surface-container-lowest]="!member.isActive"
+                            >
+                              {{ member.isActive ? 'Desactivar' : 'Activar' }}
+                            </button>
                             <button
                               type="button"
                               data-testid="btn-remove-member"

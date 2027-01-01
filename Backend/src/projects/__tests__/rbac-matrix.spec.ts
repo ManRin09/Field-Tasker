@@ -30,7 +30,10 @@ import type { ProjectsRepositoryPort } from '../domain/ports/projects.repository
 import { PrismaProjectsRepository } from '../infrastructure/persistence/prisma-projects.repository.js';
 import type { PrismaService } from '../../shared/prisma/prisma.service.js';
 import { ProjectsController } from '../presentation/controllers/projects.controller.js';
-import { UpdateProjectMemberRoleRequestDto } from '../presentation/dto/project-requests.dto.js';
+import {
+  UpdateProjectMemberActiveRequestDto,
+  UpdateProjectMemberRoleRequestDto,
+} from '../presentation/dto/project-requests.dto.js';
 import { TasksController } from '../presentation/controllers/tasks.controller.js';
 
 function buildFixtureProjects(): {
@@ -596,6 +599,7 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       [ProjectsController, 'approveMember'],
       [ProjectsController, 'rejectMember'],
       [ProjectsController, 'updateMemberRole'],
+      [ProjectsController, 'updateMemberActiveStatus'],
       [ProjectsController, 'removeMember'],
     ];
 
@@ -623,7 +627,6 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       string,
     ][] = [
       [ProjectsController, 'createTask'],
-      [ProjectsController, 'createTasksBulk'],
       [ProjectsController, 'updateTask'],
       [ProjectsController, 'deleteTask'],
       [TasksController, 'createTask'],
@@ -1084,5 +1087,131 @@ describe('RBAC Permission Matrix (Projects & Tasks)', () => {
       scopedManageMembers.updateMemberRole(admin, 'prj-b', 'tech-1', 'SUPERVISOR'),
     ).resolves.toMatchObject({ projectId: 'prj-b', userId: 'tech-1', role: 'SUPERVISOR', changed: true });
     expect(projectLimitChecker).toHaveBeenCalledWith('company-1', 'SUPERVISOR', 'prj-b');
+  });
+
+  it('toggles member active/inactive strictly per project without altering User.isActive or other projects', async () => {
+    const usersTable = new Map<
+      string,
+      { id: string; fullName: string; email: string; phone: string; role: UserRole; isActive: boolean }
+    >([
+      ['admin-1', { id: 'admin-1', fullName: 'Admin Uno', email: 'admin@company1.com', phone: '1', role: 'ADMIN', isActive: true }],
+      ['tech-1', { id: 'tech-1', fullName: 'Tech Uno', email: 'tech1@company1.com', phone: '3', role: 'TECH', isActive: true }],
+      ['pending-1', { id: 'pending-1', fullName: 'Pend Uno', email: 'p1@company1.com', phone: '4', role: 'TECH', isActive: true }],
+    ]);
+    const memberships = new Map<
+      string,
+      { projectId: string; userId: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; isActive: boolean; assignedAt: Date }
+    >([
+      ['prj-a:admin-1', { projectId: 'prj-a', userId: 'admin-1', status: 'APPROVED', isActive: true, assignedAt: new Date() }],
+      ['prj-a:tech-1', { projectId: 'prj-a', userId: 'tech-1', status: 'APPROVED', isActive: true, assignedAt: new Date() }],
+      ['prj-a:pending-1', { projectId: 'prj-a', userId: 'pending-1', status: 'PENDING', isActive: true, assignedAt: new Date() }],
+      ['prj-b:tech-1', { projectId: 'prj-b', userId: 'tech-1', status: 'APPROVED', isActive: true, assignedAt: new Date() }],
+    ]);
+    const projects = new Map([
+      ['prj-a', { id: 'prj-a', tenantId: 'company-1', code: 'PRJ-A', name: 'Proyecto A', clientName: 'C1', description: '', status: 'ACTIVE', progressPercent: 0, lastActaCode: null, qrInviteCode: 'QRA', invitePlateCode: '111111', address: '', city: 'Bogotá', country: 'Colombia', latitude: null, longitude: null, referenceNotes: '', createdAt: new Date(), updatedAt: new Date() }],
+      ['prj-b', { id: 'prj-b', tenantId: 'company-1', code: 'PRJ-B', name: 'Proyecto B', clientName: 'C2', description: '', status: 'ACTIVE', progressPercent: 0, lastActaCode: null, qrInviteCode: 'QRB', invitePlateCode: '222222', address: '', city: 'Bogotá', country: 'Colombia', latitude: null, longitude: null, referenceNotes: '', createdAt: new Date(), updatedAt: new Date() }],
+    ]);
+    const userUpdateMany = vi.fn();
+    const buildProjectWithMembers = (projectId: string) => {
+      const p = projects.get(projectId);
+      if (!p) return null;
+      const members = Array.from(memberships.values())
+        .filter((m) => m.projectId === projectId)
+        .map((m) => ({ ...m, user: usersTable.get(m.userId)! }));
+      return { ...p, members };
+    };
+
+    const prismaMock = {
+      tenant: { findUnique: vi.fn(async () => ({ name: 'Redes Norte S.A.S.', subscription: null })) },
+      user: {
+        findMany: vi.fn(async () => Array.from(usersTable.values())),
+        findFirst: vi.fn(async ({ where }: { where: { id: string; tenantId: string; isActive?: boolean } }) => {
+          const u = usersTable.get(where.id);
+          if (!u || where.tenantId !== 'company-1') return null;
+          if (where.isActive !== undefined && u.isActive !== where.isActive) return null;
+          return u;
+        }),
+        updateMany: userUpdateMany,
+      },
+      project: {
+        findFirst: vi.fn(async ({ where }: { where: { tenantId?: unknown; OR?: Array<{ id?: string; code?: string }> } }) => {
+          if (where.tenantId !== 'company-1') return null;
+          const targetId = where.OR?.[0]?.id ?? '';
+          return buildProjectWithMembers(targetId);
+        }),
+      },
+      projectMember: {
+        findUnique: vi.fn(async ({ where }: { where: { projectId_userId: { projectId: string; userId: string } } }) => {
+          const m = memberships.get(`${where.projectId_userId.projectId}:${where.projectId_userId.userId}`);
+          return m ? { ...m, user: usersTable.get(m.userId)! } : null;
+        }),
+        update: vi.fn(async ({ where, data }: { where: { projectId_userId: { projectId: string; userId: string } }; data: { isActive: boolean } }) => {
+          const key = `${where.projectId_userId.projectId}:${where.projectId_userId.userId}`;
+          const m = memberships.get(key)!;
+          memberships.set(key, { ...m, isActive: data.isActive });
+          return memberships.get(key)!;
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const repo = new PrismaProjectsRepository(prismaMock);
+    const quotaChecker = vi.fn(async (_t: string, _r: 'TECH' | 'SUPERVISOR', projectId: string) => {
+      if (projectId === 'prj-a') {
+        throw new ForbiddenException({
+          code: 'PLAN_LIMIT_REACHED',
+          limit: 'maxTechnicians',
+          message: 'Cupo lleno en Proyecto A.',
+        });
+      }
+    });
+    const useCase = new ManageProjectMembersUseCase(repo, quotaChecker);
+
+    // DTO validation
+    expect(await validate(plainToInstance(UpdateProjectMemberActiveRequestDto, { isActive: 'si' }))).not.toHaveLength(0);
+    expect(await validate(plainToInstance(UpdateProjectMemberActiveRequestDto, { isActive: false }))).toHaveLength(0);
+
+    // RBAC: SUPERVISOR and TECH rejected
+    await expect(useCase.setMemberActiveState(supervisor, 'prj-a', 'tech-1', false)).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(useCase.setMemberActiveState(tech, 'prj-a', 'tech-1', false)).rejects.toBeInstanceOf(ProjectForbiddenError);
+
+    // Cannot deactivate ADMIN or PENDING member
+    await expect(useCase.setMemberActiveState(admin, 'prj-a', 'admin-1', false)).rejects.toBeInstanceOf(ProjectForbiddenError);
+    await expect(useCase.setMemberActiveState(admin, 'prj-a', 'pending-1', false)).rejects.toBeInstanceOf(ProjectForbiddenError);
+
+    // Deactivate tech-1 in prj-a ONLY
+    await expect(useCase.setMemberActiveState(admin, 'prj-a', 'tech-1', false)).resolves.toEqual({
+      projectId: 'prj-a',
+      userId: 'tech-1',
+      role: 'TECH',
+      isActive: false,
+      changed: true,
+    });
+    expect(userUpdateMany).not.toHaveBeenCalled();
+    expect(usersTable.get('tech-1')?.isActive).toBe(true);
+    expect(memberships.get('prj-a:tech-1')?.isActive).toBe(false);
+    expect(memberships.get('prj-b:tech-1')?.isActive).toBe(true);
+
+    // Project A excludes tech-1 from assignedMemberIds, assignableUsers, and findAssignableUserInProject
+    const detailA = await repo.findByIdInTenant('prj-a', 'company-1');
+    expect(detailA?.assignedMemberIds).not.toContain('tech-1');
+    expect(detailA?.assignableUsers?.some((u) => u.userId === 'tech-1')).toBe(false);
+    expect(detailA?.crewMembers.find((u) => u.userId === 'tech-1')?.isActive).toBe(false);
+    expect(await repo.findAssignableUserInProject('prj-a', 'company-1', 'tech-1')).toBeNull();
+
+    // Project B retains full access & assignability for tech-1
+    const detailB = await repo.findByIdInTenant('prj-b', 'company-1');
+    expect(detailB?.assignedMemberIds).toContain('tech-1');
+    expect(detailB?.assignableUsers?.some((u) => u.userId === 'tech-1')).toBe(true);
+    expect(await repo.findAssignableUserInProject('prj-b', 'company-1', 'tech-1')).toMatchObject({
+      userId: 'tech-1',
+      role: 'TECH',
+    });
+
+    // Reactivation enforces per-project quota in prj-a
+    await expect(useCase.setMemberActiveState(admin, 'prj-a', 'tech-1', true)).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'PLAN_LIMIT_REACHED' }),
+    });
+    expect(memberships.get('prj-a:tech-1')?.isActive).toBe(false);
   });
 });

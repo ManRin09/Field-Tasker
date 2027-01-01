@@ -78,11 +78,9 @@ export class TaskFormBuilderModalComponent {
   readonly assignableUsers = input<readonly ProjectCrewMember[]>([]);
   readonly task = input<ProjectTaskItem | null>(null);
   readonly storagePolicy = input<StoragePolicySettings | undefined>(undefined);
-  readonly showModeSwitch = input<boolean>(false);
 
   readonly closed = output<void>();
   readonly saved = output<ProjectTaskItem>();
-  readonly switchToBulk = output<void>();
 
   protected readonly fieldTypeOptions = FIELD_TYPE_OPTIONS;
   protected readonly isEditMode = computed(() => this.task() !== null);
@@ -104,6 +102,26 @@ export class TaskFormBuilderModalComponent {
       return null;
     }
     return this.assignableUsers().find((u) => u.userId === userId) ?? null;
+  });
+
+  protected readonly inactiveCurrentAssignee = computed<{
+    readonly userId: string;
+    readonly fullName: string;
+  } | null>(() => {
+    const currentTask = this.task();
+    if (!currentTask?.assignedToUserId) {
+      return null;
+    }
+    const isAssignable = this.assignableUsers().some(
+      (u) => u.userId === currentTask.assignedToUserId,
+    );
+    if (isAssignable) {
+      return null;
+    }
+    return {
+      userId: currentTask.assignedToUserId,
+      fullName: currentTask.assignedToName?.trim() || 'Usuario inactivo',
+    };
   });
 
   constructor() {

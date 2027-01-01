@@ -7,6 +7,7 @@ import { UpdateUserUseCase } from '../application/use-cases/update-user.use-case
 import {
   type AuthenticatedActor,
   type DomainUserRole,
+  type UserAssignedProject,
   UserEntity,
 } from '../domain/entities/user.entity.js';
 import {
@@ -33,12 +34,14 @@ interface StoredUser {
   passwordHash: string;
   role: DomainUserRole;
   isActive: boolean;
+  assignedProjects?: readonly UserAssignedProject[];
   createdAt: Date;
   updatedAt: Date;
 }
 
 class InMemoryUsersRepository implements UsersRepositoryPort {
   public readonly records: StoredUser[] = [];
+  public readonly projectsByTenant = new Map<string, readonly UserAssignedProject[]>();
   private seq = 1;
 
   async existsByEmail(email: string): Promise<boolean> {
@@ -62,7 +65,13 @@ class InMemoryUsersRepository implements UsersRepositoryPort {
       (u) =>
         u.tenantId === filters.tenantId &&
         (filters.role === undefined || u.role === filters.role) &&
-        (filters.isActive === undefined || u.isActive === filters.isActive),
+        (filters.isActive === undefined || u.isActive === filters.isActive) &&
+        (filters.projectId === undefined ||
+          (u.assignedProjects ?? []).some(
+            (project) =>
+              project.id === filters.projectId ||
+              project.code === filters.projectId,
+          )),
     );
     const skip = (filters.page - 1) * filters.limit;
     return {
@@ -70,6 +79,7 @@ class InMemoryUsersRepository implements UsersRepositoryPort {
         .slice(skip, skip + filters.limit)
         .map((u) => this.toEntity(u)),
       total: filtered.length,
+      projects: this.projectsByTenant.get(filters.tenantId) ?? [],
     };
   }
 
@@ -119,6 +129,7 @@ class InMemoryUsersRepository implements UsersRepositoryPort {
       phone: record.phone,
       role: record.role,
       isActive: record.isActive,
+      assignedProjects: record.assignedProjects,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });
@@ -248,6 +259,93 @@ describe('Users CRUD use cases', () => {
     });
     expect(onlyActiveSup.total).toBe(1);
     expect(onlyActiveSup.items[0]?.email).toBe('sup@a.com');
+  });
+
+  it('filters users by projectId/code and returns tenant-scoped projects', async () => {
+    const repo = new InMemoryUsersRepository();
+    const listUsers = new ListUsersUseCase(repo);
+
+    const projectA1: UserAssignedProject = {
+      id: 'prj-a1',
+      code: 'PRJ-A1',
+      name: 'Torre Norte',
+    };
+    const projectA2: UserAssignedProject = {
+      id: 'prj-a2',
+      code: 'PRJ-A2',
+      name: 'Subestación Sur',
+    };
+    const projectB1: UserAssignedProject = {
+      id: 'prj-b1',
+      code: 'PRJ-B1',
+      name: 'Obra Externa',
+    };
+
+    repo.projectsByTenant.set('tenant-a', [projectA1, projectA2]);
+    repo.projectsByTenant.set('tenant-b', [projectB1]);
+
+    const now = new Date('2026-12-25T12:00:00.000Z');
+    repo.records.push(
+      {
+        id: 'u-1',
+        tenantId: 'tenant-a',
+        fullName: 'Ana P1',
+        email: 'ana@a.com',
+        phone: '1',
+        passwordHash: 'h',
+        role: 'TECH',
+        isActive: true,
+        assignedProjects: [projectA1],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'u-2',
+        tenantId: 'tenant-a',
+        fullName: 'Luis P2',
+        email: 'luis@a.com',
+        phone: '2',
+        passwordHash: 'h',
+        role: 'TECH',
+        isActive: true,
+        assignedProjects: [projectA2],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'u-3',
+        tenantId: 'tenant-b',
+        fullName: 'Otro Tenant',
+        email: 'otro@b.com',
+        phone: '3',
+        passwordHash: 'h',
+        role: 'TECH',
+        isActive: true,
+        assignedProjects: [projectB1],
+        createdAt: now,
+        updatedAt: now,
+      },
+    );
+
+    const allA = await listUsers.execute(adminTenantA, { page: 1, limit: 10 });
+    expect(allA.projects).toEqual([projectA1, projectA2]);
+
+    const byId = await listUsers.execute(adminTenantA, {
+      page: 1,
+      limit: 10,
+      projectId: 'prj-a1',
+    });
+    expect(byId.total).toBe(1);
+    expect(byId.items[0]?.email).toBe('ana@a.com');
+    expect(byId.projects).toEqual([projectA1, projectA2]);
+
+    const byCode = await listUsers.execute(adminTenantA, {
+      page: 1,
+      limit: 10,
+      projectId: 'PRJ-A2',
+    });
+    expect(byCode.total).toBe(1);
+    expect(byCode.items[0]?.email).toBe('luis@a.com');
   });
 
   it('enforces cross-tenant isolation on get, update, and delete', async () => {

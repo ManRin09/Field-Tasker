@@ -19,43 +19,14 @@
           {{ isEditMode() ? 'Editar tarea y formulario' : 'Crear tarea y formulario de evidencia' }}
         </h2>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
-        @if (!isEditMode() && showModeSwitch()) {
-          <div
-            class="inline-flex p-1 bg-surface-container-lowest border border-surface-variant rounded-md gap-1"
-            role="tablist"
-            aria-label="Modo de creación de tareas"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected="true"
-              data-testid="mode-individual"
-              class="px-3 py-1.5 text-xs font-mono font-semibold bg-primary-container text-surface-container-lowest rounded-[5px] cursor-default"
-            >
-              Formulario individual
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected="false"
-              data-testid="mode-bulk"
-              (click)="switchToBulk.emit()"
-              class="px-3 py-1.5 text-xs font-mono text-ft-muted hover:text-ft-ink rounded-[5px] cursor-pointer transition-colors"
-            >
-              Carga masiva (Excel)
-            </button>
-          </div>
-        }
-        <button
-          type="button"
-          (click)="closed.emit()"
-          aria-label="Cerrar constructor de tarea"
-          class="ft-btn-tactile p-1.5 text-ft-muted hover:text-ft-ink border border-surface-variant hover:border-primary-container rounded-[6px] cursor-pointer"
-        >
-          <span class="material-symbols-outlined text-[20px]">close</span>
-        </button>
-      </div>
+      <button
+        type="button"
+        (click)="closed.emit()"
+        aria-label="Cerrar constructor de tarea"
+        class="ft-btn-tactile p-1.5 text-ft-muted hover:text-ft-ink border border-surface-variant hover:border-primary-container rounded-[6px] cursor-pointer"
+      >
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
     </div>
 
     <!-- Scrollable body -->
@@ -176,6 +147,11 @@
                 class="ft-input-field ft-focus-ring flex-1 min-w-0 bg-surface-container-lowest border border-surface-variant px-3 py-2 text-sm text-ft-ink rounded-[6px]"
               >
                 <option value="">Sin asignar (disponible para el equipo)</option>
+                @if (inactiveCurrentAssignee(); as inactive) {
+                  <option [value]="inactive.userId" disabled>
+                    {{ inactive.fullName }} (Inactivo en este proyecto)
+                  </option>
+                }
                 @for (user of assignableUsers(); track user.userId) {
                   <option [value]="user.userId">
                     {{ user.fullName }} — {{ roleLabel(user.role) }}
@@ -183,6 +159,11 @@
                 }
               </select>
             </div>
+            @if (inactiveCurrentAssignee()) {
+              <p class="text-[11px] text-amber-300 mt-1" data-testid="tb-inactive-assignee-hint">
+                El responsable actual está inactivo en este proyecto y no puede recibir nuevas tareas.
+              </p>
+            }
           </div>
         </div>
       </section>

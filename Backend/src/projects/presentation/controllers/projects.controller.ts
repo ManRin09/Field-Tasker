@@ -30,6 +30,7 @@ import {
   FeatureFlagGuard,
   RequireFeature,
 } from '../../../billing/infrastructure/guards/feature-flag.guard.js';
+import { AllowExpiredSubscription } from '../../../core/decorators/allow-expired-subscription.decorator.js';
 import { CurrentUser } from '../../../core/decorators/current-user.decorator.js';
 import { Public } from '../../../core/decorators/public.decorator.js';
 import { Roles } from '../../../core/decorators/roles.decorator.js';
@@ -40,14 +41,12 @@ import {
   normalizeInviteCode,
 } from '../../../project-invites/utils/invite-code.util.js';
 import type {
-  BulkCreateProjectTasksResponseDto,
   JoinProjectByInviteResponseDto,
   ProjectDetailDto,
   ProjectSummaryDto,
   ProjectTaskSummaryDto,
 } from '../../application/dto/project.dto.js';
 import { CreateProjectTaskUseCase } from '../../application/use-cases/create-project-task.use-case.js';
-import { CreateProjectTasksBulkUseCase } from '../../application/use-cases/create-project-tasks-bulk.use-case.js';
 import { CreateProjectUseCase } from '../../application/use-cases/create-project.use-case.js';
 import { DeleteProjectTaskUseCase } from '../../application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../application/use-cases/delete-project.use-case.js';
@@ -59,6 +58,7 @@ import { ListTasksUseCase } from '../../application/use-cases/list-tasks.use-cas
 import {
   ManageProjectMembersUseCase,
   type RemoveProjectMemberResult,
+  type UpdateProjectMemberActiveResult,
   type UpdateProjectMemberRoleResult,
   type UpdateProjectMemberStatusResult,
 } from '../../application/use-cases/manage-project-members.use-case.js';
@@ -77,7 +77,6 @@ import type {
 } from '../../domain/entities/project.entity.js';
 import { ProjectActaNotFoundError } from '../../domain/errors/project-domain.errors.js';
 import {
-  BulkCreateProjectTasksRequestDto,
   CreateProjectRequestDto,
   CreateProjectTaskRequestDto,
   CreateTaskSubmissionRequestDto,
@@ -85,6 +84,7 @@ import {
   ListProjectsQueryDto,
   ListProjectTasksQueryDto,
   SubmitTaskFormResponseRequestDto,
+  UpdateProjectMemberActiveRequestDto,
   UpdateProjectMemberRoleRequestDto,
   UpdateProjectRequestDto,
   UpdateProjectTaskRequestDto,
@@ -112,7 +112,6 @@ export class ProjectsController {
     private readonly updateProjectUseCase: UpdateProjectUseCase,
     private readonly deleteProjectUseCase: DeleteProjectUseCase,
     private readonly createProjectTaskUseCase: CreateProjectTaskUseCase,
-    private readonly createProjectTasksBulkUseCase: CreateProjectTasksBulkUseCase,
     private readonly listTasksUseCase: ListTasksUseCase,
     private readonly updateProjectTaskUseCase: UpdateProjectTaskUseCase,
     private readonly updateTaskStatusUseCase: UpdateTaskStatusUseCase,
@@ -343,6 +342,27 @@ export class ProjectsController {
     }
   }
 
+  @AllowExpiredSubscription()
+  @Roles(UserRole.ADMIN)
+  @Patch(':id/members/:userId/status')
+  async updateMemberActiveStatus(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @Body() body: UpdateProjectMemberActiveRequestDto,
+  ): Promise<UpdateProjectMemberActiveResult> {
+    try {
+      return await this.manageProjectMembersUseCase.setMemberActiveState(
+        actor,
+        id,
+        userId,
+        body.toApplicationDto().isActive,
+      );
+    } catch (error) {
+      this.rethrowDomainError(error);
+    }
+  }
+
   @Roles(UserRole.ADMIN)
   @Delete(':id/members/:userId')
   async removeMember(
@@ -416,25 +436,6 @@ export class ProjectsController {
         actor,
         id,
         query.toApplicationDto(),
-      );
-    } catch (error) {
-      this.rethrowDomainError(error);
-    }
-  }
-
-  @Roles(UserRole.ADMIN, UserRole.SUPERVISOR)
-  @Post(':id/tasks/bulk')
-  @HttpCode(HttpStatus.CREATED)
-  async createTasksBulk(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param('id') id: string,
-    @Body() body: BulkCreateProjectTasksRequestDto,
-  ): Promise<BulkCreateProjectTasksResponseDto> {
-    try {
-      return await this.createProjectTasksBulkUseCase.execute(
-        actor,
-        id,
-        body.toApplicationDto(),
       );
     } catch (error) {
       this.rethrowDomainError(error);

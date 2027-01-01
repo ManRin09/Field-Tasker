@@ -16,6 +16,7 @@ export interface ListTenantUsersParams {
   readonly limit?: number;
   readonly role?: TenantUserRole;
   readonly isActive?: boolean;
+  readonly projectId?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -33,6 +34,9 @@ export class UsersService {
     }
     if (params?.isActive !== undefined) {
       httpParams = httpParams.set('isActive', String(params.isActive));
+    }
+    if (params?.projectId?.trim()) {
+      httpParams = httpParams.set('projectId', params.projectId.trim());
     }
 
     return this.http.get<PaginatedTenantUsers>(`${this.apiBaseUrl}/users`, {

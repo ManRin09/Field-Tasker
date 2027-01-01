@@ -16,7 +16,6 @@ import type {
   AuthenticatedUser,
 } from '../../core/types/authenticated-user.type.js';
 import { CreateProjectTaskUseCase } from '../../projects/application/use-cases/create-project-task.use-case.js';
-import { CreateProjectTasksBulkUseCase } from '../../projects/application/use-cases/create-project-tasks-bulk.use-case.js';
 import { CreateProjectUseCase } from '../../projects/application/use-cases/create-project.use-case.js';
 import { DeleteProjectTaskUseCase } from '../../projects/application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from '../../projects/application/use-cases/delete-project.use-case.js';
@@ -661,7 +660,6 @@ describe('ProjectInvitesModule (codes, QR plan gating, lifecycle, multi-tenancy)
         { provide: UpdateProjectUseCase, useValue: {} },
         { provide: DeleteProjectUseCase, useValue: {} },
         { provide: CreateProjectTaskUseCase, useValue: {} },
-        { provide: CreateProjectTasksBulkUseCase, useValue: {} },
         { provide: ListTasksUseCase, useValue: {} },
         { provide: UpdateProjectTaskUseCase, useValue: {} },
         { provide: UpdateTaskStatusUseCase, useValue: {} },

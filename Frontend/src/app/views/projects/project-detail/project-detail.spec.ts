@@ -474,6 +474,40 @@ describe('ProjectDetailViewComponent (Auth, JWT, Tenant & Role Matrix)', () => {
       'supervisores',
     );
 
+    // Toggle approved member active -> inactive strictly within this project
+    const toggleActiveBtn = el.querySelector(
+      '[data-testid="btn-toggle-member-active"]',
+    ) as HTMLButtonElement;
+    expect(toggleActiveBtn).not.toBeNull();
+    expect(toggleActiveBtn.textContent?.trim()).toBe('Desactivar');
+    toggleActiveBtn.click();
+    harness.detectChanges();
+
+    const statusReq = httpMock.expectOne(
+      `${apiBaseUrl}/projects/torre-norte/members/user-tech/status`,
+    );
+    expect(statusReq.request.method).toBe('PATCH');
+    expect(statusReq.request.body).toEqual({ isActive: false });
+    statusReq.flush({
+      success: true,
+      data: {
+        projectId: 'torre-norte',
+        userId: 'user-tech',
+        role: 'TECH',
+        isActive: false,
+        changed: true,
+      },
+      timestamp: '2026-12-26T16:01:45.000Z',
+    });
+    httpMock
+      .expectOne(`${apiBaseUrl}/projects/torre-norte`)
+      .flush(buildProjectDetailResponse('ADMIN'));
+    httpMock
+      .expectOne(`${apiBaseUrl}/billing/entitlements?projectId=torre-norte`)
+      .flush(buildEntitlementsResponse('PRO'));
+    harness.detectChanges();
+    expect(el.textContent).toContain('Se desactivó a Luis Técnico en este proyecto.');
+
     // Remove approved member from project
     (el.querySelector('[data-testid="btn-remove-member"]') as HTMLButtonElement).click();
     harness.detectChanges();

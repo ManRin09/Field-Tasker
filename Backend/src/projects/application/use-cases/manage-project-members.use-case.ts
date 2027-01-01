@@ -36,6 +36,14 @@ export interface UpdateProjectMemberRoleResult {
   readonly changed: boolean;
 }
 
+export interface UpdateProjectMemberActiveResult {
+  readonly projectId: string;
+  readonly userId: string;
+  readonly role: ProjectUserRole;
+  readonly isActive: boolean;
+  readonly changed: boolean;
+}
+
 export class ManageProjectMembersUseCase {
   constructor(
     private readonly projectsRepository: ProjectsRepositoryPort,
@@ -131,6 +139,88 @@ export class ManageProjectMembersUseCase {
       userId: normalizedUserId,
       previousRole: member.role,
       role: targetRole,
+      changed: true,
+    };
+  }
+
+  async setMemberActiveState(
+    actor: ProjectActor,
+    projectId: string,
+    targetUserId: string,
+    isActive: boolean,
+  ): Promise<UpdateProjectMemberActiveResult> {
+    this.assertAdmin(actor);
+
+    const project = await this.requireProjectInTenant(actor, projectId);
+    const normalizedUserId = targetUserId.trim();
+
+    if (
+      !this.projectsRepository.findMemberInTenant ||
+      !this.projectsRepository.updateMemberActiveInTenant
+    ) {
+      throw new ProjectMemberNotFoundError(normalizedUserId);
+    }
+
+    const member = await this.projectsRepository.findMemberInTenant(
+      project.id,
+      actor.tenantId,
+      normalizedUserId,
+    );
+    if (!member) {
+      throw new ProjectMemberNotFoundError(normalizedUserId);
+    }
+
+    if (member.role === 'ADMIN') {
+      throw new ProjectForbiddenError(
+        'No se puede desactivar a un administrador del proyecto.',
+      );
+    }
+
+    if (member.status !== 'APPROVED') {
+      throw new ProjectForbiddenError(
+        'Solo puedes activar o desactivar miembros aprobados del proyecto.',
+      );
+    }
+
+    const currentActive = member.isActive ?? true;
+    if (currentActive === isActive) {
+      return {
+        projectId: project.id,
+        userId: normalizedUserId,
+        role: member.role,
+        isActive,
+        changed: false,
+      };
+    }
+
+    if (
+      isActive &&
+      this.assertCanChangeMemberRole &&
+      (member.role === 'TECH' || member.role === 'SUPERVISOR')
+    ) {
+      await this.assertCanChangeMemberRole(
+        actor.tenantId,
+        member.role,
+        project.id,
+      );
+    }
+
+    const updated = await this.projectsRepository.updateMemberActiveInTenant(
+      project.id,
+      actor.tenantId,
+      normalizedUserId,
+      isActive,
+      actor.email,
+    );
+    if (!updated) {
+      throw new ProjectMemberNotFoundError(normalizedUserId);
+    }
+
+    return {
+      projectId: project.id,
+      userId: normalizedUserId,
+      role: updated.role,
+      isActive: updated.isActive,
       changed: true,
     };
   }

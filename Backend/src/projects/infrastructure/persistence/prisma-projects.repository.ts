@@ -73,6 +73,7 @@ import type {
 type PrismaProjectMemberWithUser = {
   userId: string;
   status: ProjectMemberStatus;
+  isActive?: boolean;
   assignedAt: Date;
   user: {
     id: string;
@@ -602,110 +603,6 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     }
   }
 
-  async findExistingTaskClientGeneratedIdsInTenant(
-    tenantId: string,
-    clientGeneratedIds: readonly string[],
-  ): Promise<ReadonlySet<string>> {
-    const uniqueIds = Array.from(
-      new Set(clientGeneratedIds.map((id) => id.trim()).filter(Boolean)),
-    );
-    if (uniqueIds.length === 0) {
-      return new Set();
-    }
-
-    const rows = await this.prisma.task.findMany({
-      where: {
-        tenantId,
-        clientGeneratedId: { in: uniqueIds },
-      },
-      select: { clientGeneratedId: true },
-    });
-
-    return new Set(
-      rows
-        .map((row) => row.clientGeneratedId)
-        .filter((id): id is string => typeof id === 'string' && id.length > 0),
-    );
-  }
-
-  async createTasksBulkInTenant(
-    projectId: string,
-    tenantId: string,
-    inputs: readonly CreateProjectTaskPersistenceInput[],
-    actorName: string,
-  ): Promise<readonly ProjectTaskItem[]> {
-    const existing = await this.prisma.project.findFirst({
-      where: {
-        tenantId,
-        OR: [{ id: projectId }, { code: projectId }],
-      },
-      select: { id: true },
-    });
-    if (!existing || inputs.length === 0) {
-      return [];
-    }
-
-    try {
-      const createdRows = await this.prisma.$transaction(async (tx) => {
-        const results: PrismaTaskWithRelations[] = [];
-        for (const input of inputs) {
-          const fields = input.fields ?? [];
-          const row = await tx.task.create({
-            data: {
-              tenantId,
-              projectId: existing.id,
-              clientGeneratedId: input.clientGeneratedId ?? null,
-              title: input.title,
-              description: input.description,
-              status: (input.status ?? 'PENDING') as PrismaTaskStatus,
-              priority: (input.priority ?? 'MEDIUM') as PrismaTaskPriority,
-              dueDate: input.dueDate ?? null,
-              assignedToUserId: input.assignedToUserId,
-              createdByUserId: input.createdByUserId ?? null,
-              ...(fields.length > 0
-                ? {
-                    formFields: {
-                      create: fields.map((field) => ({
-                        id: field.id,
-                        tenantId,
-                        label: field.label,
-                        description: field.description,
-                        required: field.required,
-                        order: field.order,
-                        type: field.type as PrismaTaskFormFieldType,
-                        config: (field.config ?? undefined) as
-                          | Prisma.InputJsonValue
-                          | undefined,
-                      })),
-                    },
-                  }
-                : {}),
-            },
-            include: TASK_RELATIONS_INCLUDE,
-          });
-          results.push(row);
-        }
-        return results;
-      });
-
-      const artifacts = this.ensureArtifacts(existing.id);
-      artifacts.activities.unshift({
-        id: `act-${randomBytes(4).toString('hex')}`,
-        type: 'TASK',
-        actorName,
-        summary: `Creó un lote de ${createdRows.length} tarea(s).`,
-        occurredAt: new Date().toISOString(),
-      });
-
-      return createdRows.map(mapTaskRow);
-    } catch (error) {
-      if (isPrismaUniqueViolation(error)) {
-        throw new DuplicateClientGeneratedIdError('clientGeneratedId');
-      }
-      throw error;
-    }
-  }
-
   async listProjectTasksInTenant(
     projectId: string,
     tenantId: string,
@@ -887,10 +784,14 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
           userId: user.id,
         },
       },
-      select: { status: true },
+      select: { status: true, isActive: true },
     });
 
-    if (!membership || membership.status !== ProjectMemberStatus.APPROVED) {
+    if (
+      !membership ||
+      membership.status !== ProjectMemberStatus.APPROVED ||
+      membership.isActive === false
+    ) {
       return null;
     }
 
@@ -1646,6 +1547,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
           status === 'APPROVED'
             ? ProjectMemberStatus.APPROVED
             : ProjectMemberStatus.REJECTED,
+        ...(status === 'APPROVED' ? { isActive: true } : {}),
       },
     });
 
@@ -1736,6 +1638,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
     readonly fullName: string;
     readonly role: ProjectUserRole;
     readonly status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    readonly isActive?: boolean;
   } | null> {
     const existing = await this.prisma.project.findFirst({
       where: {
@@ -1771,6 +1674,80 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       fullName: member.user.fullName,
       role: member.user.role as ProjectUserRole,
       status: member.status,
+      isActive: member.isActive ?? true,
+    };
+  }
+
+  async updateMemberActiveInTenant(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    isActive: boolean,
+    actorName: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly role: ProjectUserRole;
+    readonly isActive: boolean;
+  } | null> {
+    const existing = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        OR: [{ id: projectId }, { code: projectId }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const member = await this.prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      include: {
+        user: {
+          select: { fullName: true, role: true },
+        },
+      },
+    });
+    if (
+      !member ||
+      member.user.role === UserRole.ADMIN ||
+      member.status !== ProjectMemberStatus.APPROVED
+    ) {
+      return null;
+    }
+
+    await this.prisma.projectMember.update({
+      where: {
+        projectId_userId: {
+          projectId: existing.id,
+          userId: targetUserId,
+        },
+      },
+      data: { isActive },
+    });
+
+    const artifacts = this.ensureArtifacts(existing.id);
+    artifacts.activities.unshift({
+      id: `act-${randomBytes(4).toString('hex')}`,
+      type: 'CREW',
+      actorName,
+      summary: isActive
+        ? `Reactivó a ${member.user.fullName} en este proyecto.`
+        : `Desactivó a ${member.user.fullName} en este proyecto.`,
+      occurredAt: new Date().toISOString(),
+    });
+
+    return {
+      projectId: existing.id,
+      userId: targetUserId,
+      role: member.user.role as ProjectUserRole,
+      isActive,
     };
   }
 
@@ -1927,7 +1904,7 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
       email: member.user.email,
       phone: member.user.phone,
       role: member.user.role as ProjectUserRole,
-      isActive: member.user.isActive,
+      isActive: (member.isActive ?? true) && member.user.isActive,
     }));
 
     const assignableMap = new Map<string, ProjectCrewMember>();
@@ -1964,7 +1941,9 @@ export class PrismaProjectsRepository implements ProjectsRepositoryPort {
         longitude: row.longitude,
         referenceNotes: row.referenceNotes,
       },
-      assignedMemberIds: approvedMembers.map((member) => member.userId),
+      assignedMemberIds: approvedMembers
+        .filter((member) => (member.isActive ?? true) && member.user.isActive)
+        .map((member) => member.userId),
       pendingMembers,
       crewMembers,
       assignableUsers: Array.from(assignableMap.values()),

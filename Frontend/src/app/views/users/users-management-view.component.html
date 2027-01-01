@@ -171,138 +171,337 @@
         </button>
       </section>
     } @else {
-      <!-- KPIs / Cupos del plan -->
+      <!-- Selector de proyecto (cupos por proyecto) -->
       <section
-        class="grid grid-cols-1 md:grid-cols-3 gap-4"
-        aria-label="Cupos y resumen de personal"
-        data-testid="users-kpi-strip"
+        class="bg-surface-container border border-surface-variant rounded-lg p-4 sm:p-5 space-y-4"
+        aria-label="Seleccionar proyecto para gestionar cupos y cuadrilla"
+        data-testid="users-project-selector"
       >
-        <!-- Supervisores activos -->
-        <article
-          class="bg-surface-container border rounded-lg p-5 flex flex-col justify-between gap-3"
-          [class.border-red-500/60]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
-          [class.border-amber-500/60]="supervisorsQuota().level === 'warning'"
-          [class.border-surface-variant]="supervisorsQuota().level === 'normal' || supervisorsQuota().level === 'unlimited'"
-          data-testid="kpi-active-supervisors"
-          [attr.data-alert-level]="supervisorsQuota().level"
-        >
-          <div class="space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-ft-muted">Supervisores activos</span>
-              @if (!supervisorsQuota().unlimited) {
-                <span
-                  class="font-mono text-[11px] font-bold"
-                  [class.text-red-400]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
-                  [class.text-amber-300]="supervisorsQuota().level === 'warning'"
-                  [class.text-ft-muted]="supervisorsQuota().level === 'normal'"
-                >
-                  {{ supervisorsQuota().percent }}%
-                </span>
-              } @else {
-                <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300">
-                  Ilimitado
-                </span>
-              }
-            </div>
-            <p class="font-mono text-2xl font-bold text-ft-ink">
-              {{ supervisorsQuota().used }}
-              <span class="text-sm font-normal text-ft-muted">
-                / {{ supervisorsQuota().limitLabel }}
-              </span>
-            </p>
-            <p class="text-[11px] text-ft-muted">
-              Cuentas habilitadas con rol supervisor.
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div class="space-y-0.5">
+            <h2 class="text-sm sm:text-base font-bold text-ft-ink">
+              Cupos y cuadrilla por proyecto
+            </h2>
+            <p class="text-xs text-ft-muted">
+              Los límites de técnicos y supervisores aplican de forma independiente para cada proyecto.
             </p>
           </div>
-          <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
-            <div
-              class="ft-progress-fill h-full rounded-[4px]"
-              [class.bg-red-500]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
-              [class.bg-amber-400]="supervisorsQuota().level === 'warning'"
-              [class.bg-primary-container]="supervisorsQuota().level === 'normal'"
-              [class.bg-emerald-500]="supervisorsQuota().level === 'unlimited'"
-              [style.width.%]="supervisorsQuota().percent"
-            ></div>
-          </div>
-        </article>
 
-        <!-- Técnicos activos -->
-        <article
-          class="bg-surface-container border rounded-lg p-5 flex flex-col justify-between gap-3"
-          [class.border-red-500/60]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
-          [class.border-amber-500/60]="techniciansQuota().level === 'warning' || downgradeTechHints().length > 0"
-          [class.border-surface-variant]="techniciansQuota().level === 'normal' || techniciansQuota().level === 'unlimited'"
-          data-testid="kpi-active-technicians"
-          [attr.data-alert-level]="techniciansQuota().level"
-        >
-          <div class="space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-ft-muted">Técnicos activos</span>
-              @if (!techniciansQuota().unlimited) {
-                <span
-                  class="font-mono text-[11px] font-bold"
-                  [class.text-red-400]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
-                  [class.text-amber-300]="techniciansQuota().level === 'warning'"
-                  [class.text-ft-muted]="techniciansQuota().level === 'normal'"
-                >
-                  {{ techniciansQuota().percent }}%
-                </span>
-              } @else {
-                <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300">
-                  Ilimitado
-                </span>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="sr-only" for="users_project_select">Proyecto seleccionado</label>
+            <select
+              id="users_project_select"
+              [value]="effectiveProjectScope()"
+              (change)="selectProjectScope($any($event.target).value)"
+              data-testid="users-project-select"
+              class="ft-input-field ft-focus-ring bg-surface-container-lowest border border-surface-variant px-3 py-2 text-xs font-mono text-ft-ink rounded-md cursor-pointer"
+            >
+              @for (summary of projectSummaries(); track summary.project.id) {
+                <option [value]="summary.project.id">
+                  {{ summary.project.code }} · {{ summary.project.name }}
+                </option>
               }
-            </div>
-            <p class="font-mono text-2xl font-bold text-ft-ink">
-              {{ techniciansQuota().used }}
-              <span class="text-sm font-normal text-ft-muted">
-                / {{ techniciansQuota().limitLabel }}
-              </span>
-            </p>
-            @if (downgradeTechHints().length > 0) {
-              <p
-                class="text-[11px] text-amber-300 font-medium leading-snug"
-                data-testid="downgrade-tech-hint"
-              >
-                {{ downgradeTechHints()[0].message }}
-              </p>
-            } @else {
-              <p class="text-[11px] text-ft-muted">
-                Cuentas técnicas activas en tu empresa.
-              </p>
+              @if (unassignedCrewUsers().length > 0 || availableProjects().length === 0) {
+                <option [value]="UNASSIGNED_PROJECT_SCOPE">
+                  Sin proyecto asignado ({{ unassignedCrewUsers().length }})
+                </option>
+              }
+            </select>
+
+            @if (selectedProject(); as currentProject) {
+              @if (!isSubscriptionExpired()) {
+                <a
+                  [routerLink]="['/projects', currentProject.id, 'cuadrillas']"
+                  data-testid="btn-selected-project-crew"
+                  class="ft-btn-tactile inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-md"
+                >
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">qr_code_2</span>
+                  <span>Cuadrillas y QR</span>
+                </a>
+              }
             }
           </div>
-          <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
-            <div
-              class="ft-progress-fill h-full rounded-[4px]"
-              [class.bg-red-500]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
-              [class.bg-amber-400]="techniciansQuota().level === 'warning'"
-              [class.bg-primary-container]="techniciansQuota().level === 'normal'"
-              [class.bg-emerald-500]="techniciansQuota().level === 'unlimited'"
-              [style.width.%]="techniciansQuota().percent"
-            ></div>
-          </div>
-        </article>
+        </div>
 
-        <!-- Usuarios inactivos -->
-        <article
-          class="bg-surface-container border border-surface-variant rounded-lg p-5 flex flex-col justify-between gap-3"
-          data-testid="kpi-inactive-users"
-        >
-          <div class="space-y-1">
-            <span class="text-xs font-medium text-ft-muted block">Usuarios inactivos</span>
-            <p class="font-mono text-2xl font-bold text-ft-ink">
-              {{ inactiveUsersCount() }}
-            </p>
-            <p class="text-[11px] text-ft-muted leading-snug">
-              Los usuarios inactivos no consumen cupos activos ni bloquean cambios a planes menores.
-            </p>
-          </div>
-          <div class="flex items-center gap-1.5 text-[11px] font-mono text-secondary">
-            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">info</span>
-            <span>Puedes reactivarlos cuando lo necesites.</span>
-          </div>
-        </article>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          @for (summary of projectSummaries(); track summary.project.id) {
+            <button
+              type="button"
+              (click)="selectProjectScope(summary.project.id)"
+              data-testid="project-scope-card"
+              [attr.data-project-id]="summary.project.id"
+              [attr.aria-pressed]="effectiveProjectScope() === summary.project.id"
+              class="ft-btn-tactile text-left p-3.5 rounded-md border transition-colors cursor-pointer space-y-2"
+              [class.bg-primary-container/10]="effectiveProjectScope() === summary.project.id"
+              [class.border-primary-container]="effectiveProjectScope() === summary.project.id"
+              [class.bg-surface-container-low]="effectiveProjectScope() !== summary.project.id"
+              [class.border-surface-variant]="effectiveProjectScope() !== summary.project.id"
+              [class.hover:border-outline]="effectiveProjectScope() !== summary.project.id"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-mono text-[10px] uppercase tracking-wider text-ft-muted truncate">
+                    {{ summary.project.code }}
+                  </p>
+                  <p class="text-xs sm:text-sm font-semibold text-ft-ink truncate">
+                    {{ summary.project.name }}
+                  </p>
+                </div>
+                @if (effectiveProjectScope() === summary.project.id) {
+                  <span class="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase bg-primary-container text-surface-container-lowest rounded-[3px] shrink-0">
+                    Activo
+                  </span>
+                }
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px]">
+                <span
+                  [class.text-red-400]="summary.techniciansQuota.level === 'critical' || summary.techniciansQuota.level === 'full'"
+                  [class.text-amber-300]="summary.techniciansQuota.level === 'warning'"
+                  [class.text-ft-ink]="summary.techniciansQuota.level === 'normal' || summary.techniciansQuota.level === 'unlimited'"
+                >
+                  Técnicos: {{ summary.techniciansQuota.used }} / {{ summary.techniciansQuota.limitLabel }}
+                </span>
+                <span
+                  [class.text-red-400]="summary.supervisorsQuota.level === 'critical' || summary.supervisorsQuota.level === 'full'"
+                  [class.text-amber-300]="summary.supervisorsQuota.level === 'warning'"
+                  [class.text-ft-muted]="summary.supervisorsQuota.level === 'normal' || summary.supervisorsQuota.level === 'unlimited'"
+                >
+                  Sup.: {{ summary.supervisorsQuota.used }} / {{ summary.supervisorsQuota.limitLabel }}
+                </span>
+              </div>
+            </button>
+          }
+
+          @if (unassignedCrewUsers().length > 0 || availableProjects().length === 0) {
+            <button
+              type="button"
+              (click)="selectProjectScope(UNASSIGNED_PROJECT_SCOPE)"
+              data-testid="project-scope-unassigned"
+              [attr.aria-pressed]="effectiveProjectScope() === UNASSIGNED_PROJECT_SCOPE"
+              class="ft-btn-tactile text-left p-3.5 rounded-md border transition-colors cursor-pointer space-y-2"
+              [class.bg-primary-container/10]="effectiveProjectScope() === UNASSIGNED_PROJECT_SCOPE"
+              [class.border-primary-container]="effectiveProjectScope() === UNASSIGNED_PROJECT_SCOPE"
+              [class.bg-surface-container-low]="effectiveProjectScope() !== UNASSIGNED_PROJECT_SCOPE"
+              [class.border-surface-variant]="effectiveProjectScope() !== UNASSIGNED_PROJECT_SCOPE"
+              [class.hover:border-outline]="effectiveProjectScope() !== UNASSIGNED_PROJECT_SCOPE"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-mono text-[10px] uppercase tracking-wider text-ft-muted">
+                    Sin asignación
+                  </p>
+                  <p class="text-xs sm:text-sm font-semibold text-ft-ink truncate">
+                    Sin proyecto asignado
+                  </p>
+                </div>
+                @if (effectiveProjectScope() === UNASSIGNED_PROJECT_SCOPE) {
+                  <span class="px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase bg-primary-container text-surface-container-lowest rounded-[3px] shrink-0">
+                    Activo
+                  </span>
+                }
+              </div>
+
+              <p class="font-mono text-[11px] text-ft-muted">
+                {{ unassignedCrewUsers().length }} {{ unassignedCrewUsers().length === 1 ? 'cuenta' : 'cuentas' }} sin proyecto
+              </p>
+            </button>
+          }
+        </div>
+      </section>
+
+      <!-- KPIs / Cupos del proyecto seleccionado -->
+      <section
+        class="grid grid-cols-1 md:grid-cols-3 gap-4"
+        aria-label="Cupos y resumen de personal del proyecto seleccionado"
+        data-testid="users-kpi-strip"
+      >
+        @if (selectedProject(); as currentProject) {
+          <!-- Supervisores activos del proyecto -->
+          <article
+            class="bg-surface-container border rounded-lg p-5 flex flex-col justify-between gap-3"
+            [class.border-red-500/60]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
+            [class.border-amber-500/60]="supervisorsQuota().level === 'warning'"
+            [class.border-surface-variant]="supervisorsQuota().level === 'normal' || supervisorsQuota().level === 'unlimited'"
+            data-testid="kpi-active-supervisors"
+            [attr.data-alert-level]="supervisorsQuota().level"
+          >
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-ft-muted truncate">
+                  Supervisores activos · {{ currentProject.name }}
+                </span>
+                @if (!supervisorsQuota().unlimited) {
+                  <span
+                    class="font-mono text-[11px] font-bold shrink-0"
+                    [class.text-red-400]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
+                    [class.text-amber-300]="supervisorsQuota().level === 'warning'"
+                    [class.text-ft-muted]="supervisorsQuota().level === 'normal'"
+                  >
+                    {{ supervisorsQuota().percent }}%
+                  </span>
+                } @else {
+                  <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300 shrink-0">
+                    Ilimitado
+                  </span>
+                }
+              </div>
+              <p class="font-mono text-2xl font-bold text-ft-ink">
+                {{ supervisorsQuota().used }}
+                <span class="text-sm font-normal text-ft-muted">
+                  / {{ supervisorsQuota().limitLabel }}
+                </span>
+              </p>
+              <p class="text-[11px] text-ft-muted">
+                Cupo por proyecto para {{ currentProject.name }}.
+              </p>
+            </div>
+            <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
+              <div
+                class="ft-progress-fill h-full rounded-[4px]"
+                [class.bg-red-500]="supervisorsQuota().level === 'critical' || supervisorsQuota().level === 'full'"
+                [class.bg-amber-400]="supervisorsQuota().level === 'warning'"
+                [class.bg-primary-container]="supervisorsQuota().level === 'normal'"
+                [class.bg-emerald-500]="supervisorsQuota().level === 'unlimited'"
+                [style.width.%]="supervisorsQuota().percent"
+              ></div>
+            </div>
+          </article>
+
+          <!-- Técnicos activos del proyecto -->
+          <article
+            class="bg-surface-container border rounded-lg p-5 flex flex-col justify-between gap-3"
+            [class.border-red-500/60]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
+            [class.border-amber-500/60]="techniciansQuota().level === 'warning' || downgradeTechHints().length > 0"
+            [class.border-surface-variant]="techniciansQuota().level === 'normal' || techniciansQuota().level === 'unlimited'"
+            data-testid="kpi-active-technicians"
+            [attr.data-alert-level]="techniciansQuota().level"
+          >
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-ft-muted truncate">
+                  Técnicos activos · {{ currentProject.name }}
+                </span>
+                @if (!techniciansQuota().unlimited) {
+                  <span
+                    class="font-mono text-[11px] font-bold shrink-0"
+                    [class.text-red-400]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
+                    [class.text-amber-300]="techniciansQuota().level === 'warning'"
+                    [class.text-ft-muted]="techniciansQuota().level === 'normal'"
+                  >
+                    {{ techniciansQuota().percent }}%
+                  </span>
+                } @else {
+                  <span class="font-mono text-[10px] font-semibold uppercase text-emerald-300 shrink-0">
+                    Ilimitado
+                  </span>
+                }
+              </div>
+              <p class="font-mono text-2xl font-bold text-ft-ink">
+                {{ techniciansQuota().used }}
+                <span class="text-sm font-normal text-ft-muted">
+                  / {{ techniciansQuota().limitLabel }}
+                </span>
+              </p>
+              @if (downgradeTechHints().length > 0) {
+                <p
+                  class="text-[11px] text-amber-300 font-medium leading-snug"
+                  data-testid="downgrade-tech-hint"
+                >
+                  {{ downgradeTechHints()[0].message }}
+                </p>
+              } @else {
+                <p class="text-[11px] text-ft-muted">
+                  Cupo por proyecto para {{ currentProject.name }}.
+                </p>
+              }
+            </div>
+            <div class="h-1.5 w-full bg-surface-container-lowest rounded-[4px] overflow-hidden">
+              <div
+                class="ft-progress-fill h-full rounded-[4px]"
+                [class.bg-red-500]="techniciansQuota().level === 'critical' || techniciansQuota().level === 'full'"
+                [class.bg-amber-400]="techniciansQuota().level === 'warning'"
+                [class.bg-primary-container]="techniciansQuota().level === 'normal'"
+                [class.bg-emerald-500]="techniciansQuota().level === 'unlimited'"
+                [style.width.%]="techniciansQuota().percent"
+              ></div>
+            </div>
+          </article>
+
+          <!-- Usuarios inactivos en este proyecto -->
+          <article
+            class="bg-surface-container border border-surface-variant rounded-lg p-5 flex flex-col justify-between gap-3"
+            data-testid="kpi-inactive-users"
+          >
+            <div class="space-y-1">
+              <span class="text-xs font-medium text-ft-muted block">
+                Inactivos en este proyecto
+              </span>
+              <p class="font-mono text-2xl font-bold text-ft-ink">
+                {{ inactiveUsersCount() }}
+              </p>
+              <p class="text-[11px] text-ft-muted leading-snug">
+                Las cuentas inactivas no consumen cupos activos en {{ currentProject.name }}.
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px] font-mono text-secondary">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">info</span>
+              <span>Puedes reactivarlos cuando lo necesites.</span>
+            </div>
+          </article>
+        } @else {
+          <!-- Vista sin proyecto asignado (sin denominador de cupo por proyecto) -->
+          <article
+            class="bg-surface-container border border-surface-variant rounded-lg p-5 flex flex-col justify-between gap-3"
+            data-testid="kpi-active-supervisors"
+          >
+            <div class="space-y-1">
+              <span class="text-xs font-medium text-ft-muted block">
+                Supervisores sin proyecto
+              </span>
+              <p class="font-mono text-2xl font-bold text-ft-ink">
+                {{ activeSupervisorsCount() }}
+              </p>
+              <p class="text-[11px] text-ft-muted">
+                Cuentas activas aún sin proyecto asignado.
+              </p>
+            </div>
+          </article>
+
+          <article
+            class="bg-surface-container border border-surface-variant rounded-lg p-5 flex flex-col justify-between gap-3"
+            data-testid="kpi-active-technicians"
+          >
+            <div class="space-y-1">
+              <span class="text-xs font-medium text-ft-muted block">
+                Técnicos sin proyecto
+              </span>
+              <p class="font-mono text-2xl font-bold text-ft-ink">
+                {{ activeTechniciansCount() }}
+              </p>
+              <p class="text-[11px] text-ft-muted">
+                No consumen cupo de proyecto hasta ser asignados.
+              </p>
+            </div>
+          </article>
+
+          <article
+            class="bg-surface-container border border-surface-variant rounded-lg p-5 flex flex-col justify-between gap-3"
+            data-testid="kpi-inactive-users"
+          >
+            <div class="space-y-1">
+              <span class="text-xs font-medium text-ft-muted block">
+                Inactivos sin proyecto
+              </span>
+              <p class="font-mono text-2xl font-bold text-ft-ink">
+                {{ inactiveUsersCount() }}
+              </p>
+              <p class="text-[11px] text-ft-muted leading-snug">
+                Puedes reactivarlos o asignarlos a un proyecto cuando lo necesites.
+              </p>
+            </div>
+          </article>
+        }
       </section>
 
       <!-- Barra de filtros y búsqueda -->
@@ -376,7 +575,57 @@
               <span class="material-symbols-outlined text-[24px] text-primary">group</span>
             </div>
 
-            @if (crewUsers().length === 0) {
+            @if (selectedProject(); as currentProject) {
+              @if (scopedCrewUsers().length === 0) {
+                <div class="space-y-1 max-w-md mx-auto">
+                  <h2 class="text-base font-bold text-ft-ink">
+                    Aún no hay supervisores ni técnicos asignados a {{ currentProject.name }}
+                  </h2>
+                  <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
+                    Invita personal con el código QR o placa de este proyecto en Cuadrillas y QR, o registra una nueva cuenta desde aquí.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-3">
+                  @if (!isSubscriptionExpired()) {
+                    <a
+                      [routerLink]="['/projects', currentProject.id, 'cuadrillas']"
+                      data-testid="empty-project-crew-link"
+                      class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono border border-secondary/60 text-secondary hover:bg-secondary/10 rounded-md"
+                    >
+                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        qr_code_2
+                      </span>
+                      <span>Ir a Cuadrillas y QR de {{ currentProject.name }}</span>
+                    </a>
+                  }
+                  <button
+                    type="button"
+                    (click)="openCreateModal()"
+                    [disabled]="isSubscriptionExpired()"
+                    class="ft-btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-mono font-semibold uppercase tracking-wider bg-primary-container text-surface-container-lowest hover:bg-primary rounded-md cursor-pointer disabled:opacity-50"
+                  >
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_add</span>
+                    <span>Registrar personal</span>
+                  </button>
+                </div>
+              } @else {
+                <div class="space-y-1 max-w-md mx-auto">
+                  <h2 class="text-base font-bold text-ft-ink">
+                    Ningún usuario coincide con los filtros actuales
+                  </h2>
+                  <p class="text-xs sm:text-sm text-ft-muted">
+                    Prueba con otro término de búsqueda o restablece la pestaña seleccionada.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  (click)="clearFilters()"
+                  class="ft-btn-tactile px-4 py-2 text-xs font-mono border border-surface-variant text-ft-ink hover:border-primary-container rounded-md cursor-pointer"
+                >
+                  Limpiar filtros
+                </button>
+              }
+            } @else if (crewUsers().length === 0) {
               <div class="space-y-1 max-w-md mx-auto">
                 <h2 class="text-base font-bold text-ft-ink">
                   Aún no tienes supervisores ni técnicos registrados
@@ -406,6 +655,15 @@
                     <span>Ir a proyectos y QR</span>
                   </a>
                 }
+              </div>
+            } @else if (scopedCrewUsers().length === 0) {
+              <div class="space-y-1 max-w-md mx-auto">
+                <h2 class="text-base font-bold text-ft-ink">
+                  No hay usuarios sin proyecto asignado
+                </h2>
+                <p class="text-xs sm:text-sm text-ft-muted">
+                  Todos tus supervisores y técnicos ya pertenecen al menos a un proyecto.
+                </p>
               </div>
             } @else {
               <div class="space-y-1 max-w-md mx-auto">
@@ -513,15 +771,15 @@
                 <div class="lg:col-span-1">
                   <span
                     class="inline-flex items-center px-2 py-0.5 font-mono text-[11px] font-semibold border rounded-[4px]"
-                    [class.bg-emerald-950/60]="user.isActive"
-                    [class.border-emerald-500/50]="user.isActive"
-                    [class.text-emerald-300]="user.isActive"
-                    [class.bg-surface-container-high]="!user.isActive"
-                    [class.border-surface-variant]="!user.isActive"
-                    [class.text-ft-muted]="!user.isActive"
+                    [class.bg-emerald-950/60]="isUserActiveInScope(user)"
+                    [class.border-emerald-500/50]="isUserActiveInScope(user)"
+                    [class.text-emerald-300]="isUserActiveInScope(user)"
+                    [class.bg-surface-container-high]="!isUserActiveInScope(user)"
+                    [class.border-surface-variant]="!isUserActiveInScope(user)"
+                    [class.text-ft-muted]="!isUserActiveInScope(user)"
                     data-testid="user-status-badge"
                   >
-                    {{ user.isActive ? 'Activo' : 'Inactivo' }}
+                    {{ isUserActiveInScope(user) ? 'Activo' : 'Inactivo' }}
                   </span>
                 </div>
 
@@ -536,7 +794,7 @@
                     </a>
                   }
 
-                  @if (user.isActive) {
+                  @if (isUserActiveInScope(user)) {
                     <button
                       type="button"
                       (click)="requestDeactivate(user)"
@@ -578,11 +836,19 @@
         class="ft-modal-panel w-full max-w-md bg-surface-container border border-red-500/60 rounded-lg p-6 space-y-4"
       >
         <div class="space-y-1">
-          <h2 class="text-lg font-bold text-ft-ink">Desactivar usuario</h2>
-          <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
-            ¿Seguro que deseas desactivar a <strong class="text-ft-ink">{{ target.fullName }}</strong> ({{ target.email }})?
-            Perderá el acceso inmediato a los proyectos y su cupo quedará libre para cambios de plan o downgrade.
-          </p>
+          @if (selectedProject(); as currentProject) {
+            <h2 class="text-lg font-bold text-ft-ink">Desactivar en {{ currentProject.name }}</h2>
+            <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
+              ¿Seguro que deseas desactivar a <strong class="text-ft-ink">{{ target.fullName }}</strong> ({{ target.email }}) solo en <strong class="text-ft-ink">{{ currentProject.name }}</strong>?
+              No podrá operar ni recibir tareas en este proyecto, pero conservará su estado en los demás proyectos.
+            </p>
+          } @else {
+            <h2 class="text-lg font-bold text-ft-ink">Desactivar usuario</h2>
+            <p class="text-xs sm:text-sm text-ft-muted leading-relaxed">
+              ¿Seguro que deseas desactivar a <strong class="text-ft-ink">{{ target.fullName }}</strong> ({{ target.email }})?
+              Perderá el acceso inmediato a los proyectos y su cupo quedará libre para cambios de plan o downgrade.
+            </p>
+          }
         </div>
 
         <div class="flex justify-end gap-2.5 pt-2">

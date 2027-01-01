@@ -30,6 +30,7 @@ export interface UserAssignedProject {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly isActive?: boolean;
 }
 
 export interface UserProps {

@@ -14,7 +14,6 @@ import {
 } from '../storage/domain/ports/object-storage.port.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { CreateProjectTaskUseCase } from './application/use-cases/create-project-task.use-case.js';
-import { CreateProjectTasksBulkUseCase } from './application/use-cases/create-project-tasks-bulk.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
 import { DeleteProjectTaskUseCase } from './application/use-cases/delete-project-task.use-case.js';
 import { DeleteProjectUseCase } from './application/use-cases/delete-project.use-case.js';
@@ -91,12 +90,6 @@ import { TasksController } from './presentation/controllers/tasks.controller.js'
       provide: CreateProjectTaskUseCase,
       useFactory: (repo: ProjectsRepositoryPort) =>
         new CreateProjectTaskUseCase(repo),
-      inject: [PROJECTS_REPOSITORY_PORT],
-    },
-    {
-      provide: CreateProjectTasksBulkUseCase,
-      useFactory: (repo: ProjectsRepositoryPort) =>
-        new CreateProjectTasksBulkUseCase(repo),
       inject: [PROJECTS_REPOSITORY_PORT],
     },
     {

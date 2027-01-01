@@ -107,7 +107,6 @@ describe('ProjectTasksSectionComponent (CRUD, Builder & Dynamic Evidence Form)',
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="btn-new-task"]')).toBeNull();
-    expect(el.querySelector('[data-testid="btn-bulk-tasks"]')).toBeNull();
     expect(el.querySelector('[data-testid="btn-edit-task"]')).toBeNull();
     expect(el.querySelector('[data-testid="btn-delete-task"]')).toBeNull();
     expect(el.querySelector('[data-testid="task-assignee"]')?.textContent).toContain('Luis Técnico');
@@ -304,32 +303,5 @@ describe('ProjectTasksSectionComponent (CRUD, Builder & Dynamic Evidence Form)',
     expect(
       el.querySelector('[data-testid="field-error-44444444-4444-4444-8444-444444444444"]')?.textContent,
     ).toContain('1 MB');
-  });
-
-  it('shows mode switcher for SUPERVISOR to toggle between individual form and bulk Excel grid', () => {
-    const fixture = TestBed.createComponent(ProjectTasksSectionComponent);
-    fixture.componentRef.setInput('projectId', 'prj-1');
-    fixture.componentRef.setInput('initialTasks', []);
-    fixture.componentRef.setInput('assignableUsers', SAMPLE_USERS);
-    fixture.componentRef.setInput('currentUserId', 'sup-1');
-    fixture.componentRef.setInput('currentRole', 'SUPERVISOR');
-    fixture.componentRef.setInput('canManageTasks', true);
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('[data-testid="btn-bulk-tasks"]')).not.toBeNull();
-
-    (el.querySelector('[data-testid="btn-new-task"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(el.querySelector('[data-testid="task-builder-modal"]')).not.toBeNull();
-
-    (el.querySelector('[data-testid="mode-bulk"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(el.querySelector('[data-testid="task-bulk-modal"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="task-builder-modal"]')).toBeNull();
-
-    (el.querySelector('[data-testid="mode-individual"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(el.querySelector('[data-testid="task-builder-modal"]')).not.toBeNull();
   });
 });

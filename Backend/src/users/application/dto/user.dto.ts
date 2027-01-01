@@ -14,6 +14,7 @@ export interface ListUsersDto {
   readonly limit: number;
   readonly role?: DomainUserRole;
   readonly isActive?: boolean;
+  readonly projectId?: string;
 }
 
 export interface UpdateUserDto {
@@ -28,6 +29,7 @@ export interface UserAssignedProjectDto {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly isActive?: boolean;
 }
 
 export interface UserResponseDto {
@@ -49,4 +51,5 @@ export interface PaginatedUsersResponseDto {
   readonly page: number;
   readonly limit: number;
   readonly totalPages: number;
+  readonly projects?: readonly UserAssignedProjectDto[];
 }

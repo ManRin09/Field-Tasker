@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
@@ -270,7 +271,6 @@ export class UpdateProjectRequestDto {
 }
 
 export {
-  BulkCreateProjectTasksRequestDto,
   CreateTaskWithFormRequestDto as CreateProjectTaskRequestDto,
   ListProjectTasksQueryDto,
   UpdateProjectTaskRequestDto,
@@ -499,5 +499,16 @@ export class UpdateProjectMemberRoleRequestDto {
 
   toApplicationDto(): { readonly role: 'TECH' | 'SUPERVISOR' } {
     return { role: this.role };
+  }
+}
+
+export class UpdateProjectMemberActiveRequestDto {
+  @IsBoolean({
+    message: 'isActive debe ser un valor booleano (true o false).',
+  })
+  isActive: boolean;
+
+  toApplicationDto(): { readonly isActive: boolean } {
+    return { isActive: this.isActive };
   }
 }

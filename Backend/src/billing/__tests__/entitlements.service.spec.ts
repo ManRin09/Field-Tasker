@@ -41,11 +41,15 @@ function createPrismaMock(options: {
         async (args: {
           where?: {
             status?: ProjectMemberStatus;
+            isActive?: boolean;
             project?: { OR?: Array<{ id?: string; code?: string }> };
             user?: { role?: UserRole };
           };
         }) => {
-          if (args.where?.status !== ProjectMemberStatus.APPROVED) {
+          if (
+            args.where?.status !== ProjectMemberStatus.APPROVED ||
+            args.where?.isActive !== true
+          ) {
             return 0;
           }
           const projectId = args.where.project?.OR?.[0]?.id ?? '';

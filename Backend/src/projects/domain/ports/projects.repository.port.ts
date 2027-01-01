@@ -179,16 +179,6 @@ export interface ProjectsRepositoryPort {
     tenantId: string,
     input: CreateProjectTaskPersistenceInput,
   ): Promise<ProjectTaskItem | null>;
-  findExistingTaskClientGeneratedIdsInTenant?(
-    tenantId: string,
-    clientGeneratedIds: readonly string[],
-  ): Promise<ReadonlySet<string>>;
-  createTasksBulkInTenant?(
-    projectId: string,
-    tenantId: string,
-    inputs: readonly CreateProjectTaskPersistenceInput[],
-    actorName: string,
-  ): Promise<readonly ProjectTaskItem[]>;
   updateTaskStatusInTenant(
     projectId: string,
     tenantId: string,
@@ -296,6 +286,19 @@ export interface ProjectsRepositoryPort {
     readonly fullName: string;
     readonly role: ProjectUserRole;
     readonly status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    readonly isActive?: boolean;
+  } | null>;
+  updateMemberActiveInTenant?(
+    projectId: string,
+    tenantId: string,
+    targetUserId: string,
+    isActive: boolean,
+    actorName: string,
+  ): Promise<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly role: ProjectUserRole;
+    readonly isActive: boolean;
   } | null>;
   updateMemberRoleInTenant?(
     projectId: string,

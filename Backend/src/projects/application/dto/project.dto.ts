@@ -126,28 +126,6 @@ export interface CreateProjectTaskInputDto {
   readonly fields?: readonly RawTaskFormFieldInput[];
 }
 
-export interface BulkCreateProjectTasksInputDto {
-  readonly tasks: readonly CreateProjectTaskInputDto[];
-  readonly skipInvalidRows?: boolean;
-}
-
-export interface BulkTaskRowResultDto {
-  readonly index: number;
-  readonly status: 'created' | 'error';
-  readonly taskId?: string;
-  readonly clientGeneratedId: string | null;
-  readonly reason?: string;
-}
-
-export interface BulkCreateProjectTasksResponseDto {
-  readonly projectId: string;
-  readonly total: number;
-  readonly createdCount: number;
-  readonly errorCount: number;
-  readonly tasks: readonly ProjectTaskItem[];
-  readonly results: readonly BulkTaskRowResultDto[];
-}
-
 export interface UpdateProjectTaskInputDto {
   readonly title?: string;
   readonly description?: string;

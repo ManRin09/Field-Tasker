@@ -6,6 +6,7 @@ export interface UserAssignedProject {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly isActive?: boolean;
 }
 
 export interface TenantUser {
@@ -27,6 +28,7 @@ export interface PaginatedTenantUsers {
   readonly page: number;
   readonly limit: number;
   readonly totalPages: number;
+  readonly projects?: readonly UserAssignedProject[];
 }
 
 export interface CreateTenantUserPayload {

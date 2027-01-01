@@ -279,28 +279,6 @@ export interface CreateProjectTaskPayload {
   readonly fields?: readonly TaskFormFieldPayload[];
 }
 
-export interface BulkCreateProjectTasksPayload {
-  readonly tasks: readonly CreateProjectTaskPayload[];
-  readonly skipInvalidRows?: boolean;
-}
-
-export interface BulkTaskRowResult {
-  readonly index: number;
-  readonly status: 'created' | 'error';
-  readonly taskId?: string;
-  readonly clientGeneratedId: string | null;
-  readonly reason?: string;
-}
-
-export interface BulkCreateProjectTasksResponse {
-  readonly projectId: string;
-  readonly total: number;
-  readonly createdCount: number;
-  readonly errorCount: number;
-  readonly tasks: readonly ProjectTaskItem[];
-  readonly results: readonly BulkTaskRowResult[];
-}
-
 export interface UpdateProjectTaskPayload {
   readonly title?: string;
   readonly description?: string;

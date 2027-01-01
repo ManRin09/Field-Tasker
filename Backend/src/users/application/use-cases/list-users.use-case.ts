@@ -29,6 +29,7 @@ export class ListUsersUseCase {
       limit,
       role: query.role,
       isActive: query.isActive,
+      projectId: query.projectId?.trim() || undefined,
     });
 
     return {
@@ -37,6 +38,7 @@ export class ListUsersUseCase {
       page,
       limit,
       totalPages: result.total === 0 ? 0 : Math.ceil(result.total / limit),
+      projects: result.projects ?? [],
     };
   }
 }

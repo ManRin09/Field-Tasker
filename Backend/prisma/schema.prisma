@@ -167,11 +167,13 @@ model ProjectMember {
   userId     String
   user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   status     ProjectMemberStatus @default(APPROVED)
+  isActive   Boolean             @default(true) @map("is_active")
   assignedAt DateTime            @default(now())
 
   @@unique([projectId, userId])
   @@index([userId])
   @@index([projectId, status])
+  @@index([projectId, status, isActive])
 }
 
 model User {

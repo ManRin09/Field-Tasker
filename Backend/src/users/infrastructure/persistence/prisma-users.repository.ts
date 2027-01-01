@@ -31,6 +31,7 @@ const USER_PUBLIC_SELECT = {
   projectMemberships: {
     where: { status: ProjectMemberStatus.APPROVED },
     select: {
+      isActive: true,
       project: {
         select: { id: true, code: true, name: true },
       },
@@ -84,17 +85,43 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
   }
 
   async findManyByTenant(filters: ListUsersFilters): Promise<ListUsersResult> {
+    const normalizedProjectId = filters.projectId?.trim() || undefined;
     const where: Prisma.UserWhereInput = {
       tenantId: filters.tenantId,
       ...(filters.role !== undefined
         ? { role: filters.role as PrismaUserRole }
         : {}),
       ...(filters.isActive !== undefined ? { isActive: filters.isActive } : {}),
+      ...(normalizedProjectId !== undefined
+        ? {
+            projectMemberships: {
+              some: {
+                status: ProjectMemberStatus.APPROVED,
+                project: {
+                  tenantId: filters.tenantId,
+                  OR: [
+                    { id: normalizedProjectId },
+                    { code: normalizedProjectId },
+                  ],
+                },
+              },
+            },
+          }
+        : {}),
     };
 
     const skip = (filters.page - 1) * filters.limit;
 
-    const [records, total] = await Promise.all([
+    const projectsPromise =
+      typeof this.prisma.project?.findMany === 'function'
+        ? this.prisma.project.findMany({
+            where: { tenantId: filters.tenantId },
+            select: { id: true, code: true, name: true },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]);
+
+    const [records, total, projects] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: USER_PUBLIC_SELECT,
@@ -103,11 +130,13 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
         take: filters.limit,
       }),
       this.prisma.user.count({ where }),
+      projectsPromise,
     ]);
 
     return {
       items: records.map((record) => this.toDomain(record)),
       total,
+      projects,
     };
   }
 
@@ -193,6 +222,7 @@ export class PrismaUsersRepository implements UsersRepositoryPort {
         id: membership.project.id,
         code: membership.project.code,
         name: membership.project.name,
+        isActive: membership.isActive ?? true,
       })),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,

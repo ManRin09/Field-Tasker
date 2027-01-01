@@ -105,24 +105,3 @@ export class DuplicateClientGeneratedIdError extends Error {
     this.name = 'DuplicateClientGeneratedIdError';
   }
 }
-
-export interface BulkTaskRowErrorDetail {
-  readonly index: number;
-  readonly status: 'error';
-  readonly clientGeneratedId: string | null;
-  readonly reason: string;
-}
-
-export class BulkTasksValidationError extends Error {
-  constructor(
-    readonly total: number,
-    readonly results: readonly BulkTaskRowErrorDetail[],
-    message?: string,
-  ) {
-    super(
-      message ??
-        `El lote contiene ${results.length} fila(s) con error de ${total}. No se creó ninguna tarea.`,
-    );
-    this.name = 'BulkTasksValidationError';
-  }
-}

@@ -5,8 +5,6 @@ import { API_BASE_URL } from '../core/config/api.config';
 import { HANDLE_FORBIDDEN_INLINE } from '../core/interceptors/http-context.tokens';
 import { AuthProfileResponse } from '../core/models/auth.model';
 import {
-  BulkCreateProjectTasksPayload,
-  BulkCreateProjectTasksResponse,
   CreateProjectPayload,
   CreateProjectTaskPayload,
   InvitePreviewResponse,
@@ -145,6 +143,32 @@ export class ProjectsService {
     }>(
       `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/role`,
       { role },
+      {
+        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
+      },
+    );
+  }
+
+  updateProjectMemberActive(
+    projectId: string,
+    userId: string,
+    isActive: boolean,
+  ): Observable<{
+    readonly projectId: string;
+    readonly userId: string;
+    readonly role: string;
+    readonly isActive: boolean;
+    readonly changed: boolean;
+  }> {
+    return this.http.patch<{
+      readonly projectId: string;
+      readonly userId: string;
+      readonly role: string;
+      readonly isActive: boolean;
+      readonly changed: boolean;
+    }>(
+      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/status`,
+      { isActive },
       {
         context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
       },
@@ -290,19 +314,6 @@ export class ProjectsService {
   getTaskDetail(taskId: string): Observable<TaskDetail> {
     return this.http.get<TaskDetail>(
       `${this.apiBaseUrl}/tasks/${encodeURIComponent(taskId)}`,
-      {
-        context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
-      },
-    );
-  }
-
-  createTasksBulk(
-    projectId: string,
-    payload: BulkCreateProjectTasksPayload,
-  ): Observable<BulkCreateProjectTasksResponse> {
-    return this.http.post<BulkCreateProjectTasksResponse>(
-      `${this.apiBaseUrl}/projects/${encodeURIComponent(projectId)}/tasks/bulk`,
-      payload,
       {
         context: new HttpContext().set(HANDLE_FORBIDDEN_INLINE, true),
       },

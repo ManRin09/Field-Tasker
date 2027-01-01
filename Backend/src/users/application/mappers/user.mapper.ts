@@ -15,6 +15,7 @@ export class UserMapper {
         id: project.id,
         code: project.code,
         name: project.name,
+        isActive: project.isActive ?? true,
       })),
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),

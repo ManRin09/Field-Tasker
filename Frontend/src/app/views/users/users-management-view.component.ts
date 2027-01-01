@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import { ApiRequestError, type AuthProfileResponse } from '../../core/models/auth.model';
 import type {
@@ -20,11 +20,14 @@ import {
   extractUserInitials,
   formatUserRoleLabel,
   type TenantUser,
+  type UserAssignedProject,
   type UserFilterTab,
 } from '../../models/tenant-user.model';
 import { BillingService } from '../../services/billing.service';
 import { ProjectsService } from '../../services/projects.service';
 import { UsersService } from '../../services/users.service';
+
+export const UNASSIGNED_PROJECT_SCOPE = '__UNASSIGNED__';
 
 export type QuotaLevel = 'normal' | 'warning' | 'critical' | 'full' | 'unlimited';
 
@@ -32,6 +35,25 @@ interface FilterTabOption {
   readonly key: UserFilterTab;
   readonly label: string;
   readonly count: number;
+}
+
+interface QuotaState {
+  readonly used: number;
+  readonly limit: number | null;
+  readonly limitLabel: string;
+  readonly unlimited: boolean;
+  readonly percent: number;
+  readonly level: QuotaLevel;
+}
+
+interface ProjectScopeSummary {
+  readonly project: UserAssignedProject;
+  readonly totalCrew: number;
+  readonly activeSupervisors: number;
+  readonly activeTechnicians: number;
+  readonly inactiveUsers: number;
+  readonly supervisorsQuota: QuotaState;
+  readonly techniciansQuota: QuotaState;
 }
 
 interface DowngradeHint {
@@ -73,8 +95,11 @@ export class UsersManagementViewComponent {
   private readonly usersService = inject(UsersService);
   private readonly projectsService = inject(ProjectsService);
   private readonly billingService = inject(BillingService);
+  private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly UNASSIGNED_PROJECT_SCOPE = UNASSIGNED_PROJECT_SCOPE;
 
   protected readonly loading = signal(true);
   protected readonly errorMessage = signal<string | null>(null);
@@ -82,6 +107,10 @@ export class UsersManagementViewComponent {
   protected readonly actionError = signal<string | null>(null);
 
   protected readonly allUsers = signal<readonly TenantUser[]>([]);
+  protected readonly tenantProjects = signal<readonly UserAssignedProject[]>([]);
+  protected readonly selectedProjectScope = signal<string | null>(
+    this.route.snapshot.queryParamMap.get('projectId')?.trim() || null,
+  );
   protected readonly profile = signal<AuthProfileResponse | null>(null);
   protected readonly overview = signal<SubscriptionOverview | null>(null);
 
@@ -133,20 +162,124 @@ export class UsersManagementViewComponent {
     return Boolean(subStatus && subStatus !== 'ACTIVE');
   });
 
+  protected readonly availableProjects = computed<readonly UserAssignedProject[]>(() => {
+    const byId = new Map<string, UserAssignedProject>();
+    for (const project of this.tenantProjects()) {
+      if (!byId.has(project.id)) {
+        byId.set(project.id, project);
+      }
+    }
+    for (const user of this.crewUsers()) {
+      for (const project of user.assignedProjects) {
+        if (!byId.has(project.id)) {
+          byId.set(project.id, project);
+        }
+      }
+    }
+    return [...byId.values()];
+  });
+
+  protected readonly unassignedCrewUsers = computed<readonly TenantUser[]>(() =>
+    this.crewUsers().filter((user) => user.assignedProjects.length === 0),
+  );
+
+  protected readonly effectiveProjectScope = computed<string>(() => {
+    const selected = this.selectedProjectScope();
+    if (selected === UNASSIGNED_PROJECT_SCOPE) {
+      return UNASSIGNED_PROJECT_SCOPE;
+    }
+    const projects = this.availableProjects();
+    if (selected && projects.some((project) => project.id === selected)) {
+      return selected;
+    }
+    if (projects.length > 0) {
+      return projects[0].id;
+    }
+    return UNASSIGNED_PROJECT_SCOPE;
+  });
+
+  protected readonly selectedProject = computed<UserAssignedProject | null>(() => {
+    const scope = this.effectiveProjectScope();
+    if (scope === UNASSIGNED_PROJECT_SCOPE) {
+      return null;
+    }
+    return this.availableProjects().find((project) => project.id === scope) ?? null;
+  });
+
+  protected readonly scopedCrewUsers = computed<readonly TenantUser[]>(() => {
+    const project = this.selectedProject();
+    if (!project) {
+      return this.unassignedCrewUsers();
+    }
+    return this.crewUsers().filter((user) =>
+      user.assignedProjects.some((assigned) => assigned.id === project.id),
+    );
+  });
+
+  protected readonly projectSummaries = computed<readonly ProjectScopeSummary[]>(() => {
+    const crew = this.crewUsers();
+    const plan = this.currentPlan();
+    const supLimit = plan?.limits.maxSupervisors ?? null;
+    const techLimit = plan?.maxTechnicians ?? plan?.limits.maxTechnicians ?? null;
+
+    return this.availableProjects().map((project) => {
+      const members = crew.filter((user) =>
+        user.assignedProjects.some((assigned) => assigned.id === project.id),
+      );
+      const activeSupervisors = members.filter(
+        (user) => user.role === 'SUPERVISOR' && this.isUserActiveInProject(user, project.id),
+      ).length;
+      const activeTechnicians = members.filter(
+        (user) => user.role === 'TECH' && this.isUserActiveInProject(user, project.id),
+      ).length;
+      const inactiveUsers = members.filter(
+        (user) => !this.isUserActiveInProject(user, project.id),
+      ).length;
+
+      const supState = resolveQuotaLevel(activeSupervisors, supLimit);
+      const techState = resolveQuotaLevel(activeTechnicians, techLimit);
+
+      return {
+        project,
+        totalCrew: members.length,
+        activeSupervisors,
+        activeTechnicians,
+        inactiveUsers,
+        supervisorsQuota: {
+          used: activeSupervisors,
+          limit: supLimit,
+          limitLabel: supState.unlimited ? 'Ilimitado' : String(supLimit),
+          ...supState,
+        },
+        techniciansQuota: {
+          used: activeTechnicians,
+          limit: techLimit,
+          limitLabel: techState.unlimited ? 'Ilimitado' : String(techLimit),
+          ...techState,
+        },
+      };
+    });
+  });
+
   protected readonly activeSupervisorsCount = computed(
     () =>
-      this.crewUsers().filter((user) => user.role === 'SUPERVISOR' && user.isActive).length,
+      this.scopedCrewUsers().filter(
+        (user) => user.role === 'SUPERVISOR' && this.isUserActiveInScope(user),
+      ).length,
   );
 
   protected readonly activeTechniciansCount = computed(
-    () => this.crewUsers().filter((user) => user.role === 'TECH' && user.isActive).length,
+    () =>
+      this.scopedCrewUsers().filter(
+        (user) => user.role === 'TECH' && this.isUserActiveInScope(user),
+      ).length,
   );
 
   protected readonly inactiveUsersCount = computed(
-    () => this.crewUsers().filter((user) => !user.isActive).length,
+    () => this.scopedCrewUsers().filter((user) => !this.isUserActiveInScope(user)).length,
   );
 
-  protected readonly supervisorsQuota = computed(() => {
+  protected readonly supervisorsQuota = computed<QuotaState>(() => {
     const limit = this.currentPlan()?.limits.maxSupervisors ?? null;
     const used = this.activeSupervisorsCount();
     const state = resolveQuotaLevel(used, limit);
@@ -158,7 +291,7 @@ export class UsersManagementViewComponent {
     };
   });
 
-  protected readonly techniciansQuota = computed(() => {
+  protected readonly techniciansQuota = computed<QuotaState>(() => {
     const plan = this.currentPlan();
     const limit = plan?.maxTechnicians ?? plan?.limits.maxTechnicians ?? null;
     const used = this.activeTechniciansCount();
@@ -195,7 +328,7 @@ export class UsersManagementViewComponent {
   });
 
   protected readonly filterTabs = computed<readonly FilterTabOption[]>(() => {
-    const crew = this.crewUsers();
+    const crew = this.scopedCrewUsers();
     return [
       { key: 'ALL', label: 'Todos', count: crew.length },
       {
@@ -211,12 +344,12 @@ export class UsersManagementViewComponent {
       {
         key: 'ACTIVE',
         label: 'Activos',
-        count: crew.filter((u) => u.isActive).length,
+        count: crew.filter((u) => this.isUserActiveInScope(u)).length,
       },
       {
         key: 'INACTIVE',
         label: 'Inactivos',
-        count: crew.filter((u) => !u.isActive).length,
+        count: crew.filter((u) => !this.isUserActiveInScope(u)).length,
       },
     ];
   });
@@ -225,17 +358,17 @@ export class UsersManagementViewComponent {
     const filter = this.activeFilter();
     const query = this.searchQuery().trim().toLowerCase();
 
-    return this.crewUsers().filter((user) => {
+    return this.scopedCrewUsers().filter((user) => {
       if (filter === 'SUPERVISOR' && user.role !== 'SUPERVISOR') {
         return false;
       }
       if (filter === 'TECH' && user.role !== 'TECH') {
         return false;
       }
-      if (filter === 'ACTIVE' && !user.isActive) {
+      if (filter === 'ACTIVE' && !this.isUserActiveInScope(user)) {
         return false;
       }
-      if (filter === 'INACTIVE' && user.isActive) {
+      if (filter === 'INACTIVE' && this.isUserActiveInScope(user)) {
         return false;
       }
 
@@ -275,6 +408,7 @@ export class UsersManagementViewComponent {
       .subscribe({
         next: ({ users, profile, overview }) => {
           this.allUsers.set(users.items);
+          this.tenantProjects.set(users.projects ?? []);
           this.profile.set(profile);
           this.overview.set(overview);
         },
@@ -286,6 +420,12 @@ export class UsersManagementViewComponent {
           );
         },
       });
+  }
+
+  protected selectProjectScope(scopeId: string): void {
+    this.selectedProjectScope.set(scopeId);
+    this.activeFilter.set('ALL');
+    this.searchQuery.set('');
   }
 
   protected setFilter(tab: UserFilterTab): void {
@@ -357,8 +497,21 @@ export class UsersManagementViewComponent {
       });
   }
 
+  protected isUserActiveInProject(user: TenantUser, projectId: string): boolean {
+    const membership = user.assignedProjects.find((p) => p.id === projectId);
+    return (membership?.isActive ?? true) && user.isActive;
+  }
+
+  protected isUserActiveInScope(user: TenantUser): boolean {
+    const project = this.selectedProject();
+    if (!project) {
+      return user.isActive;
+    }
+    return this.isUserActiveInProject(user, project.id);
+  }
+
   protected requestDeactivate(user: TenantUser): void {
-    if (!user.isActive || this.processingUserId() !== null) {
+    if (!this.isUserActiveInScope(user) || this.processingUserId() !== null) {
       return;
     }
     this.clearActionBanners();
@@ -375,8 +528,34 @@ export class UsersManagementViewComponent {
       return;
     }
 
+    const project = this.selectedProject();
     this.processingUserId.set(target.id);
     this.clearActionBanners();
+
+    if (project) {
+      this.projectsService
+        .updateProjectMemberActive(project.id, target.id, false)
+        .pipe(finalize(() => this.processingUserId.set(null)))
+        .subscribe({
+          next: () => {
+            this.deactivateTarget.set(null);
+            this.updateLocalMemberActive(target.id, project.id, false);
+            this.actionFeedback.set(
+              `Se desactivó a ${target.fullName} en ${project.name}. Su estado en otros proyectos no cambió y su cupo ya quedó disponible.`,
+            );
+            this.refreshOverviewOnly();
+          },
+          error: (error: unknown) => {
+            this.deactivateTarget.set(null);
+            this.actionError.set(
+              error instanceof ApiRequestError
+                ? error.message
+                : 'No fue posible desactivar el usuario en este proyecto.',
+            );
+          },
+        });
+      return;
+    }
 
     this.usersService
       .deactivateUser(target.id)
@@ -403,15 +582,39 @@ export class UsersManagementViewComponent {
 
   protected activateUser(user: TenantUser): void {
     if (
-      user.isActive ||
+      this.isUserActiveInScope(user) ||
       this.isSubscriptionExpired() ||
       this.processingUserId() !== null
     ) {
       return;
     }
 
+    const project = this.selectedProject();
     this.processingUserId.set(user.id);
     this.clearActionBanners();
+
+    if (project) {
+      this.projectsService
+        .updateProjectMemberActive(project.id, user.id, true)
+        .pipe(finalize(() => this.processingUserId.set(null)))
+        .subscribe({
+          next: () => {
+            this.updateLocalMemberActive(user.id, project.id, true);
+            this.actionFeedback.set(
+              `${user.fullName} fue reactivado correctamente en ${project.name}.`,
+            );
+            this.refreshOverviewOnly();
+          },
+          error: (error: unknown) => {
+            this.actionError.set(
+              error instanceof ApiRequestError
+                ? error.message
+                : 'No fue posible reactivar al usuario en este proyecto.',
+            );
+          },
+        });
+      return;
+    }
 
     this.usersService
       .updateUser(user.id, { isActive: true })
@@ -483,6 +686,13 @@ export class UsersManagementViewComponent {
       .subscribe({
         next: (created) => {
           this.allUsers.update((current) => [created, ...current]);
+          this.selectedProjectScope.set(
+            created.assignedProjects.length > 0
+              ? created.assignedProjects[0].id
+              : UNASSIGNED_PROJECT_SCOPE,
+          );
+          this.activeFilter.set('ALL');
+          this.searchQuery.set('');
           this.closeCreateModal();
           this.actionFeedback.set(
             `${created.fullName} fue registrado como ${formatUserRoleLabel(created.role)}.`,
@@ -502,6 +712,25 @@ export class UsersManagementViewComponent {
   private replaceLocalUser(updated: TenantUser): void {
     this.allUsers.update((current) =>
       current.map((item) => (item.id === updated.id ? updated : item)),
+    );
+  }
+
+  private updateLocalMemberActive(
+    userId: string,
+    projectId: string,
+    isActive: boolean,
+  ): void {
+    this.allUsers.update((current) =>
+      current.map((item) =>
+        item.id !== userId
+          ? item
+          : {
+              ...item,
+              assignedProjects: item.assignedProjects.map((project) =>
+                project.id === projectId ? { ...project, isActive } : project,
+              ),
+            },
+      ),
     );
   }
 

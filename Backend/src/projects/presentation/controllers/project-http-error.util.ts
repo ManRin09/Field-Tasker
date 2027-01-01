@@ -12,7 +12,6 @@ import {
   TenantStorageQuotaExceededError,
 } from '../../../storage/domain/errors/storage-domain.errors.js';
 import {
-  BulkTasksValidationError,
   DuplicateClientGeneratedIdError,
   InvalidTaskAssigneeError,
   InvalidTaskStatusTransitionError,
@@ -30,16 +29,6 @@ import {
 } from '../../domain/errors/project-domain.errors.js';
 
 export function rethrowProjectDomainError(error: unknown): never {
-  if (error instanceof BulkTasksValidationError) {
-    throw new BadRequestException({
-      code: 'BULK_TASKS_VALIDATION_FAILED',
-      message: error.message,
-      total: error.total,
-      createdCount: 0,
-      errorCount: error.results.length,
-      results: error.results,
-    });
-  }
   if (
     error instanceof InvalidTaskStatusTransitionError ||
     error instanceof TaskFormValidationError ||
